@@ -422,6 +422,12 @@ def build_config() -> dict:
         # Scrobble plays from the built-in player to Navidrome (which forwards
         # to Last.fm/ListenBrainz when configured there).
         "navidrome_scrobble":         os.environ.get("NAVIDROME_SCROBBLE", "false").lower() == "true",
+        # Direct ListenBrainz scrobbling, independent of Navidrome. The token is
+        # a secret (masked in /api/settings, never logged). ``owners`` picks whose
+        # plays are submitted: "admin" (default) or "all".
+        "listenbrainz_enabled":       os.environ.get("LISTENBRAINZ_ENABLED", "false").lower() == "true",
+        "listenbrainz_token":         os.environ.get("LISTENBRAINZ_TOKEN", ""),
+        "listenbrainz_owners":        "all" if os.environ.get("LISTENBRAINZ_OWNERS", "admin").lower() == "all" else "admin",
         # Background scheduler (Phase 5): minutes between automatic sync passes for
         # playlists (Spotify+Navidrome), stars, and play counts. 0 = off (manual only).
         # Floored to 5 min when non-zero. Runs only in the long-lived watch modes.

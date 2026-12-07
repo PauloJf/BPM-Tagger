@@ -30,7 +30,7 @@ _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 _SECRET_KEYS = {"ui_password", "ui_password_hash", "ui_secret_key",
                 "run_password", "run_password_hash",
                 "totp_secret", "totp_recovery_hashes",
-                "navidrome_pass"}
+                "navidrome_pass", "listenbrainz_token"}
 
 # Keys a player-role session is allowed to read from /api/settings — just what
 # the Run page needs to render (presets, tolerances, playback buffer, offline
@@ -192,6 +192,58 @@ def api_settings_navidrome():
         st.tagger.config.update(updates)
     save_settings(st.settings_path, updates)
     return jsonify(ok=True)
+
+
+@settings_bp.route("/api/settings/listenbrainz", methods=["POST"])
+@login_required
+def api_settings_listenbrainz():
+    _check_csrf()
+    st = state()
+    data = _json_body()
+    updates = {
+        "listenbrainz_enabled": bool(data.get("listenbrainz_enabled")),
+        "listenbrainz_owners": "all" if data.get("listenbrainz_owners") == "all" else "admin",
+    }
+    # Same masking rule as the other secrets: only a real new value overwrites.
+    tok = str(data.get("listenbrainz_token", "")).strip()
+    if tok and tok != "********":
+        updates["listenbrainz_token"] = tok
+    elif data.get("clear_token"):
+        updates["listenbrainz_token"] = ""
+    st.config.update(updates)
+    if st.tagger is not None:
+        st.tagger.config.update(updates)
+    save_settings(st.settings_path, updates)
+    return jsonify(ok=True)
+
+
+@settings_bp.route("/api/settings/test-listenbrainz", methods=["POST"])
+@login_required
+def api_test_listenbrainz():
+    _check_csrf()
+    from ...integrations.listenbrainz import validate_token
+    tok = str(_json_body().get("listenbrainz_token", "")).strip()
+    if not tok or tok == "********":  # masked in the UI: test the stored one
+        tok = str(state().config.get("listenbrainz_token", ""))
+    ok, msg = validate_token(tok)
+    return jsonify(ok=ok, message=f"Connected as {msg}." if ok else None, error=None if ok else msg)
+
+
+@settings_bp.route("/api/settings/listenbrainz/backfill", methods=["GET", "POST"])
+@login_required
+def api_listenbrainz_backfill():
+    """POST starts the export of every not-yet-exported play (background);
+    GET reports progress plus how many plays are sent / waiting."""
+    st = state()
+    from ...integrations.listenbrainz import (backfill_status, configured, owner_filter,
+                                              start_backfill)
+    if request.method == "POST":
+        _check_csrf()
+        if not configured(st.config):
+            return jsonify(ok=False, error="Enable ListenBrainz and save a token first."), 400
+        if not start_backfill(st.db, st.config):
+            return jsonify(ok=False, error="A backfill is already running."), 409
+    return jsonify(ok=True, **backfill_status(), counts=st.db.count_lb(owner_filter(st.config)))
 
 
 @settings_bp.route("/api/settings/playback", methods=["POST"])

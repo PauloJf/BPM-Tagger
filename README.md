@@ -311,6 +311,18 @@ All three are also editable live in **Settings → Playback**, which additionall
 | `NAVIDROME_SYNC_RATINGS` | `false` | Initial state of the **two-way rating sync** toggle (Settings → Navidrome): the admin's 1–5 star ratings ⇄ Navidrome's ratings for the configured user. While it's on, star sync only pushes (Navidrome's stars mirror your ratings). |
 | `NAVIDROME_SCROBBLE` | `false` | Initial state of the **Scrobble plays** toggle (Settings → Navidrome). |
 
+### ListenBrainz scrobbling
+
+Independent of Navidrome: BPM Tagger can submit your plays to [ListenBrainz](https://listenbrainz.org) itself — from the built-in player and from Subsonic apps — so it works when BPM Tagger is your only server. Configure it in **Settings → ListenBrainz** (paste your user token from listenbrainz.org → Settings → User token).
+
+| Variable | Default | Description |
+|---|---|---|
+| `LISTENBRAINZ_ENABLED` | `false` | Initial state of the **Submit plays** toggle. |
+| `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (a secret: masked in the UI, never logged). |
+| `LISTENBRAINZ_OWNERS` | `admin` | Whose plays are sent: `admin` (only the admin's) or `all` (player accounts and guest too). |
+
+Each counted play is sent as it happens, in the background; if ListenBrainz is unreachable it is kept and retried after the next successful play. **Export past plays** (same card) sends the plays recorded earlier as an import, in batches; it remembers what was sent, so running it again — or turning live submission on alongside it — never sends a play twice. Subsonic "now playing" reports are forwarded as ListenBrainz *playing now*.
+
 When URL/user/password are set, BPM Tagger calls Navidrome's Subsonic-compatible `/rest/startScan` endpoint:
 - At the end of every `scan_all`, `scan_unscanned`, and `scan_review` one-shot run
 - In `watch` / `watch_all` mode: once when the pending-file queue drains after tagging new files (60-second cooldown between rescan calls)

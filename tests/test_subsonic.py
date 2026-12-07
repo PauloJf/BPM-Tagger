@@ -315,6 +315,20 @@ def test_scrobble_counts_plays_and_ignores_now_playing(env):
     assert len(events) == 1 and events[0]["owner"] == "admin"
 
 
+def test_scrobble_submits_to_listenbrainz_only_for_real_plays(env, monkeypatch):
+    from bpm_tagger.integrations import listenbrainz as lb
+    st = env["app"].extensions["state"]
+    st.config.update(listenbrainz_enabled=True, listenbrainz_token="tok")
+    sent, now = [], []
+    monkeypatch.setattr(lb, "submit_play_async", lambda db, cfg, i: sent.append(i))
+    monkeypatch.setattr(lb, "playing_now", lambda cfg, track, owner: now.append(owner))
+    sid = f"tr-{env['t2']}"
+    _get(env, "scrobble", id=sid, submission="false")
+    assert sent == [] and now == ["admin"]
+    _get(env, "scrobble", id=sid)
+    assert sent == [st.db.list_play_events()[0]["id"]]
+
+
 # ── Admin API ─────────────────────────────────────────────────────────────────
 
 def test_status_and_restart_hint(base_config):
