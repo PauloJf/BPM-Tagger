@@ -111,6 +111,9 @@ docker compose up -d && docker compose logs -f
 | `NAVIDROME_STAR_SYNC` | `false` | Two-way star sync toggle (Settings → Navidrome) |
 | `NAVIDROME_SYNC_RATINGS` | `false` | Two-way sync of the admin's 1–5 star ratings with Navidrome (Settings → Navidrome) |
 | `NAVIDROME_SCROBBLE` | `false` | Scrobble built-in-player plays to Navidrome (Settings → Navidrome) |
+| `LISTENBRAINZ_ENABLED` | `false` | Submit plays straight to ListenBrainz, no Navidrome needed (Settings → ListenBrainz) |
+| `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (secret) |
+| `LISTENBRAINZ_OWNERS` | `admin` | `admin` = only the admin's plays, `all` = player accounts and guest too |
 | `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps; own credentials in Settings → Subsonic API |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |

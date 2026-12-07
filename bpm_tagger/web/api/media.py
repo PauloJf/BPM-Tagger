@@ -47,7 +47,8 @@ def api_scrobble():
 
     # Local tally first — independent of Navidrome.
     st.db.bump_play_count(path)
-    _record_play_event(st, body, path)
+    event_id = _record_play_event(st, body, path)
+    _submit_listenbrainz(st, event_id)
 
     forwarded, error = forward_scrobble(st, track)
     if error:
@@ -80,7 +81,15 @@ def forward_scrobble(st, track: dict) -> tuple[bool, str | None]:
     return True, None
 
 
-def _record_play_event(st, body: dict, path: str) -> None:
+def _submit_listenbrainz(st, event_id) -> None:
+    """Non-blocking ListenBrainz submission of a just-recorded play (no-op unless
+    enabled; a failure never reaches the caller). Shared with the Subsonic API."""
+    if event_id and st.config.get("listenbrainz_enabled"):
+        from ...integrations.listenbrainz import submit_play_async
+        submit_play_async(st.db, st.config, event_id)
+
+
+def _record_play_event(st, body: dict, path: str):
     """Per-account attribution for one scrobble (see db/runs.py).
 
     A handful of writes at most (an INSERT, plus the account's open-run lookup —
@@ -102,12 +111,13 @@ def _record_play_event(st, body: dict, path: str) -> None:
     except (TypeError, ValueError):
         duration_ms = None
     try:
-        st.db.record_play_event(
+        return st.db.record_play_event(
             session_owner(), path, duration_ms=duration_ms, cadence=cadence,
             stretched=bool(ctx.get("stretched")) if ctx else False,
             run=ctx if cadence is not None else None)
     except Exception as exc:  # pragma: no cover - best effort
         log.debug("play-event attribution failed: %s", exc)
+        return None
 
 
 @media_bp.route("/api/progress")

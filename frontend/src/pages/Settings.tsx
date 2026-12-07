@@ -24,6 +24,7 @@ const SIDEBAR: { id: string; label: string; items: [string, string][] }[] = [
   { id: "grp-library", label: "Library & integrations", items: [
     ["sec-library", "Library"],
     ["sec-navidrome", "Navidrome"],
+    ["sec-listenbrainz", "ListenBrainz"],
     ["sec-subsonic", "Subsonic API"],
     ["sec-ntfy", "Notifications"],
     ["sec-artwork", "Artwork"],
@@ -211,6 +212,11 @@ export default function Settings() {
   const [nav, setNav] = useState({ url: "", user: "", pass: "", starSync: false, scrobble: false, ratingSync: false });
   const [syncInterval, setSyncInterval] = useState(0);
   const [syncIntSaved, setSyncIntSaved] = useState<Saved>("");
+  const [lb, setLb] = useState({ enabled: false, token: "", owners: "admin" });
+  const [lbSaved, setLbSaved] = useState<Saved>("");
+  type LbBackfill = { running: boolean; sent: number; skipped: number; total: number; error: string | null;
+                      counts: { sent: number; pending: number; unsent: number } };
+  const [lbBf, setLbBf] = useState<LbBackfill | null>(null);
   const [starSyncMsg, setStarSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [starSyncing, setStarSyncing] = useState(false);
   const [ratingSyncing, setRatingSyncing] = useState(false);
@@ -257,6 +263,20 @@ export default function Settings() {
   const [library, setLibrary] = useState({ publicUrl: "", pathTemplate: "" });
   const [librarySaved, setLibrarySaved] = useState<Saved>("");
   const [testMsg, setTestMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+
+  async function lbRefresh() {
+    try { setLbBf(await api.get<LbBackfill>("/api/settings/listenbrainz/backfill")); } catch { /* keep last */ }
+  }
+  async function lbStartBackfill() {
+    try { setLbBf(await api.post<LbBackfill>("/api/settings/listenbrainz/backfill")); }
+    catch (e) { setLbBf((b) => (b ? { ...b, error: e instanceof Error ? e.message : "Failed" } : b)); }
+  }
+  useEffect(() => { lbRefresh(); }, []);
+  useEffect(() => {
+    if (!lbBf?.running) return;
+    const t = setInterval(lbRefresh, 2000);
+    return () => clearInterval(t);
+  }, [lbBf?.running]);
 
   async function testConn(kind: string, path: string, body: unknown) {
     setTestMsg((m) => ({ ...m, [kind]: { ok: false, text: "Testing…" } }));
@@ -374,6 +394,7 @@ export default function Settings() {
     setNtfy({ url: s("ntfy_url"), topic: s("ntfy_topic"), batch: n("ntfy_batch_size", 10), interval: n("ntfy_min_interval", 300), notifyReview: b("ntfy_notify_review", true) });
     setScan({ workers: n("workers", 1), bpmMin: Math.round(n("bpm_min", 60)), bpmMax: Math.round(n("bpm_max", 200)), useDr: b("use_deeprhythm", true), useEs: b("use_essentia", true), writeTags: b("write_tags", true), preserveMtime: b("preserve_mtime", true), waveforms: s("compute_waveforms", "auto") || "auto", conf: n("review_confidence_threshold", 0.4) });
     setMode(s("mode", "watch") || "watch");
+    setLb({ enabled: b("listenbrainz_enabled", false), token: s("listenbrainz_token"), owners: s("listenbrainz_owners", "admin") || "admin" });
     setNav({ url: s("navidrome_url"), user: s("navidrome_user"), pass: s("navidrome_pass"), starSync: b("navidrome_star_sync", false), scrobble: b("navidrome_scrobble", false), ratingSync: b("navidrome_sync_ratings", false) });
     setSyncInterval(n("sync_interval_minutes", 0));
     setPlayback(n("playback_buffer", 3));
@@ -1193,6 +1214,51 @@ export default function Settings() {
                     {playPulling ? "Pulling…" : "Pull play counts"}
                   </button>
                   {playPullMsg && <span style={{ fontSize: 12, color: playPullMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{playPullMsg.text}</span>}
+                </div>
+              </div>
+            </form>
+          </div>
+
+          {/* ListenBrainz */}
+          <div id="sec-listenbrainz" className="settings-card card">
+            <div className="settings-card-header">
+              <h2>ListenBrainz</h2>
+              <p>Submit your plays straight to ListenBrainz, with no Navidrome in between. Every play counted by the built-in player or a Subsonic app is sent as it happens; if you are offline it is retried later.</p>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/listenbrainz", { listenbrainz_enabled: lb.enabled, listenbrainz_token: lb.token, listenbrainz_owners: lb.owners }, setLbSaved).then(lbRefresh); }}>
+              <div className="settings-fields">
+                <div className="field-row">
+                  {fieldLabel("Submit plays", "Send each counted play to ListenBrainz.")}
+                  <Toggle on={lb.enabled} onChange={(v) => setLb({ ...lb, enabled: v })} label="Submit plays to ListenBrainz" />
+                </div>
+                <div className="field-row">
+                  {fieldLabel("User token", "From listenbrainz.org → Settings → Select Profile → User token. Stored on the server and never shown again; leave the masked value to keep it.")}
+                  <input type="password" value={lb.token} onChange={(e) => setLb({ ...lb, token: e.target.value })} autoComplete="off" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                </div>
+                <div className="field-row">
+                  {fieldLabel("Whose plays", "The token belongs to one ListenBrainz account. 'Admin only' sends just your own plays; 'All accounts' also sends plays by player accounts and the guest login.")}
+                  <select value={lb.owners} onChange={(e) => setLb({ ...lb, owners: e.target.value })}>
+                    <option value="admin">Admin only</option>
+                    <option value="all">All accounts</option>
+                  </select>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <SaveButton state={lbSaved} label="Save ListenBrainz Settings" />
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => testConn("lb", "/api/settings/test-listenbrainz", { listenbrainz_token: lb.token })}>Test</button>
+                  {testMsg.lb && <span style={{ fontSize: 12, color: testMsg.lb.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.lb.text}</span>}
+                </div>
+                <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                  {fieldLabel("Export past plays", "Send the plays recorded before this was turned on (or while ListenBrainz was unreachable). Save first. Safe to run again: plays already sent are never sent twice.")}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <button type="button" className="btn btn-soft btn-sm" disabled={!!lbBf?.running || !lb.enabled || !lb.token} onClick={lbStartBackfill}>
+                      {lbBf?.running ? "Exporting…" : "Export past plays"}
+                    </button>
+                    {lbBf && (
+                      <span style={{ fontSize: 12, color: lbBf.error ? "var(--err-fg)" : "var(--muted)" }}>
+                        {lbBf.error ? lbBf.error : lbBf.running ? `${lbBf.sent} of ${lbBf.total} sent…` : `${lbBf.counts?.sent ?? 0} sent · ${(lbBf.counts?.unsent ?? 0) + (lbBf.counts?.pending ?? 0)} waiting`}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </form>

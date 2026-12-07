@@ -195,7 +195,7 @@ lyrics from the web UI's per-track fetch or **Settings → Lyrics** bulk fill.
 | `star` / `unstar` | `id` (songs), `albumId`, `artistId` (all repeatable). A song star/unstar sets **your own** derived star (rating ≥ 4 / 3 — see Ratings below); `albumId` / `artistId` stars are stored separately in `subsonic_stars` and stay library-wide. |
 | `setRating` | OpenSubsonic. `id` (a song only — `tr-`) + `rating` 0–5, `0` clears it. Sets **your own** rating (`db/ratings.py`); an album or artist id, or an out-of-range/missing `rating`, is error `0` or `10`. |
 | `getStarred2` / `getStarred` | Artists and albums starred library-wide, plus songs **you've** starred (your rating ≥ 4). |
-| `scrobble` | `id`… with `time`… (ms). `submission=true` (default) counts a play (play count + per-account play event, forwarded to Navidrome when `NAVIDROME_SCROBBLE` is on). `submission=false` is "now playing": nothing recorded, but it feeds Connected apps and `getNowPlaying`. |
+| `scrobble` | `id`… with `time`… (ms). `submission=true` (default) counts a play (play count + per-account play event, forwarded to Navidrome when `NAVIDROME_SCROBBLE` is on, and submitted to ListenBrainz when `LISTENBRAINZ_ENABLED` is on). `submission=false` is "now playing": nothing recorded, but it feeds Connected apps and `getNowPlaying` (and ListenBrainz's *playing now* when enabled). |
 
 ### Ratings and rating-weighted picking
 

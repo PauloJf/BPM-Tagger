@@ -255,6 +255,11 @@ class _DBBase:
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pe_owner ON play_events(owner, played_at)")
+        # ListenBrainz export state: NULL = never exported (backfill candidate),
+        # 'pending' = live submission failed or is in flight (outbox),
+        # 'sent' = accepted, 'skip' = not submittable (no artist/title, rejected).
+        if "lb_state" not in {r[1] for r in conn.execute("PRAGMA table_info(play_events)")}:
+            conn.execute("ALTER TABLE play_events ADD COLUMN lb_state TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pe_run ON play_events(run_id)")
         # The cumulative run_stats counters mirrored per account, written from the
         # same code path in the same transaction. The global table above keeps
