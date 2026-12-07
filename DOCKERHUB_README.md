@@ -10,6 +10,10 @@ One container, three jobs:
 - **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
 - **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome
 
+**New in v2.21:** a read-only stats feed for dashboards (`GET /api/stats/summary`, v2.21.1), the shared `RUN_PASSWORD` guest login is deprecated (Settings converts it to a named player with the same password), and members see only the listening filters in the library.
+
+**New in v2.20:** request a playlist's missing tracks from a connected [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber), **member** accounts (the regular app without admin tools), named players with whole-library access, and a regrouped sidebar and tabbed Settings.
+
 **The optional music grabber has moved out of BPM Tagger (v2.19).** It is now a separate project, **Music Grabber**, with its own releases, so BPM Tagger can stay focused on the tagger and the player; it is published here as [`gatoserio/music-grabber`](https://hub.docker.com/r/gatoserio/music-grabber). Navidrome stays your server of record and BPM Tagger still picks up new files from the music folder (watch mode). Upgrading is safe: `GRABBER_ENABLED` and the other grabber variables are ignored, old `settings.json` keys are left in place, and older Spotify playlists stay as static, playable playlists. See *Upgrading* in the full docs.
 
 Source & full docs: [github.com/PauloJf/BPM-Tagger](https://github.com/PauloJf/BPM-Tagger) · Licensed under [AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3.0.html)
@@ -97,7 +101,7 @@ docker compose up -d && docker compose logs -f
 | `UI_PASSWORD` | _(empty)_ | Web UI password — **required** when UI is enabled |
 | `UI_USERNAME` | _(empty)_ | Optional admin username (for password managers); blank keeps password-only sign-in |
 | `UI_SESSION_HOURS` | `24` | Admin session length — signed out after this many idle hours (sliding) |
-| `RUN_PASSWORD` | _(empty)_ | Optional **shared Guest login** for locked-down player mode. For per-person accounts scoped to playlists, create **named player users** in Settings → Player access |
+| `RUN_PASSWORD` | _(empty)_ | **Deprecated.** The shared guest login to the player kiosk. Convert it to a named player (same password) in Settings → People & security, then remove the variable |
 | `RUN_SESSION_DAYS` | `30` | How long a player login stays signed in (days) |
 | `PLAYER_LISTEN_MODE` | `off` | What player logins get besides Run: `off` · `on` adds Listen · `default` lands on Listen · `only` pure jukebox. Named users can override |
 | `PICK_USE_RATINGS` | `true` | Weight Run / Listen shuffle & radio / similar / Subsonic picks by each account's 1–5 star ratings |
@@ -111,10 +115,12 @@ docker compose up -d && docker compose logs -f
 | `NAVIDROME_STAR_SYNC` | `false` | Two-way star sync toggle (Settings → Navidrome) |
 | `NAVIDROME_SYNC_RATINGS` | `false` | Two-way sync of the admin's 1–5 star ratings with Navidrome (Settings → Navidrome) |
 | `NAVIDROME_SCROBBLE` | `false` | Scrobble built-in-player plays to Navidrome (Settings → Navidrome) |
-| `LISTENBRAINZ_ENABLED` | `false` | Submit plays straight to ListenBrainz, no Navidrome needed (Settings → ListenBrainz) |
+| `LISTENBRAINZ_ENABLED` | `false` | Submit plays straight to ListenBrainz, no Navidrome needed (Settings → Integrations → ListenBrainz) |
 | `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (secret) |
 | `LISTENBRAINZ_OWNERS` | `admin` | `admin` = only the admin's plays, `all` = player accounts and guest too |
 | `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps; own credentials in Settings → Subsonic API |
+| `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); also in Settings → Music Grabber |
+| `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |
 
@@ -148,7 +154,9 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **Related** — a panel on every artist/album/track page (similar artists and tracks from the keyless Deezer catalog) with 30-second previews and an artist catalog browser.
 
-**Player mode** — a locked-down view showing only Run (and optionally Listen), enforced server-side. Sign in with the shared **Guest login** (`RUN_PASSWORD`) or a **named player user** scoped to specific playlists. Ideal for a shared phone or a dedicated running device.
+**Player mode** — a locked-down view showing only Run (and optionally Listen), enforced server-side. Sign in as a **named player** scoped to specific playlists or given the whole library (the shared `RUN_PASSWORD` guest login is deprecated). Ideal for a shared phone or a dedicated running device.
+
+**Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates, playlist editing or settings.
 
 **PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Prepare offline** chips download whole cadence queues in advance — so a run survives network dead zones.
 

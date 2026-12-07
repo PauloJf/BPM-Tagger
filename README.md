@@ -12,7 +12,7 @@
         bpm detection & tagging · tempo-locked player · for navidrome
 ```
 
-**v2.19.0** · [Changelog](CHANGELOG.md) · [![Docker Pulls](https://img.shields.io/docker/pulls/gatoserio/bpm-tagger)](https://hub.docker.com/r/gatoserio/bpm-tagger)
+**v2.21.1** · [Changelog](CHANGELOG.md) · [![Docker Pulls](https://img.shields.io/docker/pulls/gatoserio/bpm-tagger)](https://hub.docker.com/r/gatoserio/bpm-tagger)
 
 BPM Tagger started as exactly what the name says: a tool that detects the BPM of every song in your [Navidrome](https://www.navidrome.org/) music library and writes it back to the file's metadata tag — with a three-detector pipeline, a review queue for the doubtful cases, and a SQLite record of every result. It still does that. But the tags turned out to be a foundation rather than the product, and the app grew into what they make possible: **a cadence-synced running player for your own music**, wrapped in a full library companion.
 
@@ -44,7 +44,7 @@ It was built by a runner who needed BPM-tagged music for cadence-synced running 
 |---|---|
 | ![About](docs/screenshots/08-about.png) | ![Library on mobile](docs/screenshots/09-mobile-library.png) |
 
-Same sign-in screen gates the full admin UI and the locked-down **player mode** (the shared **Guest login**, `RUN_PASSWORD`, or a **named player user** with a username — Settings → Player access) — the difference shows up after login, in what the session can reach:
+Same sign-in screen gates the full admin UI, **member** accounts and the locked-down **player mode** (a **named player** signs in with a username — Settings → People & security → People & player access; the shared **Guest login**, `RUN_PASSWORD`, is being retired) — the difference shows up after login, in what the session can reach:
 
 | Player mode | Player mode (mobile) |
 |---|---|
@@ -85,7 +85,8 @@ The reason the engine exists: a tempo-run player over your own library, built on
 - **Volume levelling** — every track's perceived loudness (LUFS, EBU R128) is measured during the BPM scan, and the player brings loud masters down to a target so one hot track doesn't blast you mid-run. Existing ReplayGain tags are reused instead of re-measured, and tracks with no measurement play untouched
 - **Floating mini player** — pop the now-playing card out into an always-on-top window that stays put as you switch tabs or apps: the track's **cover art fills the background** (blurred, behind a glass now-playing card), title/artist with a **beat-paced equalizer** beside the title (its bars bounce in time with what you hear — the locked cadence, or the track's native BPM), a seekable progress bar, prev/play/next, volume, and (in Run mode) the tempo-lock pill with the pulsing beat dot. Uses the Document Picture-in-Picture API (Chromium desktop); **clicking the Run page's cover pops it out** (the button also sits in the player bar), it's hidden where the API isn't available, and opening it as an installed PWA tucks the main window away where the runtime allows. Playback stays in the main tab — the window just drives it — and it follows the app's light/dark theme
 - **Listen mode** — the regular, non-cadence player (`/listen`): play the whole library or any playlist, in order or shuffled, at native speed — no BPM required — with a **radio** that keeps the queue going, either from the same source or with **similar** tracks from your library. See [Listen](#listen-listen)
-- **Player mode (kiosk)** — a second, locked-down login for handing someone a phone or dedicating a device to running: the shared **Guest login** (`RUN_PASSWORD`) or **named player users** scoped to chosen playlists, confined server-side (default-deny) to the player endpoints. A four-level setting decides whether the kiosk gets Listen next to Run — up to a pure jukebox — and each named user can override it individually (inherit / off / on / default / only). See [Player mode](#web-ui)
+- **People: players and members** — named accounts besides the admin, each with its own ratings, stars, plays and runs (Settings → Player access → People). A **player** is the locked-down Run/Listen kiosk, limited to the playlists you pick or given the whole library. A **member** gets the regular app without the admin tools: browse the library, artists, albums and playlists, play, rate and dislike, and see the Related panel, but no scanning, tag or artwork editing, BPM review, duplicates, playlist editing, stats or settings (enforced server-side, default-deny). Changing an account's kind signs it out.
+- **Player mode (kiosk)** — a locked-down login for handing someone a phone or dedicating a device to running: **named players** scoped to chosen playlists or given the whole library, confined server-side (default-deny) to the player endpoints. (The shared **Guest login**, `RUN_PASSWORD`, is deprecated: Settings converts it to a named player with the same password.) A four-level setting decides whether the kiosk gets Listen next to Run — up to a pure jukebox — and each named user can override it individually (inherit / off / on / default / only). See [Player mode](#web-ui)
 - **Installable PWA with offline audio** — add to the home screen, control from the lock screen (Media Session), and ride out network dead zones: the player fully downloads the next few queue tracks ahead of the playhead, and per-preset **Prepare offline** buttons pin a whole run's queue into a capped per-device cache. See [Offline preloading](#offline-preloading)
 
 ### The library companion
@@ -313,7 +314,7 @@ All three are also editable live in **Settings → Playback**, which additionall
 
 ### ListenBrainz scrobbling
 
-Independent of Navidrome: BPM Tagger can submit your plays to [ListenBrainz](https://listenbrainz.org) itself — from the built-in player and from Subsonic apps — so it works when BPM Tagger is your only server. Configure it in **Settings → ListenBrainz** (paste your user token from listenbrainz.org → Settings → User token).
+Independent of Navidrome: BPM Tagger can submit your plays to [ListenBrainz](https://listenbrainz.org) itself — from the built-in player and from Subsonic apps — so it works when BPM Tagger is your only server. Configure it in **Settings → Integrations → ListenBrainz** (paste your user token from listenbrainz.org → Settings → User token).
 
 | Variable | Default | Description |
 |---|---|---|
@@ -357,6 +358,17 @@ No BPM Tagger feature at all — just a consequence of the tags it writes. Navid
 
 Save it as e.g. `cadence-170-180.nsp`, let Navidrome rescan, done. The second range mimics Run mode's octave folding — an 85 BPM track steps at 170 with a foot on every beat; drop that block if you only want true-tempo matches. (Unlike Run mode, a smart playlist can't tempo-lock: tracks play at native speed.)
 
+### Music Grabber link (optional)
+
+Connect a [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber) to ask it for the tracks a playlist is missing, or for a track in the Related panel. A **Request** button then appears on a playlist's missing rows (plus **Request N missing** at the top) and on Related tracks that aren't in your library, followed by the request's state (*requested*, *downloading*, *needs a choice*, which links to Music Grabber's Inbox, *downloaded*, *failed* with a Retry). The track arrives through the music folder like any new file; once it's in the library, the playlist row turns *have*. The admin and members can request (Settings → Music Grabber can limit it to the admin); players can't. BPM Tagger's server makes every call, so the key never reaches a browser.
+
+| Variable | Default | Description |
+|---|---|---|
+| `MUSIC_GRABBER_URL` | _(empty)_ | How this server reaches Music Grabber, e.g. `http://music-grabber:8099`. Also in **Settings → Music Grabber** |
+| `MUSIC_GRABBER_API_KEY` | _(empty)_ | A Music Grabber API key with the `request` scope (create it in Music Grabber: Account → API keys). Masked in Settings |
+| `MUSIC_GRABBER_PUBLIC_URL` | _(empty)_ | The address people open (links to its Inbox); defaults to `MUSIC_GRABBER_URL` |
+| `MUSIC_GRABBER_MEMBERS_REQUEST` | `true` | Let member accounts request tracks too (off: the admin only) |
+
 ### Subsonic API (optional)
 
 | Variable | Default | Description |
@@ -371,7 +383,7 @@ Save it as e.g. `cadence-170-180.nsp`, let Navidrome rescan, done. The second ra
 
 **Client setup:** in the app, choose the **OpenSubsonic** (or Subsonic) server type, **not "Navidrome"**. An app's Navidrome mode talks to Navidrome's own internal API, which BPM Tagger doesn't provide. Server address = your BPM Tagger URL (the same as the web UI), username = the account's username: your admin username (or `admin` if you log in with a password only), or a player user's name. Then either paste an **API key** (apps with OpenSubsonic API-key support) or the generated **Subsonic password** (classic token auth). Generate both per account in **Settings → Subsonic API**; each is shown once, can be regenerated or revoked, and is separate from web passwords.
 
-**Accounts.** The admin sees the whole library and can create and edit Local playlists. A **player user** has no Subsonic access until you generate credentials for it, and then sees only the tracks of the playlists it's associated with (the same rule as Run mode). It can rate (`setRating`), star and scrobble those tracks, but not edit playlists. Ratings are per account in Subsonic apps too: each account sees its own `userRating`, a star is a rating of 4★ or more, and random songs, similar songs and the Run playlists are weighted by the caller's ratings and skip its dislikes. Disabling or deleting the player user cuts its Subsonic access off on the next request.
+**Accounts.** The admin sees the whole library and can create and edit Local playlists. A **player user** or **member** has no Subsonic access until you generate credentials for it. A player then sees only the tracks of the playlists it's associated with (the same rule as Run mode), unless you gave it the whole library; a member sees the whole library. It can rate (`setRating`), star and scrobble those tracks, but not edit playlists. Ratings are per account in Subsonic apps too: each account sees its own `userRating`, a star is a rating of 4★ or more, and random songs, similar songs and the Run playlists are weighted by the caller's ratings and skip its dislikes. Disabling or deleting the player user cuts its Subsonic access off on the next request.
 
 **What's covered:**
 - Browsing by tags: artists, albums (every `getAlbumList2` sort order, including by genre), songs, genres (a tag like "House; Techno" counts as both), search (including the empty-query full sync some apps use), random songs (optionally by genre).
@@ -402,12 +414,40 @@ Album lists come from a precomputed album index that's kept up to date while the
 | `INDEX_TAGS` | `true` | Read file tags into the DB for library matching, the Subsonic API and the Related panel. Leave on. |
 | `PATH_TEMPLATE` | `{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}` | Layout used when editing a track's tags renames its file. |
 
-### Web UI
+#### Stats feed for dashboards
+
+Set `STATS_API_TOKEN` and `GET /api/stats/summary` returns the library and listening numbers a dashboard such as
+[Glance](https://github.com/glanceapp/glance) (`custom-api` widget) wants, as flat JSON. It takes
+`Authorization: Bearer <STATS_API_TOKEN>` and nothing else: a login session does not open it, and the token opens no other
+route. Unset, the route answers 404. Ten wrong tokens in a minute from one address lock it out for a minute (429).
+
+Calendar windows use Europe/Lisbon (`week` starts on Monday), durations are minutes, sizes are bytes, timestamps are UTC.
+Listening comes from the per-play journal (`play_events`, the halfway scrobble) summed over **all accounts**; each play
+counts the length the player reported, else the track's own length.
+
+| Key | Meaning |
+|---|---|
+| `library_tracks`, `library_artists`, `library_albums` | library totals (deleted tracks excluded) |
+| `library_size_bytes`, `library_minutes` | total file size (from the scan's `size:mtime`, no disk walk) and total playing time |
+| `tracks_analysed`, `tracks_pending`, `tracks_errors`, `tracks_needs_review` | tagging state |
+| `plays_week`, `plays_month`, `plays_year`, `plays_all` | tracks played |
+| `minutes_week`, `minutes_month`, `minutes_year`, `minutes_all` | minutes listened (one decimal) |
+| `artists_week`, `artists_month`, `artists_year`, `artists_all` | distinct artists listened to (plays of files no longer in the library have none) |
+| `top_artist_month`, `top_artist_month_plays` | most-played artist this month (`""` / 0 when none) |
+| `top_track_month`, `top_track_month_artist`, `top_track_month_plays` | most-played track this month |
+| `generated_at`, `timezone` | when computed (UTC) and the window time zone |
+
+Query parameters: `owner=admin|guest|player:<id>` limits the listening numbers to one account (adds `owner`);
+`by_owner=1` adds `owners`, one row per account with a play: `name`, `plays_<window>`, `minutes_<window>`,
+`artists_<window>`.
+
+## Web UI
 
 | Variable | Default | Description |
 |---|---|---|
 | `ENABLE_UI` | `false` | Set to `true` to start the web interface. Runs as a thread inside the same container alongside the scanner/watcher. |
 | `UI_PORT` | `5000` | Port the web UI listens on inside the container |
+| `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` ([Stats feed](#stats-feed-for-dashboards)). Its own bearer token, env only; empty = the route answers 404. Needs `ENABLE_UI=true` |
 | `UI_PASSWORD` | _(empty)_ | **Required** — password for the web UI login page. The UI will not start if this is blank. |
 | `UI_USERNAME` | _(empty)_ | Optional **username for the admin login**. Empty keeps the historical password-only sign-in (leave the login form's username field blank). Set one and you can sign in with username + password — which is what password managers expect. A blank username **always keeps working** for the admin, so this can never lock you out. Also settable at runtime in **Settings → Admin sign-in**. |
 | `UI_SECRET_KEY` | _(empty)_ | Flask session secret key. Auto-generates a random key if empty — sessions are invalidated on each container restart. Set explicitly to persist sessions across restarts. Generate one with: `python -c "import secrets; print(secrets.token_hex(32))"` |
@@ -419,7 +459,7 @@ Album lists come from a precomputed album index that's kept up to date while the
 | `UI_GLOBAL_LOCKOUT_SECONDS` | `60` | How long (in seconds) the global cooldown lasts once `UI_GLOBAL_MAX_LOGIN_ATTEMPTS` is hit. Short on purpose, so an attacker can't cheaply lock everyone out. |
 | `UI_TRUSTED_PROXIES` | `0` | Number of reverse proxies in front of the UI. Leave `0` when port 5000 is reached directly; set `1` behind nginx/Caddy/Traefik so the login lockout keys on the real client IP (from `X-Forwarded-For`) instead of the proxy's — otherwise one user's failed logins lock out everyone. |
 | `UI_FORCE_SECURE_COOKIE` | `false` | Force the session cookie's `Secure` flag on. The cookie is already marked `Secure` automatically when `UI_PUBLIC_URL` is an `https://` origin; set this to `true` for a TLS-terminating reverse proxy that forwards plain HTTP and where you haven't set a public URL. Leave `false` for direct HTTP / local use, or login will break there. |
-| `RUN_PASSWORD` | _(empty)_ | Optional **shared Guest login** that logs into a locked-down **player mode** showing only the Run page (plus a runner-focused About) — the tempo player, nothing else. Hand a phone or tablet to someone for a run without exposing your library, settings, or downloads. The Guest login is **full-access** (all playlists + the library/starred pools). Leave empty to keep the single admin login. For per-person accounts scoped to specific playlists, create **named player users** in **Settings → Player access → Player users** (see [Player mode](#web-ui)). Also settable at runtime in **Settings → Player access**. |
+| `RUN_PASSWORD` | _(empty)_ | **Deprecated; will be removed in a future release.** The shared, nameless **Guest login** to the player kiosk, with the whole library. It keeps working for now, but a new one can't be switched on from Settings, and startup logs a warning while it's set. To move off it, open **Settings → People & security → People & player access → Convert to a named player**: that creates a whole-library player (default name `guest`) with the **same password** and turns the guest login off. Then remove `RUN_PASSWORD` from your environment. |
 | `RUN_SESSION_DAYS` | `30` | How long a **player** login stays signed in, in days (sliding). Applies to the shared Guest login and named player users alike. A running kiosk is low-privilege and opened repeatedly, so it defaults far longer than the admin session. Also settable in **Settings → Player access**. |
 | `PLAYER_LISTEN_MODE` | `off` | What player logins get besides Run mode: `off` keeps the original Run-only kiosk; `on` adds a **Listen** tab (a regular playlist player at native speed); `default` also makes Listen the kiosk's landing page; `only` is a pure jukebox — Listen replaces Run entirely. Applies to the Guest login, and to named player users unless a **per-user override** says otherwise (set per user in **Settings → Player access → Player users**); your own admin login always has the Listen page. Also settable at runtime in **Settings → Player access → Music player (Listen)**. |
 | `FETCH_ARTIST_IMAGES` | `false` | Fetch artist images for artists without a local `artist.jpg` from Deezer's public API (no account needed) and cache them on disk. Off by default because it sends artist names to Deezer. Also toggleable at runtime in **Settings → Artwork**. All Deezer API calls (this, the image-picker search) share an app-wide rate limiter (25 requests / 5 s — half of Deezer's public quota), so bulk page loads queue briefly instead of tripping quota errors. |
@@ -474,11 +514,11 @@ Enable the web UI by setting `ENABLE_UI: "true"` and a strong `UI_PASSWORD` in `
 
 > **Security note:** The web UI runs over plain HTTP. It is designed for access on a trusted local network. If you need to reach it remotely, place a reverse proxy (nginx, Caddy, Traefik) with TLS in front of it. See the [Security](#security) section for the full recommendations.
 
-**Player mode (optional):** set a second password under **Settings → Player Access** (or `RUN_PASSWORD`) and logging in with it opens a locked-down view showing **only the Run page** (plus a player-specific About) — ideal for handing a phone or tablet to someone for a run, or a dedicated running device. It can play, star/dislike, and scrobble, but can't reach your library, settings, or downloads (enforced server-side). Player logins stay signed in far longer than admin ones (`RUN_SESSION_DAYS`, default 30) so the running kiosk rarely re-asks. On desktop it keeps a slim sidebar with just **Run** and a runner-focused **About** page; on phones that collapses to a compact top bar with the same two tabs, and the Run page uses a one-screen layout with the waveform and transport pinned to the bottom.
+**Player mode (optional):** add a **named player** under **Settings → People & security → People & player access**; signing in as it opens a locked-down view showing **only the Run page** (plus a player-specific About) — ideal for handing a phone or tablet to someone for a run, or a dedicated running device. It can play, star/dislike, and scrobble, but can't reach your library, settings, or downloads (enforced server-side). Player logins stay signed in far longer than admin ones (`RUN_SESSION_DAYS`, default 30) so the running kiosk rarely re-asks. On desktop it keeps a slim sidebar with just **Run** and a runner-focused **About** page; on phones that collapses to a compact top bar with the same two tabs, and the Run page uses a one-screen layout with the waveform and transport pinned to the bottom.
 
 **Music player for player logins (optional):** by default the kiosk is Run-only, but **Settings → Player access → Music player (Listen)** can hand player logins the regular **Listen** player too — their playlists at native speed, no cadence lock (see [Listen](#listen-listen)). Four levels: `off` (Run only), `on` (a Listen tab next to Run), `default` (Listen is also the kiosk's landing page), or `only` (a pure jukebox — Listen replaces Run entirely). Each **named player user** can override the global choice individually — pick a per-user mode (or *inherit*) in **Settings → Player access → Player users**; the shared Guest login always follows the global setting. The gate is enforced server-side against the user's effective mode: while it's off, that kiosk can't reach the Listen API at all.
 
-**Named player users (optional):** beyond the shared Guest login (`RUN_PASSWORD`), create **individual player accounts** under **Settings → Player access → Player users**, each with its own username + password. Sign in with the **username** field on the login screen (leave it blank for the shared Guest login, or for the admin when no `UI_USERNAME` is set). A player user is **always scoped** to the playlists you check for them — their Run source picker offers each of those playlists plus an **All my music** option that pools them all into one run (shown once they have two or more), and the server refuses the library/starred pool and any other playlist. For a full-library non-admin login, use the shared Guest login. Reset a password, disable, or delete a user and their sessions end at once. Accounts live in BPM Tagger's own database (no Navidrome credentials are involved); the existing `RUN_PASSWORD` keeps working unchanged as the shared, full-access Guest login, so nothing changes on upgrade. Playlist scoping is a curation boundary, not a lock on the audio — media streaming stays path-validated as before.
+**Named players (optional):** create **individual player accounts** under **Settings → People & security → People & player access**, each with its own username + password. Sign in with the **username** field on the login screen (leave it blank for the shared Guest login, or for the admin when no `UI_USERNAME` is set). A player is scoped to the playlists you check for them unless you switch on **Whole library** — their Run source picker offers each of those playlists plus an **All my music** option that pools them all into one run (shown once they have two or more), and the server refuses the library/starred pool and any other playlist. Reset a password, disable, or delete a user and their sessions end at once. Accounts live in BPM Tagger's own database (no Navidrome credentials are involved); an existing `RUN_PASSWORD` keeps working for now as the shared Guest login, but it is deprecated: convert it to a named player (same password) in Settings. Playlist scoping is a curation boundary, not a lock on the audio — media streaming stays path-validated as before.
 
 ### Install as an app (PWA)
 
@@ -538,7 +578,7 @@ Housekeeping is automatic: the cache is capped (default 500 MB, **Settings → P
 
 ### Navigation & scan controls
 
-On desktop the UI uses a **sidebar** grouped by intent — **Play** (Home, Listen — Run is the **Run | Listen** switch on that page), **Library** (Library, Playlists), **Maintain** (BPM Review, Duplicates, Stats), and **System** (Settings, About). A button at the bottom **collapses it to an icon-only rail** (remembered across visits); the player bar always starts past the sidebar so nothing is covered. Small screens get a top bar with a hamburger menu carrying the same sections.
+On desktop the UI uses a **sidebar** grouped by intent — **Play** (Home, Listen — Run is the **Run | Listen** switch on that page), **Library** (Library, Playlists, Cadences), **Maintain** (BPM Review, Duplicates, Stats), and **System** (Settings, About). A member account sees Play, Library and About. A button at the bottom **collapses it to an icon-only rail** (remembered across visits); the player bar always starts past the sidebar so nothing is covered. Small screens get a top bar with a hamburger menu carrying the same sections.
 
 **Home** is where the browser opens (or the last page you had open). When a run or listening queue is waiting it leads with a **Resume** card — what's playing, the preset and your place in the queue ("Easy 155 · track 14 of 38"), with Resume/Pause and a link to Run or Listen. Below it is a card per run preset with how many tracks are ready at that cadence — tap one to open **Run** already set to it — and your **Recent runs** (when, how long, average cadence, target and source; **All runs** opens the full journal on Stats), plus a **Needs attention** list (tracks waiting for a BPM check, files with decode problems, a scan in progress) that disappears when there's nothing to do. On a brand-new library it offers to scan instead. The installed app still reopens on **Run**.
 
@@ -558,7 +598,7 @@ Pausing and stopping both take effect between tracks, not mid-file, so the curre
 
 ### Settings (`/settings`)
 
-The page is grouped by what you're trying to do, with a jump list down the side (a scrolling tab strip on phones): **Run & Player** (Playback, Run Mode, Ratings & picking, Player access), **Library & integrations** (Library, Navidrome, Subsonic API, Notifications, Artwork, Lyrics, ISRC), **Security** (Admin sign-in, Two-factor, Login protection), **Maintenance** (Scan behavior, Operating mode, Trash, Deleted tracks, Version, Restart) and **Appearance**. The sections themselves are unchanged, so paths like *Settings → Run Mode* still point where they did.
+The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
 
 All settings can be changed at runtime — no container restart required. Changes are saved to `/data/settings.json` and survive restarts. Configurable from the UI:
 

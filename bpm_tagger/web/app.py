@@ -21,6 +21,7 @@ from flask.sessions import SecureCookieSessionInterface
 from ..db import BPMDatabase
 from .api.activity import activity_bp
 from .api.auth import api_auth_bp
+from .api.grabber import grabber_bp
 from .api.images import images_bp
 from .api.listen import listen_bp
 from .api.loudness import loudness_bp
@@ -36,6 +37,7 @@ from .api.related import related_bp
 from .api.run import run_bp
 from .api.settings import settings_bp
 from .api.stats import stats_bp
+from .api.stats_summary import stats_summary_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
@@ -53,7 +55,7 @@ _FRONTEND_DIST = _ROOT / "frontend" / "dist"
 # The SPA obtains its token from /api/me, so /api/login and the static shell are
 # exempt.
 _CSRF_EXEMPT_ENDPOINTS = (None, "static", "media.healthz", "api_auth.api_login",
-                          "spa", "spa_assets")
+                          "spa", "spa_assets", "api_stats_summary.api_stats_summary")
 
 # Path prefixes owned by the backend — never served the SPA shell.
 # "rest/" is the optional Subsonic API: listed even when it's disabled, so /rest/*
@@ -105,6 +107,30 @@ _PLAYER_ALLOWED = {
     # read another account's numbers or another run's tracks; the shared Guest
     # gets an empty distribution and no runs of its own to look up).
     "api_stats.api_stats_ratings", "api_stats.api_run_tracks",
+}
+
+
+# Member accounts (regular UI, no admin tools) reach everything a player can, plus
+# read-only browsing of the library and playlists, the Related panel's catalogue
+# lookups, lyrics, run readiness, the activity feed and Music Grabber requests.
+# Also DEFAULT-DENY: scanning, tagging, review, duplicates, trash, playlist editing,
+# settings writes and account admin stay admin-only.
+_MEMBER_ALLOWED = _PLAYER_ALLOWED | {
+    "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
+    "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
+    "api_lyrics.api_track_lyrics_get",
+    "api_playlists.list_playlists", "api_playlists.playlist_tracks",
+    "api_playlists.playlist_stats", "api_playlists.get_playlist_cover",
+    "api_playlists.export_m3u",
+    "api_related.related_artists", "api_related.related_tracks",
+    "api_related.related_description", "api_related.deezer_artist",
+    "api_related.deezer_album", "api_related.deezer_resolve",
+    "api_related.deezer_search_artists",
+    "api_run.api_run_readiness", "api_run.api_run_ready",
+    "api_stats.api_most_played",
+    "api_activity.api_activity", "media.api_progress", "media.api_changelog",
+    "api_grabber.grabber_status", "api_grabber.grabber_request",
+    "api_grabber.grabber_requests",
 }
 
 
@@ -219,10 +245,10 @@ def create_app(config: dict) -> Flask:
                 "https origin (or UI_FORCE_SECURE_COOKIE=true) so the cookie is "
                 "never sent over plain http")
 
-    for bp in (api_auth_bp, activity_bp, tracks_bp, scan_bp, stats_bp, settings_bp, media_bp,
+    for bp in (api_auth_bp, activity_bp, tracks_bp, scan_bp, stats_bp, stats_summary_bp, settings_bp, media_bp,
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
-               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp):
+               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install
@@ -294,10 +320,12 @@ def create_app(config: dict) -> Flask:
         # Confine run-only sessions to the Run page's endpoints. SPA/static
         # routes still load (so the client router can redirect to /run); any
         # other API endpoint is refused. Admin sessions are unaffected.
-        if session.get("role") != "player":
+        role = session.get("role")
+        if role not in ("player", "member"):
             return
         ep = request.endpoint
-        if ep in _PLAYER_ALWAYS or ep in _PLAYER_ALLOWED:
+        allowed = _MEMBER_ALLOWED if role == "member" else _PLAYER_ALLOWED
+        if ep in _PLAYER_ALWAYS or ep in allowed:
             return
         return jsonify(error="forbidden"), 403
 

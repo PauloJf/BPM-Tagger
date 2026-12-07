@@ -349,6 +349,9 @@ def build_config() -> dict:
         "lyrics_mode":                os.environ.get("LYRICS_MODE", "embed"),  # embed | sidecar
         "ui_port":                    int(os.environ.get("UI_PORT", "5000")),
         "ui_password":                os.environ.get("UI_PASSWORD", ""),
+        # Read-only dashboard feed (GET /api/stats/summary): its own bearer token, env only.
+        # Empty = the route answers 404. Never written to settings.json.
+        "stats_api_token":            os.environ.get("STATS_API_TOKEN", "").strip(),
         # Set (in settings.json) the first time the password is changed from the
         # UI; once present it is authoritative and ui_password is ignored.
         "ui_password_hash":           "",
@@ -433,7 +436,14 @@ def build_config() -> dict:
         # Floored to 5 min when non-zero. Runs only in the long-lived watch modes.
         "sync_interval_minutes":      int(os.environ.get("SYNC_INTERVAL_MINUTES", "0")),
 
-        # ── Grabber (M3+) ─────────────────────────────────────────────────────
+        # ── Optional Music Grabber link (request missing tracks) ──────────────
+        # A separate Music Grabber instance (its own project) does the fetching;
+        # BPM Tagger only sends requests to its /api/v1 with an API key that has
+        # the 'request' scope. Inert until both URL and key are set.
+        "music_grabber_url":          os.environ.get("MUSIC_GRABBER_URL", ""),
+        "music_grabber_public_url":   os.environ.get("MUSIC_GRABBER_PUBLIC_URL", ""),
+        "music_grabber_api_key":      os.environ.get("MUSIC_GRABBER_API_KEY", ""),
+        "music_grabber_members_request": os.environ.get("MUSIC_GRABBER_MEMBERS_REQUEST", "true").lower() == "true",
         # ── Optional Subsonic API (docs/plans/subsonic-api.md) ────────────────
         # Serves /rest/* to Subsonic clients. Needs ENABLE_UI; takes effect on
         # restart (the blueprint is registered at startup, or not at all).

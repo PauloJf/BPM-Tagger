@@ -30,7 +30,8 @@ _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 _SECRET_KEYS = {"ui_password", "ui_password_hash", "ui_secret_key",
                 "run_password", "run_password_hash",
                 "totp_secret", "totp_recovery_hashes",
-                "navidrome_pass", "listenbrainz_token"}
+                "navidrome_pass", "listenbrainz_token", "music_grabber_api_key",
+                "stats_api_token"}
 
 # Keys a player-role session is allowed to read from /api/settings — just what
 # the Run page needs to render (presets, tolerances, playback buffer, offline
@@ -52,7 +53,7 @@ def api_settings_get():
     cfg = dict(st.config)
     # Players get only the run-relevant keys — never the full config (which
     # carries Navidrome hosts, paths, and masked secrets).
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         keys = _player_settings_keys(cfg)
         out = {k: (sorted(cfg[k]) if isinstance(cfg[k], (set, frozenset)) else cfg[k])
                for k in keys if k in cfg}
@@ -337,7 +338,7 @@ def api_settings_ratings():
     Moderate defaults on anything malformed, so this endpoint never 400s on a
     bad number — it just normalizes."""
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     data = _json_body()
@@ -364,7 +365,7 @@ def api_settings_pick_preview():
     card query) plus a "new" count so the new-songs multiplier's effect shows
     too — "new" is unrated + unplayed by that account, matching D9, and is
     carved out of "unrated" so the two don't double count."""
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     args = request.args
@@ -483,7 +484,7 @@ def api_sync_ratings():
     the same full-library search3 walk as the play-count pull; runs inline on
     this worker."""
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     from ...integrations.rating_sync import sync_ratings
@@ -515,7 +516,7 @@ def api_settings_sync_interval():
     0 disables the background scheduler; otherwise clamped to 5–1440. Takes effect on
     the next restart (the scheduler is started once, in the watch-mode entry point)."""
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     try:
@@ -567,7 +568,7 @@ def api_settings_run_password():
     ``{disable: true}`` to turn player access off. Changing it invalidates any
     existing player sessions; admin sessions are untouched."""
     _check_csrf()
-    if session.get("role") == "player":  # players can't reach settings anyway
+    if session.get("role") != "admin":  # players can't reach settings anyway
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     data = _json_body()
@@ -575,16 +576,16 @@ def api_settings_run_password():
     if data.get("disable"):
         # Persist an empty string (not a removal) so it overrides any RUN_PASSWORD
         # env fallback on the next start; drop the hash entirely.
-        current_app.config["RUN_PASSWORD"] = ""
-        current_app.config["RUN_PASSWORD_HASH"] = ""
-        current_app.config["RUN_PW_STAMP"] = None
-        st.config["run_password"] = ""
-        st.config["run_password_hash"] = ""
-        save_settings(st.settings_path, {"run_password": "", "run_password_hash": None})
+        _disable_guest(st)
         return jsonify(ok=True, enabled=False)
 
     new_pw = str(data.get("new_password", ""))
     confirm = str(data.get("confirm_password", ""))
+    # The shared Guest login is being phased out: an existing one can still be
+    # changed, disabled or converted, but a new one can't be switched on.
+    if not (current_app.config.get("RUN_PASSWORD_HASH") or current_app.config.get("RUN_PASSWORD")):
+        return jsonify(ok=False, error="The shared guest login is being retired. Add a named player "
+                                       "(Settings → People) instead; it can have the whole library."), 400
     if len(new_pw) < 8:
         return jsonify(ok=False, error="Run password must be at least 8 characters."), 400
     if new_pw != confirm:
@@ -603,6 +604,48 @@ def api_settings_run_password():
     return jsonify(ok=True, enabled=True)
 
 
+def _disable_guest(st) -> None:
+    current_app.config["RUN_PASSWORD"] = ""
+    current_app.config["RUN_PASSWORD_HASH"] = ""
+    current_app.config["RUN_PW_STAMP"] = None
+    st.config["run_password"] = ""
+    st.config["run_password_hash"] = ""
+    save_settings(st.settings_path, {"run_password": "", "run_password_hash": None})
+
+
+@settings_bp.route("/api/settings/run-password/convert", methods=["POST"])
+@login_required
+def api_settings_run_password_convert():
+    """Admin-only: replace the shared Guest login with a named player.
+
+    Creates a player (default name ``guest``) with the whole library and the
+    guest's current password, so people sign in with that username and the same
+    password, then turns the Guest login off (its open sessions end)."""
+    _check_csrf()
+    if session.get("role") != "admin":
+        return jsonify(ok=False, error="Forbidden."), 403
+    st = state()
+    hashed = current_app.config.get("RUN_PASSWORD_HASH") or ""
+    plain = current_app.config.get("RUN_PASSWORD") or ""
+    if not (hashed or plain):
+        return jsonify(ok=False, error="The guest login is already off."), 400
+    if not hashed:
+        from werkzeug.security import generate_password_hash
+        hashed = generate_password_hash(plain)
+    data = _json_body()
+    username = str(data.get("username") or "guest").strip().lower()
+    from ..auth import is_admin_username
+    if not username or is_admin_username(username):
+        return jsonify(ok=False, error="Pick another username."), 400
+    import sqlite3
+    try:
+        pid = st.db.add_player(username, hashed, True, [], None, "player")
+    except sqlite3.IntegrityError:
+        return jsonify(ok=False, error="That username is already taken."), 409
+    _disable_guest(st)
+    return jsonify(ok=True, player_id=pid, username=username)
+
+
 @settings_bp.route("/api/settings/listen-mode", methods=["POST"])
 @login_required
 def api_settings_listen_mode():
@@ -614,7 +657,7 @@ def api_settings_listen_mode():
     this governs player-role sessions only. Takes effect on the kiosk's next
     /api/me refresh (usually its next page load), no restart needed."""
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     mode = str(_json_body().get("player_listen_mode", "") or "").strip().lower()
@@ -630,7 +673,7 @@ def api_settings_listen_mode():
 def api_settings_run_session():
     """Admin-only: how many days a player login stays signed in (1–365)."""
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     st = state()
     try:
@@ -654,7 +697,7 @@ def api_settings_username():
     so setting one can't lock anybody out.
     """
     _check_csrf()
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Admins only."), 403
     st = state()
     name = str(_json_body().get("ui_username", "") or "").strip()
@@ -715,7 +758,7 @@ def api_settings_password():
 
 def _require_admin():
     """403 for a player session; None for admin. 2FA is an admin-only control."""
-    if session.get("role") == "player":
+    if session.get("role") != "admin":
         return jsonify(ok=False, error="Admins only."), 403
     return None
 

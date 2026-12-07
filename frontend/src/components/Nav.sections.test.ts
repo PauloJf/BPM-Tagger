@@ -13,7 +13,7 @@ describe("buildSections — admin navigation groups", () => {
   it("puts the runner's pages first and the tagger's pages under Maintain", () => {
     const labels = (name: string) => sections.find((s) => s.label === name)!.items.map((i) => i.label);
     expect(labels("Play")).toEqual(["Home", "Listen"]);
-    expect(labels("Library")).toEqual(["Library", "Playlists"]);
+    expect(labels("Library")).toEqual(["Library", "Playlists", "Cadences"]);
     expect(labels("Maintain")).toEqual(["BPM Review", "Duplicates", "Stats"]);
     expect(labels("System")).toEqual(["Settings", "About"]);
   });
@@ -21,7 +21,7 @@ describe("buildSections — admin navigation groups", () => {
   it("keeps every destination reachable exactly once", () => {
     const routes = sections.flatMap((s) => s.items.map((i) => i.to));
     expect(routes.sort()).toEqual(
-      ["/about", "/duplicates", "/home", "/listen", "/playlists", "/review", "/settings", "/stats", "/tracks"],
+      ["/about", "/cadence", "/duplicates", "/home", "/listen", "/playlists", "/review", "/settings", "/stats", "/tracks"],
     );
   });
 

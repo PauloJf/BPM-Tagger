@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { basename, parentName } from "../lib/paths";
 import type { Progress, TracksPage } from "../lib/types";
@@ -72,6 +73,7 @@ export default function Tracks() {
   const [showArt, toggleArt] = useArtwork();
 
   const q = params.get("q") || "";
+  const isAdmin = useAuth().role === "admin";
   const filter = params.get("filter") || "";
   const bpm = params.get("bpm") || "";
   const bpmTol = params.get("bpm_tol") || "5";
@@ -287,12 +289,15 @@ export default function Tracks() {
   // The four filters people reach for sit on the toolbar; the rest (rating
   // thresholds and the library-health checks) live behind "More filters".
   interface Pill { key: string; label: string; count?: number }
+  // Curation filters are admin tools (the server ignores them for other roles).
+  const ADMIN_ONLY = new Set(["review", "locked", "problems", "no_isrc", "unplaylisted", "deleted"]);
+  const visible = (pl: Pill) => isAdmin || !ADMIN_ONLY.has(pl.key);
   const primaryPills: Pill[] = [
     { key: "", label: "All", count: data?.all_count },
     { key: "starred", label: "Starred", count: data?.starred_count },
     { key: "unrated", label: "Unrated" },
     { key: "review", label: "Review", count: data?.review_count },
-  ];
+  ].filter(visible);
   const ratingPills: Pill[] = [
     { key: "rated1", label: "★1+" },
     { key: "rated2", label: "★2+" },
@@ -307,7 +312,7 @@ export default function Tracks() {
     { key: "no_isrc", label: "No ISRC", count: data?.no_isrc_count },
     { key: "unplaylisted", label: "No playlist", count: data?.unplaylisted_count },
     { key: "deleted", label: "Deleted", count: data?.deleted_count },
-  ];
+  ].filter(visible);
   // When the active filter is one of the hidden ones, the More button says so.
   const hiddenActive = [...ratingPills, ...healthPills].find((p) => p.key === filter);
 
@@ -377,8 +382,10 @@ export default function Tracks() {
             <div className="filter-more-panel" role="group" aria-label="More filters">
               <div className="filter-more-title">Rating</div>
               <div className="filter-more-chips">{ratingPills.map(pillButton)}</div>
-              <div className="filter-more-title">Library health</div>
-              <div className="filter-more-chips">{healthPills.map(pillButton)}</div>
+              {healthPills.length > 0 && <>
+                <div className="filter-more-title">Library health</div>
+                <div className="filter-more-chips">{healthPills.map(pillButton)}</div>
+              </>}
             </div>
           )}
         </div>
