@@ -33,7 +33,7 @@ from typing import Optional
 from flask import Blueprint, g, jsonify, request, session
 
 from ..auth import _check_csrf, login_required, session_owner
-from ..state import state
+from ..state import state, request_scope
 from ..weighting import sample, weighted_order, weights_from_config
 from .run import _run_scope
 
@@ -106,7 +106,7 @@ def _source_tracks(st, raw):
             "play_count": t.get("play_count"),
             "duration_ms": t["duration_ms"],
             "loudness_lufs": t["loudness_lufs"],
-        } for t in st.db.get_listen_library()]
+        } for t in st.db.filter_visible(st.db.get_listen_library(), request_scope())]
         return ("library", tracks), None
 
     pooled = kind == "mine"

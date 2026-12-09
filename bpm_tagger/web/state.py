@@ -11,7 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from threading import Lock
 
-from flask import abort, current_app
+from flask import abort, current_app, g, has_request_context, session
 
 
 @dataclass
@@ -144,13 +144,35 @@ def state() -> AppState:
     return current_app.extensions["state"]
 
 
+def request_scope():
+    """This session's ``LibraryScope`` (None = the whole pool), once per request.
+    Step 5 of docs/plans/users-and-libraries.md."""
+    if not has_request_context():
+        return None
+    if "library_scope" not in g:
+        from .auth import session_owner
+        g.library_scope = state().db.library_scope(session_owner())
+    return g.library_scope
+
+
 def _assert_in_pool(file_path: str) -> str:
     """The real path, if it sits under an enabled music folder; else 403.
     (Step 3 of docs/plans/users-and-libraries.md: every enabled folder is part
-    of the pool, not only MUSIC_DIR.)"""
+    of the pool, not only MUSIC_DIR.)
+
+    Step 5: a player (kiosk) account may only open tracks in its own library.
+    Members browse the whole pool, so the folder check is all they get; files
+    that aren't tracks (cover images) only need the folder check."""
+    db = state().db
     real = os.path.realpath(file_path)
-    if state().db.folder_of_path(real) is None:
+    if db.folder_of_path(real) is None:
         abort(403)
+    if has_request_context() and session.get("role") == "player":
+        scope = request_scope()
+        if scope is not None:
+            path = file_path if db.get_track(file_path) else real
+            if db.get_track(path) and not db.track_visible(scope, path):
+                abort(403)
     return real
 
 

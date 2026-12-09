@@ -7,6 +7,7 @@ import sqlite3
 
 from .dedup import create_dedup_schema
 from .folders import create_folders_schema
+from .library import create_library_schema
 from .identity import create_identity_schema
 from ..config import __version__
 log = logging.getLogger(__name__)
@@ -166,6 +167,7 @@ class _DBBase:
         create_identity_schema(conn)
         create_folders_schema(conn)
         create_dedup_schema(conn)
+        create_library_schema(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.

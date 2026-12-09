@@ -24,7 +24,7 @@ from flask import Blueprint, g, jsonify, request
 
 from ...config import RUN_PRESET_DEFAULTS
 from ..auth import _check_csrf, login_required, session_owner
-from ..state import state
+from ..state import state, request_scope
 from ..weighting import sample, weights_from_config
 
 run_bp = Blueprint("api_run", __name__)
@@ -204,9 +204,10 @@ def api_run_queue():
         run). A full-access session draws from the whole library; a scoped player
         draws only from its own assigned playlists — never the whole library, so a
         thin playlist can't leak out-of-scope tracks into the queue."""
-        if full:
-            return _matches(st.db.get_run_candidates(None), exclude_paths)
-        return _matches(st.db.get_run_candidates_for_playlists(allowed), exclude_paths)
+        # Step 5: the pool is the account's library (for a migrated scoped player,
+        # exactly its assigned playlists; for most accounts, everything).
+        return _matches(st.db.filter_visible(st.db.get_run_candidates(None), request_scope()),
+                        exclude_paths)
 
     def _build(exclude_paths):
         """Playlist matches first, then topped up from the session's wider pool at

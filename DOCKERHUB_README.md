@@ -157,7 +157,7 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **Player mode** — a locked-down view showing only Run (and optionally Listen), enforced server-side. Sign in as a **named player** scoped to specific playlists or given the whole library (the shared `RUN_PASSWORD` guest login is deprecated). Ideal for a shared phone or a dedicated running device.
 
-**Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates, playlist editing or settings.
+**Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates, playlist editing or settings. Each account has its own **library** inside the shared pool (everything, chosen folders or playlists, or what they add themselves).
 
 **PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Prepare offline** chips download whole cadence queues in advance — so a run survives network dead zones.
 

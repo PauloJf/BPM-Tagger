@@ -33,6 +33,8 @@ export interface Track {
   lyrics_synced?: number;
   starred?: number;
   disliked?: number;
+  /** Members only (step 5): whether the track is in their own library. */
+  in_library?: boolean;
   // Caller's own 1-5 rating; null/absent = unrated. On the Tracks page this is
   // the admin's rating (that page has no other viewer).
   rating?: number | null;

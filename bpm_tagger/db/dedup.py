@@ -141,6 +141,22 @@ class DedupMixin:
                          (int(adm["rating"] is not None and adm["rating"] >= 4),
                           int(bool(adm["disliked"])), new_id))
         conn.execute("UPDATE play_events SET track_id = ? WHERE track_id = ?", (new_id, old_id))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                        "AND name = 'library_items'").fetchone():
+            for it in conn.execute("SELECT * FROM library_items WHERE track_id = ?",
+                                   (old_id,)).fetchall():
+                cur = conn.execute("SELECT added_at FROM library_items WHERE owner = ? "
+                                   "AND track_id = ?", (it["owner"], new_id)).fetchone()
+                if cur is None:
+                    conn.execute("UPDATE library_items SET track_id = ? WHERE owner = ? "
+                                 "AND track_id = ?", (new_id, it["owner"], old_id))
+                else:
+                    dates = [d for d in (cur["added_at"], it["added_at"]) if d]
+                    conn.execute("UPDATE library_items SET added_at = ? WHERE owner = ? "
+                                 "AND track_id = ?", (min(dates) if dates else None,
+                                                      it["owner"], new_id))
+                    conn.execute("DELETE FROM library_items WHERE owner = ? AND track_id = ?",
+                                 (it["owner"], old_id))
         conn.execute("UPDATE playlist_tracks SET matched_file_path = ? WHERE matched_file_path = ?",
                      (new_path, old_path))
         if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
@@ -339,8 +355,12 @@ class DedupMixin:
             "AND k.hidden_status IS NULL AND EXISTS (SELECT 1 FROM tracks c "
             "WHERE c.canonical_id = k.id AND c.hidden_status IS NOT NULL)")]
         for kid in gone:
+            # Only a copy whose file is still there can take over.
             copies = [dict(r) for r in conn.execute(
-                "SELECT * FROM tracks WHERE canonical_id = ? AND hidden_status IS NOT NULL", (kid,))]
+                "SELECT * FROM tracks WHERE canonical_id = ? AND hidden_status IS NOT NULL", (kid,))
+                if os.path.exists(r["file_path"])]
+            if not copies:
+                continue
             best = max(copies, key=lambda m: _score(m, main_folder))
             self._promote(conn, best["id"], kid, False)
             healed += 1

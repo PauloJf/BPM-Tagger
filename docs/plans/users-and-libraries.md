@@ -420,7 +420,20 @@ Each step ships alone and leaves existing installs behaving the same.
    canonical-choice rule, `repoint`, pool queries filtering out copies. The first
    linking pass runs only after the backfill finishes. It ends with a summary on
    the Duplicates page so you can review what was linked, and any link can be undone.
-5. **User libraries.** `library_rules`, `library_items`, `LibraryScope` everywhere
+5. **User libraries.** ✅ Built 2026-12-09 on `feature/standalone-mode`.
+   *Notes on what was built:* `db/library.py` (`LibraryScope.sql()` is one
+   `AND col IN (…)`; `library_scope()` returns None for an `all` rule with nothing
+   removed, so most accounts pay nothing). `scope_sql()` takes a `LibraryScope` as
+   well as the older playlist list, so every Subsonic query, the dir and artist
+   caches and Similar take it unchanged. Subsonic's `Principal` splits `scope`
+   (tracks) from `playlists` (which playlists the account may open); a member's
+   playlist lookups no longer 404. Kiosk players are still edited through
+   whole-library + playlists, mirrored into `all` / `playlist` rules; the rule
+   editor is for members. The path guard enforces the library for players only:
+   members browse the pool by design (D1). `repoint` moves `library_items` (earliest
+   `added_at` wins). Not done here: stats per account and albums/artists pages
+   filtered to "My library" (the Library page's track list is).
+   Original scope: `library_rules`, `library_items`, `LibraryScope` everywhere
    (web and Subsonic), migration of existing accounts, the member Pool view with
    "Add to / Remove from my library" (D1), the admin rule editor and the
    create-account library choice (D2), an endpoint-wide leak test (an account cannot

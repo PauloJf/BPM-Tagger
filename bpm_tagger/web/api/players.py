@@ -98,6 +98,33 @@ def list_players():
     return jsonify(players=users)
 
 
+
+def _clean_library(data: dict):
+    """The new account's library (step 5, D2): ``library`` = all | empty | custom
+    (with ``library_rules`` [{kind, ref}]). Absent = what the account would have
+    seen before libraries (full access / member → all, else its playlists)."""
+    choice = data.get("library")
+    if choice in (None, ""):
+        return None, None
+    if choice == "all":
+        return [{"kind": "all"}], None
+    if choice == "empty":
+        return [], None
+    if choice == "custom":
+        rules = data.get("library_rules")
+        if not isinstance(rules, list):
+            return None, (jsonify(error="library_rules must be a list."), 400)
+        out = []
+        for r in rules:
+            if not isinstance(r, dict) or r.get("kind") not in ("folder", "playlist"):
+                return None, (jsonify(error="A custom library takes folder or playlist rules."), 400)
+            try:
+                out.append({"kind": r["kind"], "ref": int(r.get("ref"))})
+            except (TypeError, ValueError):
+                return None, (jsonify(error="A rule needs a numeric ref."), 400)
+        return out, None
+    return None, (jsonify(error="library must be all, empty or custom."), 400)
+
 @players_bp.route("/api/players", methods=["POST"])
 @login_required
 def create_player():
@@ -123,12 +150,16 @@ def create_player():
     role, bad = _clean_role(data.get("role", "player"))
     if bad:
         return bad
+    rules, bad = _clean_library(data)
+    if bad:
+        return bad
     db = state().db
     try:
         # A kiosk player is scoped to its playlists unless given full library
         # access; a member always sees the whole library.
         pid = db.add_player(username, _hash(password), bool(data.get("full_access")),
-                            _clean_ids(data.get("playlist_ids")), mode, role)
+                            _clean_ids(data.get("playlist_ids")), mode, role,
+                            library_rules=rules)
     except sqlite3.IntegrityError:
         return jsonify(error="That username is already taken."), 409
     user = db.get_player(pid)

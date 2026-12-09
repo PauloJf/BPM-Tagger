@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
+from ...db.subsonic import scope_key
 from . import ids
 
 _TTL = 10.0
@@ -105,7 +106,7 @@ class DirIndex:
         self._cache: dict = {}   # scope key → (built_at, {dir_id: Folder})
 
     def folders(self, db, roots, scope) -> dict:
-        key = (db.db_path, roots, None if scope is None else tuple(sorted(scope)))
+        key = (db.db_path, roots, scope_key(scope))
         with self._lock:
             hit = self._cache.get(key)
             if hit and time.monotonic() - hit[0] < _TTL:

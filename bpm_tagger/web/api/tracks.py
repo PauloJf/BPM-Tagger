@@ -888,6 +888,15 @@ def api_track_cover_put():
         return jsonify(ok=False, error=str(exc)), 500
 
 
+def _library_filter(args):
+    """?library=mine — only the session's own library (step 5). Everything else
+    (or an account whose library is the whole pool) means no restriction."""
+    if str(args.get("library", "")).lower() != "mine":
+        return None
+    from ..state import request_scope
+    return request_scope()
+
+
 def _parse_folder(args):
     """?folder=<id> — the Library page's folder filter (step 3)."""
     raw = str(args.get("folder", "")).strip()
@@ -921,8 +930,15 @@ def api_tracks():
                                         filter=filter_by,
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
                                         bpm_cadence=cadence, sort=sort,
-                                        folder_id=_parse_folder(request.args))
+                                        folder_id=_parse_folder(request.args),
+                                        scope=_library_filter(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
+    if session.get("role") == "member":
+        # Step 5: members browse the whole pool; mark what is in their library.
+        from ..state import request_scope
+        mine = st.db.visible_among(request_scope(), [r["file_path"] for r in rows])
+        for r in rows:
+            r["in_library"] = r["file_path"] in mine
     pages = max(1, (total + per_page - 1) // per_page)
     stats = st.db.get_stats()
     return jsonify(tracks=rows, total=total, page=page, pages=pages, per_page=per_page,
@@ -950,5 +966,6 @@ def api_track_paths():
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
                                  bpm_cadence=cadence, sort=_parse_sort(request.args),
-                                 folder_id=_parse_folder(request.args))
+                                 folder_id=_parse_folder(request.args),
+                                 scope=_library_filter(request.args))
     return jsonify(tracks=rows, count=len(rows))

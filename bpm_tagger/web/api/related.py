@@ -22,7 +22,7 @@ from ...integrations import deezer_catalog as dz
 from ...library_artists import build_library_artists
 from ...matching import library_match, normalize_artist
 from ..auth import _check_csrf, login_required
-from ..state import state
+from ..state import state, request_scope
 
 log = logging.getLogger(__name__)
 
@@ -154,7 +154,8 @@ def related_library():
     if not track or track.get("status") == "deleted":
         return jsonify(tracks=[])
     full, allowed = _run_scope()
-    scope = None if full else sorted(allowed)
+    # Step 5: the account's library; a playlist-only player keeps its playlists.
+    scope = request_scope() if full else sorted(allowed)
     try:
         count = max(1, min(100, int(body.get("count") or 20)))
     except (TypeError, ValueError):

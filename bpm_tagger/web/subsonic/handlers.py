@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 from flask import Response, g, request, send_file
 
+from ...db.subsonic import scope_key
 from ...text import normalize_artist_name
 from ..state import _assert_in_music_dir
 from . import ids, views
@@ -91,7 +92,7 @@ class _Artists:
         self._cache: dict = {}
 
     def all(self, db, scope) -> list[dict]:
-        key = (db.db_path, None if scope is None else tuple(scope))
+        key = (db.db_path, scope_key(scope))
         with self._lock:
             hit = self._cache.get(key)
             if hit and time.monotonic() - hit[0] < 10.0:
@@ -154,6 +155,11 @@ def token_info(st, who):
 
 
 def get_music_folders(st, who):
+    # Step 5: a member whose library isn't the whole pool gets both views; every
+    # other call takes musicFolderId=2 to browse "All music".
+    if who.library_folders:
+        return ok(musicFolders={"musicFolder": [{"id": 1, "name": "My library"},
+                                                {"id": 2, "name": "All music"}]})
     return ok(musicFolders={"musicFolder": [{"id": 1, "name": "Music"}]})
 
 
@@ -467,8 +473,7 @@ def _run_playlist_tracks(st, who, preset: dict) -> list:
     from ..api.run import _eligible, _run_settings
     from ..weighting import sample, weights_from_config
     octave, _limit = _run_settings(st.config)
-    cands = (st.db.get_run_candidates(None, owner=who.owner) if who.is_admin
-             else st.db.get_run_candidates_for_playlists(who.scope or [], owner=who.owner))
+    cands = st.db.filter_visible(st.db.get_run_candidates(None, owner=who.owner), who.scope)
     cands = st.db.annotate_marks(cands, who.owner)
     found = _eligible(cands, float(preset["bpm"]), octave, RUN_NATIVE_TOLERANCE)
     weights = weights_from_config(st.config, who.owner)
@@ -504,7 +509,7 @@ def _run_preset_for(st, raw: str):
 
 
 def _visible_playlists(st, who) -> list:
-    return st.db.subsonic_playlist_summaries(None if who.is_admin else who.scope)
+    return st.db.subsonic_playlist_summaries(None if who.is_admin else who.playlists)
 
 
 def _playlist_or_404(st, who, raw: str) -> dict:
@@ -515,7 +520,7 @@ def _playlist_or_404(st, who, raw: str) -> dict:
         return {"id": raw, "source": "run"}
     pid = ids.parse_playlist_id(raw)
     rows = st.db.subsonic_playlist_summaries([pid]) if pid is not None else []
-    if not rows or (not who.is_admin and pid not in (who.scope or [])):
+    if not rows or (who.playlists is not None and pid not in who.playlists):
         raise SubsonicError(E_NOT_FOUND, "Playlist not found.")
     return rows[0]
 

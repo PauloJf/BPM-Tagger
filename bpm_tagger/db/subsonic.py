@@ -88,10 +88,21 @@ def subsonic_album_id(album: str, album_artist: str) -> str:
     return "al-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
 
 
-def scope_sql(scope: Optional[list], col: str = "id") -> tuple[str, list]:
-    """``AND <col> IN (tracks of these playlists)`` — or nothing for full scope."""
+def scope_key(scope):
+    """A hashable cache key for any scope shape."""
+    if scope is None or hasattr(scope, "sql"):
+        return scope
+    return tuple(sorted(scope))
+
+
+def scope_sql(scope, col: str = "id") -> tuple[str, list]:
+    """``AND <col> IN (visible tracks)`` — or nothing for full scope. ``scope`` is
+    None, a ``LibraryScope`` (step 5: the account's library), or a list of
+    playlist ids (the older playlist-only restriction)."""
     if scope is None:
         return "", []
+    if hasattr(scope, "sql"):
+        return scope.sql(col)
     if not scope:
         return " AND 0", []
     marks = ",".join("?" * len(scope))

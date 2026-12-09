@@ -237,7 +237,7 @@ class TracksMixin:
     def _tracks_filter(q: str, filter: str,
                        bpm_target: Optional[float], bpm_tol: float,
                        bpm_cadence: bool = False,
-                       folder_id: Optional[int] = None) -> tuple[str, list]:
+                       folder_id: Optional[int] = None, scope=None) -> tuple[str, list]:
         """Build the shared WHERE clause + params for the library listing views
         (paged rows and the full path list). Kept in one place so Play All /
         Shuffle queue exactly the same set the table shows.
@@ -277,6 +277,10 @@ class TracksMixin:
         if folder_id is not None:
             clauses.append("folder_id = ?")
             params.append(int(folder_id))
+        if scope is not None:                       # step 5: "My library"
+            ssql, sparams = scope.sql("tracks.id")
+            clauses.append(ssql.removeprefix(" AND "))
+            params.extend(sparams)
         if q:
             like = f"%{q}%"
             clauses.append("(file_path LIKE ? OR title LIKE ? OR artist LIKE ? OR album LIKE ?)")
@@ -302,9 +306,10 @@ class TracksMixin:
                         filter: str = "",
                         bpm_target: Optional[float] = None,
                         bpm_tol: float = 5.0, bpm_cadence: bool = False,
-                        sort: str = "", folder_id: Optional[int] = None) -> tuple[list[dict], int]:
+                        sort: str = "", folder_id: Optional[int] = None,
+                        scope=None) -> tuple[list[dict], int]:
         where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
-                                            folder_id)
+                                            folder_id, scope)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             total = conn.execute(
@@ -320,13 +325,14 @@ class TracksMixin:
     def get_track_paths(self, q: str = "", filter: str = "",
                         bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
                         bpm_cadence: bool = False, limit: int = 5000,
-                        sort: str = "", folder_id: Optional[int] = None) -> list[dict]:
+                        sort: str = "", folder_id: Optional[int] = None,
+                        scope=None) -> list[dict]:
         """Ordered (file_path, title, artist) for every track matching the current
         filter — feeds the player's Play All / Shuffle. Same ordering as the
         table (hence the shared `sort`); capped so a huge library can't build a
         pathological queue."""
         where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
-                                            folder_id)
+                                            folder_id, scope)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             rows = conn.execute(

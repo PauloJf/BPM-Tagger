@@ -149,14 +149,25 @@ def test_make_canonical_swaps_and_is_pinned(db):
     assert _get(db, a)["canonical_id"] is None
 
 
-def test_a_missing_song_falls_back_to_its_copy(db):
-    a = _add(db, "/m/a.mp3", isrc="I", duration_ms=1000)
+def test_a_missing_song_falls_back_to_its_copy(db, tmp_path):
+    mp3 = tmp_path / "a.mp3"
+    mp3.write_bytes(b"x")
+    a = _add(db, str(mp3), isrc="I", duration_ms=1000)
     b = _add(db, "/m/b.flac", isrc="I", duration_ms=1000)
     db.run_linking()
+    assert _get(db, a)["canonical_id"] == b
     db.mark_deleted("/m/b.flac")
     assert db.run_linking()["healed"] == 1
     assert _get(db, a)["canonical_id"] is None and _get(db, a)["status"] == "done"
     assert _get(db, b)["canonical_id"] == a
+
+
+def test_a_copy_whose_file_is_gone_does_not_take_over(db):
+    _add(db, "/gone/a.mp3", isrc="I", duration_ms=1000)
+    _add(db, "/gone/b.flac", isrc="I", duration_ms=1000)
+    db.run_linking()
+    db.mark_deleted("/gone/b.flac")
+    assert db.run_linking()["healed"] == 0
 
 
 def test_scans_and_folder_toggles_leave_copies_hidden(db, tmp_path):

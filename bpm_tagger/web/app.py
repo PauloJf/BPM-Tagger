@@ -41,6 +41,7 @@ from .api.stats_summary import stats_summary_bp
 from .api.account import account_bp
 from .api.dedup import dedup_bp
 from .api.folders import folders_bp
+from .api.library import library_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
@@ -119,6 +120,8 @@ _PLAYER_ALLOWED = {
 # Also DEFAULT-DENY: scanning, tagging, review, duplicates, trash, playlist editing,
 # settings writes and account admin stay admin-only.
 _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
+    # Their own library (step 5): view it, add and remove pool tracks.
+    "api_library.api_library", "api_library.api_library_items",
     "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
     "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
     "api_lyrics.api_track_lyrics_get",
@@ -266,7 +269,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp, dedup_bp):
+               account_bp, folders_bp, dedup_bp, library_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

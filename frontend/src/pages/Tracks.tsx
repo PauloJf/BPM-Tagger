@@ -73,7 +73,10 @@ export default function Tracks() {
   const [showArt, toggleArt] = useArtwork();
 
   const q = params.get("q") || "";
-  const isAdmin = useAuth().role === "admin";
+  const role = useAuth().role;
+  const isAdmin = role === "admin";
+  // Step 5: a member browses the whole pool ("All music") or only their library.
+  const isMember = role === "member";
   const filter = params.get("filter") || "";
   const bpm = params.get("bpm") || "";
   const bpmTol = params.get("bpm_tol") || "5";
@@ -84,6 +87,7 @@ export default function Tracks() {
   const sort = params.get("sort") || "";
   // Folder filter (step 3): shown only when the library has more than one folder.
   const folder = params.get("folder") || "";
+  const library = params.get("library") || "";
   const foldersQ = useQuery({
     queryKey: ["folders"],
     queryFn: () => api.get<{ folders: { id: number; name: string; enabled?: boolean }[] }>("/api/folders"),
@@ -191,6 +195,25 @@ export default function Tracks() {
     });
   }
 
+  function setLibrary(v: string) {
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (v) p.set("library", v);
+      else p.delete("library");
+      p.set("page", "1");
+      return p;
+    });
+  }
+
+  /** Add a track to (or remove it from) the member's own library. */
+  async function toggleInLibrary(path: string, inLib: boolean) {
+    try {
+      await api.post("/api/library/items", { paths: [path], action: inLib ? "remove" : "add" });
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["tracks"] });
+    }
+  }
+
   function setFolder(f: string) {
     setParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -220,6 +243,7 @@ export default function Tracks() {
     if (bpm) { sp.set("bpm", bpm); sp.set("bpm_tol", bpmTol); if (cadence) sp.set("bpm_cadence", "1"); }
     if (sort) sp.set("sort", sort);
     if (folder) sp.set("folder", folder);
+    if (library) sp.set("library", library);
     const res = await api.get<{ tracks: { file_path: string; title: string | null; artist: string | null;
       loudness_lufs: number | null; disliked?: number | null }[] }>(
       `/api/tracks/paths?${sp.toString()}`);
@@ -450,6 +474,12 @@ export default function Tracks() {
               Clear
             </button>
           )}
+          {isMember && (
+            <select aria-label="Library" value={library} onChange={(e) => setLibrary(e.target.value)} style={{ fontSize: 12 }}>
+              <option value="">All music</option>
+              <option value="mine">My library</option>
+            </select>
+          )}
           {folderOptions.length > 1 && (
             <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: 12 }}>
               <option value="">All folders</option>
@@ -588,6 +618,20 @@ export default function Tracks() {
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 13,12 5,20" /><rect x="14" y="4" width="2.5" height="16" rx="1" /></svg>
                     </button>
                     <AddToPlaylistMenu path={t.file_path} className="row-play row-extra-btn" title="Add to playlist" />
+                    {isMember && (
+                      <button
+                        className="row-play row-extra-btn"
+                        aria-label={t.in_library ? "Remove from my library" : "Add to my library"}
+                        title={t.in_library ? "Remove from my library" : "Add to my library"}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void toggleInLibrary(t.file_path, !!t.in_library);
+                        }}
+                      >
+                        {t.in_library ? "−" : "+"}
+                      </button>
+                    )}
                   </div>
                 </Link>
               );
