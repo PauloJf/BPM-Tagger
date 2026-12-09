@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Toggle } from "../Toggle";
 import MusicGrabberSettings from "../MusicGrabberSettings";
 import SubsonicSettings from "../SubsonicSettings";
+import ListenBrainzLink from "../ListenBrainzLink";
 import { api } from "../../lib/api";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, useTestConn, type Saved } from "./shared";
 
@@ -290,79 +291,58 @@ export function NavidromeCard() {
   );
 }
 
-type LbBackfill = { running: boolean; sent: number; skipped: number; total: number; error: string | null;
-                    counts: { sent: number; pending: number; unsent: number } };
+type LbAccount = { owner: string; username: string; role: string; enabled: boolean; has_token: boolean;
+                  last_error: string | null; counts: { sent: number; pending: number; unsent: number } };
 
+/** Settings → ListenBrainz: the admin's own link, then every other account's
+ *  status. Members link theirs on /account; the admin sets a player's here,
+ *  since the kiosk has no settings page. */
 export function ListenBrainzCard() {
-  const { cfg } = useSettings();
-  const saveSection = useSaveSection();
-  const { testMsg, testConn } = useTestConn();
-  const [lb, setLb] = useState({ enabled: false, token: "", owners: "admin" });
-  const [lbSaved, setLbSaved] = useState<Saved>("");
-  const [lbBf, setLbBf] = useState<LbBackfill | null>(null);
-  useEffect(() => {
-    if (!cfg) return;
-    const { s, b } = readers(cfg);
-    setLb({ enabled: b("listenbrainz_enabled", false), token: s("listenbrainz_token"), owners: s("listenbrainz_owners", "admin") || "admin" });
-  }, [cfg]);
-
-  async function lbRefresh() {
-    try { setLbBf(await api.get<LbBackfill>("/api/settings/listenbrainz/backfill")); } catch { /* keep last */ }
+  const [accounts, setAccounts] = useState<LbAccount[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  async function load() {
+    try { setAccounts((await api.get<{ accounts: LbAccount[] }>("/api/account/listenbrainz/accounts")).accounts); }
+    catch { /* keep last */ }
   }
-  async function lbStartBackfill() {
-    try { setLbBf(await api.post<LbBackfill>("/api/settings/listenbrainz/backfill")); }
-    catch (e) { setLbBf((b) => (b ? { ...b, error: e instanceof Error ? e.message : "Failed" } : b)); }
-  }
-  useEffect(() => { lbRefresh(); }, []);
-  useEffect(() => {
-    if (!lbBf?.running) return;
-    const t = setInterval(lbRefresh, 2000);
-    return () => clearInterval(t);
-  }, [lbBf?.running]);
+  useEffect(() => { void load(); }, []);
+  const others = accounts.filter((a) => a.owner !== "admin");
 
   return (
     <div id="sec-listenbrainz" className="settings-card card">
       <div className="settings-card-header">
         <h2>ListenBrainz</h2>
-        <p>Submit your plays straight to ListenBrainz, with no Navidrome in between. Every play counted by the built-in player or a Subsonic app is sent as it happens; if you are offline it is retried later.</p>
+        <p>Each account sends its plays to its own ListenBrainz profile with its own token, with no Navidrome in between. Every play counted by the built-in player or a Subsonic app is sent as it happens; if ListenBrainz is unreachable it is retried later. This is your token; members add theirs under Account.</p>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/listenbrainz", { listenbrainz_enabled: lb.enabled, listenbrainz_token: lb.token, listenbrainz_owners: lb.owners }, setLbSaved).then(lbRefresh); }}>
-        <div className="settings-fields">
-          <div className="field-row">
-            {fieldLabel("Submit plays", "Send each counted play to ListenBrainz.")}
-            <Toggle on={lb.enabled} onChange={(v) => setLb({ ...lb, enabled: v })} label="Submit plays to ListenBrainz" />
+      <ListenBrainzLink onChange={load} />
+      {others.length > 0 && (
+        <div style={{ borderTop: "1px solid var(--border)", marginTop: 14, paddingTop: 12 }}>
+          <div className="section-label" style={{ marginBottom: 8 }}><span>Other accounts</span></div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {others.map((a) => (
+              <div key={a.owner} data-testid={`lb-account-${a.username}`}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+                  <strong style={{ fontWeight: 600 }}>{a.username}</strong>
+                  <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
+                  <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_token ? "var(--ok-fg)" : "var(--muted)" }}>
+                    {a.last_error ? a.last_error : a.enabled && a.has_token ? `On · ${a.counts.sent} sent` : a.has_token ? "Off" : "Not linked"}
+                  </span>
+                  {a.role === "player" && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
+                      {editing === a.owner ? "Close" : "Set token"}
+                    </button>
+                  )}
+                </div>
+                {editing === a.owner && (
+                  <div style={{ marginTop: 8, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
+                    <ListenBrainzLink owner={a.owner} onChange={load} />
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-          <div className="field-row">
-            {fieldLabel("User token", "From listenbrainz.org → Settings → Select Profile → User token. Stored on the server and never shown again; leave the masked value to keep it.")}
-            <input type="password" value={lb.token} onChange={(e) => setLb({ ...lb, token: e.target.value })} autoComplete="off" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
-          </div>
-          <div className="field-row">
-            {fieldLabel("Whose plays", "The token belongs to one ListenBrainz account. 'Admin only' sends just your own plays; 'All accounts' also sends plays by member and player accounts and the guest login.")}
-            <select value={lb.owners} onChange={(e) => setLb({ ...lb, owners: e.target.value })}>
-              <option value="admin">Admin only</option>
-              <option value="all">All accounts</option>
-            </select>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <SaveButton state={lbSaved} label="Save ListenBrainz Settings" />
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => testConn("lb", "/api/settings/test-listenbrainz", { listenbrainz_token: lb.token })}>Test</button>
-            {testMsg.lb && <span style={{ fontSize: 12, color: testMsg.lb.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.lb.text}</span>}
-          </div>
-          <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-            {fieldLabel("Export past plays", "Send the plays recorded before this was turned on (or while ListenBrainz was unreachable). Save first. Safe to run again: plays already sent are never sent twice.")}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-soft btn-sm" disabled={!!lbBf?.running || !lb.enabled || !lb.token} onClick={lbStartBackfill}>
-                {lbBf?.running ? "Exporting…" : "Export past plays"}
-              </button>
-              {lbBf && (
-                <span style={{ fontSize: 12, color: lbBf.error ? "var(--err-fg)" : "var(--muted)" }}>
-                  {lbBf.error ? lbBf.error : lbBf.running ? `${lbBf.sent} of ${lbBf.total} sent…` : `${lbBf.counts?.sent ?? 0} sent · ${(lbBf.counts?.unsent ?? 0) + (lbBf.counts?.pending ?? 0)} waiting`}
-                </span>
-              )}
-            </div>
-          </div>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>Members set their own token on their Account page. The guest login has no account and never sends plays.</p>
         </div>
-      </form>
+      )}
     </div>
   );
 }

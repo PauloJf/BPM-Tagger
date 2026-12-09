@@ -48,7 +48,7 @@ def api_scrobble():
     # Local tally first — independent of Navidrome.
     st.db.bump_play_count(path)
     event_id = _record_play_event(st, body, path)
-    _submit_listenbrainz(st, event_id)
+    _submit_listenbrainz(st, event_id, session_owner())
 
     forwarded, error = forward_scrobble(st, track)
     if error:
@@ -84,12 +84,13 @@ def forward_scrobble(st, track: dict) -> tuple[bool, str | None]:
     return True, None
 
 
-def _submit_listenbrainz(st, event_id) -> None:
-    """Non-blocking ListenBrainz submission of a just-recorded play (no-op unless
-    enabled; a failure never reaches the caller). Shared with the Subsonic API."""
-    if event_id and st.config.get("listenbrainz_enabled"):
+def _submit_listenbrainz(st, event_id, owner=None) -> None:
+    """Non-blocking ListenBrainz submission of a just-recorded play, with its
+    owner's own token (no-op for an account without one; a failure never
+    reaches the caller). Shared with the Subsonic API."""
+    if event_id:
         from ...integrations.listenbrainz import submit_play_async
-        submit_play_async(st.db, st.config, event_id)
+        submit_play_async(st.db, event_id, owner)
 
 
 def _record_play_event(st, body: dict, path: str):

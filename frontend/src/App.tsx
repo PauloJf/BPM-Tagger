@@ -27,6 +27,7 @@ import Cadence from "./pages/Cadence";
 import Stats from "./pages/Stats";
 import Settings from "./pages/Settings";
 import About from "./pages/About";
+import Account from "./pages/Account";
 import PlayerAbout from "./pages/PlayerAbout";
 
 // The installed PWA always launches at its start_url (/run) — bounce that one
@@ -177,6 +178,7 @@ export default function App() {
         <Route path="/cadence" element={<Cadence />} />
         {isAdmin && <Route path="/stats" element={<Stats />} />}
         {isAdmin && <Route path="/settings" element={<Settings />} />}
+        {!isAdmin && <Route path="/account" element={<Account />} />}
         <Route path="/about" element={<About />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>

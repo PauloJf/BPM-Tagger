@@ -159,6 +159,7 @@ class _DBBase:
         self._create_run_tables(conn)
         self._create_track_artists_table(conn)
         self._create_ratings_table(conn)
+        self._create_links_table(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.
@@ -274,6 +275,24 @@ class _DBBase:
                 key   TEXT NOT NULL,
                 value REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY (owner, key)
+            )
+        """)
+
+    def _create_links_table(self, conn):
+        """Per-account links to outside services (db/links.py). Brand-new table,
+        purely additive; the global ListenBrainz token is moved in once by
+        integrations.listenbrainz.migrate_global_token."""
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_links (
+                owner        TEXT NOT NULL,
+                service      TEXT NOT NULL,
+                username     TEXT,
+                secret       TEXT,
+                enabled      INTEGER NOT NULL DEFAULT 0,
+                created_at   TEXT,
+                last_sync_at TEXT,
+                last_error   TEXT,
+                PRIMARY KEY (owner, service)
             )
         """)
 

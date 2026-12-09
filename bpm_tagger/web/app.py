@@ -38,6 +38,7 @@ from .api.run import run_bp
 from .api.settings import settings_bp
 from .api.stats import stats_bp
 from .api.stats_summary import stats_summary_bp
+from .api.account import account_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
@@ -131,6 +132,9 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_activity.api_activity", "media.api_progress", "media.api_changelog",
     "api_grabber.grabber_status", "api_grabber.grabber_request",
     "api_grabber.grabber_requests",
+    # Their own ListenBrainz link (the handlers refuse other accounts' links)
+    "api_account.api_account_listenbrainz", "api_account.api_account_listenbrainz_test",
+    "api_account.api_account_listenbrainz_backfill",
 }
 
 
@@ -178,6 +182,14 @@ def create_app(config: dict) -> Flask:
         migrate_plaintext_password(st.settings_path, config)
     except Exception as exc:  # pragma: no cover - best effort
         log.warning("UI: password-hash migration failed: %s", exc)
+
+    # ListenBrainz tokens are per account now: move the old install-wide token
+    # to the admin's link, once per database (no-op afterwards).
+    try:
+        from ..integrations.listenbrainz import migrate_global_token
+        migrate_global_token(st.db, config)
+    except Exception as exc:  # pragma: no cover - best effort
+        log.warning("UI: ListenBrainz token migration failed: %s", exc)
 
     # A stable secret key keeps sessions valid across restarts (including the
     # in-place /api/restart). When none is configured, generate one once and
@@ -248,7 +260,8 @@ def create_app(config: dict) -> Flask:
     for bp in (api_auth_bp, activity_bp, tracks_bp, scan_bp, stats_bp, stats_summary_bp, settings_bp, media_bp,
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
-               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp):
+               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
+               account_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

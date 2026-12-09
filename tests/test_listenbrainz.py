@@ -1,8 +1,8 @@
-"""Direct ListenBrainz scrobbling: live submission, outbox, backfill, settings.
+"""Direct ListenBrainz scrobbling: live submission, outbox, backfill, per-account
+tokens (docs/plans/users-and-libraries.md, D7) and the account routes.
 
 Every HTTP call is mocked; nothing here touches the network."""
 
-import json
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -13,7 +13,7 @@ from bpm_tagger.db import BPMDatabase
 from bpm_tagger.integrations import listenbrainz as lb
 
 TOKEN = "tok-123"
-CFG = {"listenbrainz_enabled": True, "listenbrainz_token": TOKEN, "listenbrainz_owners": "admin"}
+OTHER = "tok-player"
 
 
 class FakeLB:
@@ -47,6 +47,7 @@ def db(tmp_path):
     conn.execute("INSERT INTO tracks (file_path, status) VALUES ('/m/untagged.mp3', 'done')")
     conn.commit()
     conn.close()
+    d.set_link("admin", "listenbrainz", secret=TOKEN, enabled=True)
     return d
 
 
@@ -61,7 +62,7 @@ def _state(db, i):
 
 def test_live_submission_payload(db, fake):
     i = _ev(db)
-    assert lb.submit_play(db, CFG, i) is True
+    assert lb.submit_play(db, i) is True
     (lt, payload, headers), = fake.calls
     assert lt == "single" and headers["Authorization"] == f"Token {TOKEN}"
     (listen,) = payload
@@ -76,19 +77,19 @@ def test_live_submission_payload(db, fake):
 
 def test_not_sent_twice(db, fake):
     i = _ev(db)
-    assert lb.submit_play(db, CFG, i) is True
-    assert lb.submit_play(db, CFG, i) is False
+    assert lb.submit_play(db, i) is True
+    assert lb.submit_play(db, i) is False
     assert len(fake.calls) == 1
 
 
 def test_failure_keeps_play_pending_and_next_success_drains_outbox(db, fake):
     fake.status = [503]
     first = _ev(db, ts=1_700_000_000)
-    assert lb.submit_play(db, CFG, first) is False
+    assert lb.submit_play(db, first) is False
     assert _state(db, first) == "pending"
     fake.status = [200]
     second = _ev(db, ts=1_700_000_100)
-    assert lb.submit_play(db, CFG, second) is True
+    assert lb.submit_play(db, second) is True
     assert [c[0] for c in fake.calls[1:]] == ["single", "import"]
     assert _state(db, first) == "sent" and _state(db, second) == "sent"
 
@@ -98,60 +99,110 @@ def test_network_error_never_raises(db, monkeypatch):
         raise lb.requests.ConnectionError("down")
     monkeypatch.setattr(lb.requests, "post", boom)
     i = _ev(db)
-    assert lb.submit_play(db, CFG, i) is False
+    assert lb.submit_play(db, i) is False
     assert _state(db, i) == "pending"
 
 
-def test_untagged_and_other_owner_not_submitted(db, fake):
+def test_untagged_guest_and_tokenless_accounts_not_submitted(db, fake):
     untagged = _ev(db, "/m/untagged.mp3")
     guest = _ev(db, owner="guest")
-    assert lb.submit_play(db, CFG, untagged) is False and _state(db, untagged) == "skip"
-    assert lb.submit_play(db, CFG, guest) is False and _state(db, guest) is None
+    player = _ev(db, owner="player:7")
+    assert lb.submit_play(db, untagged) is False and _state(db, untagged) == "skip"
+    assert lb.submit_play(db, guest) is False and _state(db, guest) is None
+    assert lb.submit_play(db, player) is False and _state(db, player) is None
     assert fake.calls == []
-    assert lb.submit_play(db, {**CFG, "listenbrainz_owners": "all"}, guest) is True
 
 
-def test_disabled_does_nothing(db, fake):
+def test_each_play_goes_with_its_owners_token(db, fake):
+    db.set_link("player:7", "listenbrainz", secret=OTHER, enabled=True)
+    mine, theirs = _ev(db), _ev(db, owner="player:7")
+    assert lb.submit_play(db, mine) and lb.submit_play(db, theirs)
+    assert [c[2]["Authorization"] for c in fake.calls] == [f"Token {TOKEN}", f"Token {OTHER}"]
+
+
+def test_disabled_or_cleared_link_does_nothing(db, fake):
     i = _ev(db)
-    assert lb.submit_play(db, {**CFG, "listenbrainz_enabled": False}, i) is False
-    assert lb.submit_play(db, {**CFG, "listenbrainz_token": ""}, i) is False
+    db.set_link("admin", "listenbrainz", enabled=False)
+    assert lb.submit_play(db, i) is False
+    db.set_link("admin", "listenbrainz", enabled=True, secret="")
+    assert lb.submit_play(db, i) is False
     assert fake.calls == [] and _state(db, i) is None
+
+
+def test_bad_token_keeps_plays_and_records_the_error(db, fake):
+    fake.status = [401]
+    i = _ev(db)
+    assert lb.submit_play(db, i) is False
+    assert _state(db, i) == "pending"
+    assert db.get_link("admin", "listenbrainz")["last_error"] == "ListenBrainz refused the token."
+    fake.status = [200]
+    assert lb.submit_play(db, _ev(db, ts=1_700_000_500)) is True
+    assert db.get_link("admin", "listenbrainz")["last_error"] is None
+
+
+def test_backfill_only_sends_that_accounts_plays(db, fake):
+    db.set_link("player:7", "listenbrainz", secret=OTHER, enabled=True)
+    _ev(db, owner="player:7")
+    mine = _ev(db, ts=1_700_000_010)
+    res = lb.run_backfill(db, "admin")
+    assert res["sent"] == 1 and _state(db, mine) == "sent"
+    assert all(c[2]["Authorization"] == f"Token {TOKEN}" for c in fake.calls)
+    assert db.count_lb("player:7")["unsent"] == 1
+
+
+def test_migrates_the_global_token_to_the_admin_once(tmp_path):
+    d = BPMDatabase(str(tmp_path / "m.db"))
+    cfg = {"listenbrainz_enabled": True, "listenbrainz_token": " tok-old ",
+           "listenbrainz_owners": "all"}
+    assert lb.migrate_global_token(d, cfg) is True
+    link = d.get_link("admin", "listenbrainz")
+    assert link["secret"] == "tok-old" and link["enabled"] == 1
+    # Never again, even if the admin clears it later and the env still has one.
+    d.set_link("admin", "listenbrainz", secret="")
+    assert lb.migrate_global_token(d, cfg) is False
+    assert d.get_link("admin", "listenbrainz")["secret"] == ""
+
+
+def test_no_global_token_means_no_link(tmp_path):
+    d = BPMDatabase(str(tmp_path / "n.db"))
+    assert lb.migrate_global_token(d, {"listenbrainz_token": ""}) is False
+    assert d.get_link("admin", "listenbrainz") is None
 
 
 def test_backfill_batches_and_never_resends(db, fake, monkeypatch):
     monkeypatch.setattr(lb, "BATCH", 2)
     ids = [_ev(db, ts=1_700_000_000 + n) for n in range(5)]
     live = _ev(db, ts=1_700_001_000)
-    lb.submit_play(db, CFG, live)                      # already sent live
+    lb.submit_play(db, live)                      # already sent live
     fake.calls.clear()
-    res = lb.run_backfill(db, CFG)
+    res = lb.run_backfill(db, "admin")
     assert res["sent"] == 5 and res["error"] is None and not res["running"]
     assert [c[0] for c in fake.calls] == ["import"] * 3
     assert [len(c[1]) for c in fake.calls] == [2, 2, 1]
     assert all(_state(db, i) == "sent" for i in ids)
     fake.calls.clear()
-    assert lb.run_backfill(db, CFG)["sent"] == 0 and fake.calls == []   # re-run is a no-op
+    assert lb.run_backfill(db, "admin")["sent"] == 0 and fake.calls == []   # re-run is a no-op
 
 
 def test_backfill_stops_when_offline_and_resumes(db, fake):
     ids = [_ev(db, ts=1_700_000_000 + n) for n in range(3)]
     fake.status = [503]
-    res = lb.run_backfill(db, CFG)
+    res = lb.run_backfill(db, "admin")
     assert res["error"] and res["sent"] == 0
     assert all(_state(db, i) == "pending" for i in ids)
     fake.status = [200]
-    assert lb.run_backfill(db, CFG)["sent"] == 3
+    assert lb.run_backfill(db, "admin")["sent"] == 3
 
 
 def test_rejected_batch_falls_back_to_single_rows(db, fake):
     a, b = _ev(db, ts=1_700_000_000), _ev(db, ts=1_700_000_001)
     fake.status = [400, 200, 400]          # batch rejected, then a ok, b rejected
-    res = lb.run_backfill(db, CFG)
+    res = lb.run_backfill(db, "admin")
     assert res["sent"] == 1 and res["skipped"] == 1 and res["error"] is None
     assert (_state(db, a), _state(db, b)) == ("sent", "skip")
 
 
-def test_playing_now_payload_has_no_listened_at(fake, monkeypatch):
+def test_playing_now_payload_has_no_listened_at(db, fake, monkeypatch):
     class Inline:
         def __init__(self, target, **kw):
             self.target = target
@@ -159,7 +210,8 @@ def test_playing_now_payload_has_no_listened_at(fake, monkeypatch):
         def start(self):
             self.target()
     monkeypatch.setattr(lb.threading, "Thread", Inline)
-    lb.playing_now(CFG, {"title": "T", "artist": "A"}, "admin")
+    lb.playing_now(db, {"title": "T", "artist": "A"}, "admin")
+    lb.playing_now(db, {"title": "T", "artist": "A"}, "player:9")   # no token: nothing
     (lt, payload, _), = fake.calls
     assert lt == "playing_now" and "listened_at" not in payload[0]
 
@@ -181,30 +233,36 @@ def _seed(base_config):
     return path
 
 
-def _enable(client, csrf):
-    r = client.post("/api/settings/listenbrainz", headers=csrf,
-                    json={"listenbrainz_enabled": True, "listenbrainz_token": TOKEN})
-    assert r.status_code == 200
+def _enable(client, csrf, **extra):
+    r = client.post("/api/account/listenbrainz", headers=csrf,
+                    json={"enabled": True, "token": TOKEN, **extra})
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()
 
 
 @pytest.fixture
 def sync_submit(monkeypatch):
-    monkeypatch.setattr(lb, "submit_play_async", lambda db, cfg, i: lb.submit_play(db, cfg, i))
+    monkeypatch.setattr(lb, "submit_play_async",
+                        lambda db, i, owner=None: lb.submit_play(db, i))
 
 
-def test_settings_mask_token_and_keep_it(client, base_config):
+def test_account_route_never_returns_the_token(client, base_config):
     csrf = _login(client)
-    _enable(client, csrf)
-    resp = client.get("/api/settings")
-    s = resp.get_json()["settings"]
-    assert s["listenbrainz_enabled"] is True and s["listenbrainz_token"] == "********"
+    body = _enable(client, csrf)
+    assert body["enabled"] is True and body["has_token"] is True
+    resp = client.get("/api/account/listenbrainz")
     assert TOKEN not in resp.get_data(as_text=True)
     # saving the masked value back must not overwrite the real token
-    client.post("/api/settings/listenbrainz", headers=csrf,
-                json={"listenbrainz_enabled": True, "listenbrainz_token": "********"})
-    settings_file = base_config["db_path"].replace("bpm_tagger.db", "settings.json")
-    with open(settings_file) as f:
-        assert json.load(f)["listenbrainz_token"] == TOKEN
+    client.post("/api/account/listenbrainz", headers=csrf, json={"token": "********"})
+    db = BPMDatabase(base_config["db_path"])
+    assert db.get_link("admin", "listenbrainz")["secret"] == TOKEN
+    client.post("/api/account/listenbrainz", headers=csrf, json={"clear_token": True})
+    assert db.get_link("admin", "listenbrainz")["secret"] == ""
+
+
+def test_old_settings_routes_are_gone(client):
+    csrf = _login(client)
+    assert client.post("/api/settings/listenbrainz", headers=csrf, json={}).status_code in (404, 405)
 
 
 def test_scrobble_route_submits_to_listenbrainz(client, base_config, fake, sync_submit):
@@ -235,19 +293,75 @@ def test_scrobble_route_off_by_default(client, base_config, fake):
 
 def test_backfill_route(client, base_config, fake):
     csrf = _login(client)
-    assert client.post("/api/settings/listenbrainz/backfill", headers=csrf).status_code == 400
+    assert client.post("/api/account/listenbrainz/backfill", headers=csrf).status_code == 400
     path = _seed(base_config)
     # Played before ListenBrainz was turned on: recorded, never exported.
     client.post("/api/scrobble", json={"path": path}, headers=csrf)
     assert fake.calls == []
     _enable(client, csrf)
-    assert client.post("/api/settings/listenbrainz/backfill", headers=csrf).status_code == 200
+    assert client.post("/api/account/listenbrainz/backfill", headers=csrf).status_code == 200
     body = {}
     for _ in range(100):
-        body = client.get("/api/settings/listenbrainz/backfill").get_json()
-        if not body["running"]:
+        body = client.get("/api/account/listenbrainz/backfill").get_json()
+        if not body["backfill"]["running"]:
             break
         time.sleep(0.05)
-    assert not body["running"] and body["error"] is None
+    assert not body["backfill"]["running"] and body["backfill"]["error"] is None
     assert body["counts"] == {"sent": 1, "pending": 0, "unsent": 0}
     assert [c[0] for c in fake.calls] == ["import"]
+
+
+# ── accounts: members manage their own, the admin manages anyone's ───────────
+
+def _member(app, base_config, name="mia", role="member"):
+    from werkzeug.security import generate_password_hash
+    db = app.extensions["state"].db
+    pid = db.add_player(name, generate_password_hash("memberpw1"), full_access=True, role=role)
+    c = app.test_client()
+    assert c.post("/api/login", json={"username": name, "password": "memberpw1"}).status_code == 200
+    return pid, c, {"X-CSRF-Token": c.get("/api/me").get_json()["csrf_token"]}
+
+
+def test_member_sets_their_own_token(app, base_config, fake, sync_submit):
+    pid, c, csrf = _member(app, base_config)
+    body = c.post("/api/account/listenbrainz", headers=csrf,
+                  json={"enabled": True, "token": OTHER}).get_json()
+    assert body["owner"] == f"player:{pid}" and body["has_token"]
+    db = app.extensions["state"].db
+    assert db.link_secret(f"player:{pid}", "listenbrainz") == OTHER
+    assert db.get_link("admin", "listenbrainz") is None
+    path = _seed(base_config)
+    c.post("/api/scrobble", json={"path": path}, headers=csrf)
+    (_, _, headers), = fake.calls
+    assert headers["Authorization"] == f"Token {OTHER}"
+
+
+def test_member_cannot_touch_another_account(app, base_config):
+    _, c, csrf = _member(app, base_config)
+    assert c.post("/api/account/listenbrainz", headers=csrf,
+                  json={"owner": "admin", "token": "x"}).status_code == 403
+    assert c.get("/api/account/listenbrainz?owner=admin").status_code == 403
+    assert c.get("/api/account/listenbrainz/accounts").status_code == 403
+
+
+def test_admin_manages_a_player_and_lists_accounts(app, base_config, client):
+    pid, _, _ = _member(app, base_config, name="kiosk", role="player")
+    csrf = _login(client)
+    r = client.post("/api/account/listenbrainz", headers=csrf,
+                    json={"owner": f"player:{pid}", "enabled": True, "token": OTHER})
+    assert r.status_code == 200 and r.get_json()["owner"] == f"player:{pid}"
+    assert client.post("/api/account/listenbrainz", headers=csrf,
+                       json={"owner": "player:999", "token": "x"}).status_code == 404
+    accounts = client.get("/api/account/listenbrainz/accounts").get_json()["accounts"]
+    by = {a["owner"]: a for a in accounts}
+    assert by[f"player:{pid}"]["has_token"] and by[f"player:{pid}"]["username"] == "kiosk"
+    assert by["admin"]["has_token"] is False
+    assert OTHER not in client.get("/api/account/listenbrainz/accounts").get_data(as_text=True)
+
+
+def test_deleting_a_player_drops_its_link(app, base_config):
+    pid, _, _ = _member(app, base_config, name="gone", role="player")
+    db = app.extensions["state"].db
+    db.set_link(f"player:{pid}", "listenbrainz", secret=OTHER, enabled=True)
+    db.delete_player(pid)
+    assert db.get_link(f"player:{pid}", "listenbrainz") is None

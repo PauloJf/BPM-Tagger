@@ -37,11 +37,11 @@ describe("buildSections — sidebar groups per role", () => {
     ]);
   });
 
-  it("member gets no tagging or system pages", () => {
+  it("member gets no tagging or system pages, but their own Account page", () => {
     expect(groups("member")).toEqual([
       "Play: Home, Listen",
       "Library: Library, Playlists, Cadences",
-      "System: About",
+      "System: Account, About",
     ]);
   });
 });

@@ -11,7 +11,13 @@ All sending happens under one lock and re-reads the row's state inside it, so a
 live submission and a backfill can never send the same play twice. Failures never
 propagate to the caller: scrobbling and the local count are unaffected.
 
-The token is a secret: it only ever appears in the Authorization header and is
+Tokens are per account (docs/plans/users-and-libraries.md, D7): each play is
+sent with its owner's own token, from ``account_links`` (service
+``listenbrainz``). An account without an enabled token sends nothing; the shared
+guest login has no account and never sends. The old install-wide token is moved
+to the admin once (``migrate_global_token``).
+
+A token is a secret: it only ever appears in the Authorization header and is
 never logged.
 """
 
@@ -32,26 +38,64 @@ BATCH = 500            # ListenBrainz accepts up to 1000 listens per request
 _TIMEOUT = 15
 _LOCK = threading.RLock()
 
-_backfill = {"running": False, "sent": 0, "skipped": 0, "total": 0, "error": None}
+SERVICE = "listenbrainz"
+_MIGRATED = "lb_links_migrated"
+
+# Export progress per account: owner -> status dict.
+_backfills: dict[str, dict] = {}
 _backfill_lock = threading.Lock()
+
+
+def _idle() -> dict:
+    return {"running": False, "sent": 0, "skipped": 0, "total": 0, "error": None}
 
 
 def _version() -> str:
     return str(getattr(_config, "__version__", "dev"))
 
 
-def configured(cfg: dict) -> bool:
-    return bool(cfg.get("listenbrainz_enabled") and str(cfg.get("listenbrainz_token", "")).strip())
+def token_for(db, owner: str) -> str:
+    """The owner's enabled token, or '' (no link, switched off, or the guest)."""
+    if not owner or owner == "guest":
+        return ""
+    try:
+        return db.link_secret(owner, SERVICE)
+    except Exception:  # a DB hiccup must never break a scrobble
+        return ""
 
 
-def owner_filter(cfg: dict) -> Optional[str]:
-    """'admin' → only the admin's plays; None → every owner."""
-    return None if cfg.get("listenbrainz_owners") == "all" else "admin"
+def configured(db, owner: str) -> bool:
+    return bool(token_for(db, owner))
 
 
-def _eligible(cfg: dict, owner: str) -> bool:
-    f = owner_filter(cfg)
-    return f is None or owner == f
+def _note(db, owner: str, res: str) -> None:
+    """Remember the last outcome on the link, for the Settings readout."""
+    error = {"ok": None, "auth": "ListenBrainz refused the token.",
+             "retry": "ListenBrainz could not be reached; plays wait and are retried."}.get(res)
+    if res in ("ok", "auth", "retry"):
+        try:
+            db.note_link_result(owner, SERVICE, error)
+        except Exception:
+            pass
+
+
+def migrate_global_token(db, cfg: dict) -> bool:
+    """Once per database: move the old install-wide token (LISTENBRAINZ_TOKEN /
+    settings.json) to the admin's own link. True when something was moved."""
+    if db.marker_set(_MIGRATED):
+        return False
+    token = str(cfg.get("listenbrainz_token") or "").strip()
+    moved = False
+    if token and db.get_link("admin", SERVICE) is None:
+        db.set_link("admin", SERVICE, secret=token, enabled=bool(cfg.get("listenbrainz_enabled")))
+        moved = True
+        log.info("ListenBrainz: the install-wide token now belongs to the admin account.")
+        if cfg.get("listenbrainz_owners") == "all":
+            log.warning("ListenBrainz: 'Whose plays' was set to all accounts, so other accounts' "
+                        "plays went to the admin's ListenBrainz profile. Tokens are per account "
+                        "now: each account sends only with its own token.")
+    db.set_marker(_MIGRATED)
+    return moved
 
 
 def _headers(token: str) -> dict:
@@ -115,7 +159,9 @@ def _post(token: str, listen_type: str, payload: list) -> tuple[str, Optional[fl
     log.warning("ListenBrainz answered HTTP %s", r.status_code)
     if r.status_code in (400, 413):
         return "rejected", None
-    return "retry", None  # 401 (bad token), 5xx: keep the rows for later
+    if r.status_code in (401, 403):
+        return "auth", None  # bad token: keep the rows for when it is fixed
+    return "retry", None     # 5xx: keep the rows for later
 
 
 def validate_token(token: str) -> tuple[bool, str]:
@@ -152,7 +198,7 @@ def _send_rows(db, token: str, rows: list[dict], listen_type: str) -> tuple[int,
     if res == "ok":
         db.set_lb_state(ids, "sent")
         return sent + len(ids), skipped, True
-    if res == "retry":
+    if res in ("retry", "auth"):
         db.set_lb_state(ids, "pending")
         if retry_after:
             time.sleep(min(retry_after, 60))
@@ -174,30 +220,34 @@ def _send_rows(db, token: str, rows: list[dict], listen_type: str) -> tuple[int,
     return sent, skipped, True
 
 
-def _flush_pending(db, cfg: dict, limit: int = BATCH) -> None:
-    rows = db.list_lb_candidates(("pending",), owner_filter(cfg), limit)
+def _flush_pending(db, owner: str, token: str, limit: int = BATCH) -> None:
+    rows = db.list_lb_candidates(("pending",), owner, limit)
     if rows:
-        _send_rows(db, str(cfg["listenbrainz_token"]), rows, "import")
+        _send_rows(db, token, rows, "import")
 
 
-def submit_play(db, cfg: dict, event_id: Optional[int]) -> bool:
-    """Submit one freshly recorded play. Never raises. True when it was sent."""
-    if not event_id or not configured(cfg):
+def submit_play(db, event_id: Optional[int]) -> bool:
+    """Submit one freshly recorded play with its owner's token. Never raises.
+    True when it was sent."""
+    if not event_id:
         return False
     try:
         with _LOCK:
             row = _one(db, event_id)
-            if row is None or row["lb_state"] is not None or not _eligible(cfg, row["owner"]):
+            if row is None or row["lb_state"] is not None:
                 return False
-            token = str(cfg["listenbrainz_token"])
+            token = token_for(db, row["owner"])
+            if not token:
+                return False                             # stays NULL: exportable later
             if build_listen(row) is None:
                 db.set_lb_state([event_id], "skip")
                 return False
             db.set_lb_state([event_id], "pending")      # claim before the network call
             res, _ = _post(token, "single", [build_listen(row)])
+            _note(db, row["owner"], res)
             if res == "ok":
                 db.set_lb_state([event_id], "sent")
-                _flush_pending(db, cfg)                  # online again: drain the outbox
+                _flush_pending(db, row["owner"], token)  # online again: drain the outbox
                 return True
             if res == "rejected":
                 db.set_lb_state([event_id], "skip")
@@ -216,69 +266,75 @@ def _one(db, event_id: int) -> Optional[dict]:
             "album": t.get("album"), "isrc": t.get("isrc")}
 
 
-def submit_play_async(db, cfg: dict, event_id: Optional[int]) -> None:
-    """Fire-and-forget wrapper used by the request handlers."""
-    if event_id and configured(cfg):
-        threading.Thread(target=submit_play, args=(db, dict(cfg), event_id),
-                         name="listenbrainz-submit", daemon=True).start()
+def submit_play_async(db, event_id: Optional[int], owner: Optional[str] = None) -> None:
+    """Fire-and-forget wrapper used by the request handlers. ``owner``, when the
+    caller knows it, skips the thread for accounts without a token."""
+    if not event_id or (owner is not None and not configured(db, owner)):
+        return
+    threading.Thread(target=submit_play, args=(db, event_id),
+                     name="listenbrainz-submit", daemon=True).start()
 
 
-def playing_now(cfg: dict, track: dict, owner: str) -> None:
-    """Best-effort now-playing report (Subsonic ``submission=false``)."""
-    if not configured(cfg) or not _eligible(cfg, owner):
+def playing_now(db, track: dict, owner: str) -> None:
+    """Best-effort now-playing report (Subsonic ``submission=false``), with the
+    playing account's own token."""
+    token = token_for(db, owner)
+    if not token:
         return
 
     def run():
         li = build_listen({**track}, with_time=False)
         if li:
-            _post(str(cfg["listenbrainz_token"]), "playing_now", [li])
+            _post(token, "playing_now", [li])
 
     threading.Thread(target=run, name="listenbrainz-now", daemon=True).start()
 
 
 # ── Backfill ──────────────────────────────────────────────────────────────────
-def backfill_status() -> dict:
-    return dict(_backfill)
+def backfill_status(owner: str) -> dict:
+    return dict(_backfills.get(owner) or _idle())
 
 
-def start_backfill(db, cfg: dict) -> bool:
-    """Start the background export of every not-yet-exported play. False when
-    one is already running."""
+def start_backfill(db, owner: str) -> bool:
+    """Start the background export of this account's not-yet-exported plays.
+    False when one is already running for it."""
     with _backfill_lock:
-        if _backfill["running"]:
+        cur = _backfills.get(owner)
+        if cur and cur["running"]:
             return False
-        _backfill["running"] = True
-    threading.Thread(target=run_backfill, args=(db, dict(cfg)), name="listenbrainz-backfill",
+        _backfills[owner] = {**_idle(), "running": True}
+    threading.Thread(target=run_backfill, args=(db, owner), name="listenbrainz-backfill",
                      daemon=True).start()
     return True
 
 
-def run_backfill(db, cfg: dict) -> dict:
-    """Export pending + never-exported plays as ``import`` listens, oldest first,
-    in batches. Re-running only sends what is left."""
-    _backfill.update(running=True, error=None, sent=0, skipped=0, total=0)
+def run_backfill(db, owner: str) -> dict:
+    """Export this account's pending + never-exported plays as ``import``
+    listens, oldest first, in batches. Re-running only sends what is left."""
+    st = _backfills.setdefault(owner, _idle())
+    st.update(running=True, error=None, sent=0, skipped=0, total=0)
     try:
-        if not configured(cfg):
-            _backfill["error"] = "ListenBrainz is not enabled or has no token."
-            return backfill_status()
-        owners = owner_filter(cfg)
-        counts = db.count_lb(owners)
-        _backfill["total"] = counts["unsent"] + counts["pending"]
-        token = str(cfg["listenbrainz_token"])
+        token = token_for(db, owner)
+        if not token:
+            st["error"] = "ListenBrainz is not enabled or has no token."
+            return backfill_status(owner)
+        counts = db.count_lb(owner)
+        st["total"] = counts["unsent"] + counts["pending"]
         while True:
             with _LOCK:
-                rows = db.list_lb_candidates(("pending", None), owners, BATCH)
+                rows = db.list_lb_candidates(("pending", None), owner, BATCH)
                 if not rows:
                     break
                 sent, skipped, ok = _send_rows(db, token, rows, "import")
-            _backfill["sent"] += sent
-            _backfill["skipped"] += skipped
+            st["sent"] += sent
+            st["skipped"] += skipped
             if not ok:
-                _backfill["error"] = "ListenBrainz did not accept the request (offline, bad token or rate limit). Run it again later."
+                st["error"] = ("ListenBrainz did not accept the request (offline, bad token "
+                               "or rate limit). Run it again later.")
                 break
     except Exception as exc:
         log.warning("ListenBrainz backfill failed: %s", type(exc).__name__)
-        _backfill["error"] = "Backfill failed; see the log."
+        st["error"] = "Backfill failed; see the log."
     finally:
-        _backfill["running"] = False
-    return backfill_status()
+        st["running"] = False
+    return backfill_status(owner)

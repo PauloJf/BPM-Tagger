@@ -317,15 +317,16 @@ BPM Tagger runs either **with Navidrome** (companion: Navidrome serves your apps
 
 ### ListenBrainz scrobbling
 
-Independent of Navidrome: BPM Tagger can submit your plays to [ListenBrainz](https://listenbrainz.org) itself — from the built-in player and from Subsonic apps — so it works when BPM Tagger is your only server. Configure it in **Settings → Integrations → ListenBrainz** (paste your user token from listenbrainz.org → Settings → User token).
+Independent of Navidrome: BPM Tagger can submit your plays to [ListenBrainz](https://listenbrainz.org) itself — from the built-in player and from Subsonic apps — so it works when BPM Tagger is your only server.
+
+**Every account has its own token**, so each person's plays land on their own ListenBrainz profile. The admin sets theirs in **Settings → Integrations → ListenBrainz** (paste your user token from listenbrainz.org → Settings → User token); members set theirs on their **Account** page; the admin sets a player (kiosk) account's from the same Settings card, which also lists every account's status. An account without a token sends nothing, and the shared guest login never sends. A token is stored on the server and never shown again: the field shows a mask, and plays rejected for a bad token wait until it is fixed.
 
 | Variable | Default | Description |
 |---|---|---|
-| `LISTENBRAINZ_ENABLED` | `false` | Initial state of the **Submit plays** toggle. |
-| `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (a secret: masked in the UI, never logged). |
-| `LISTENBRAINZ_OWNERS` | `admin` | Whose plays are sent: `admin` (only the admin's) or `all` (player accounts and guest too). |
+| `LISTENBRAINZ_ENABLED` | `false` | Seeds the admin's **Submit plays** toggle on first start (moved to the admin's account once; the UI owns it afterwards). |
+| `LISTENBRAINZ_TOKEN` | _(empty)_ | Seeds the admin's ListenBrainz user token on first start, the same way (a secret: never shown, never logged). |
 
-Each counted play is sent as it happens, in the background; if ListenBrainz is unreachable it is kept and retried after the next successful play. **Export past plays** (same card) sends the plays recorded earlier as an import, in batches; it remembers what was sent, so running it again — or turning live submission on alongside it — never sends a play twice. Subsonic "now playing" reports are forwarded as ListenBrainz *playing now*.
+Each counted play is sent as it happens, in the background; if ListenBrainz is unreachable it is kept and retried after the next successful play. **Export past plays** (same card) sends that account's plays recorded earlier as an import, in batches; it remembers what was sent, so running it again — or turning live submission on alongside it — never sends a play twice. Subsonic "now playing" reports are forwarded as ListenBrainz *playing now*.
 
 When URL/user/password are set, BPM Tagger calls Navidrome's Subsonic-compatible `/rest/startScan` endpoint:
 - At the end of every `scan_all`, `scan_unscanned`, and `scan_review` one-shot run

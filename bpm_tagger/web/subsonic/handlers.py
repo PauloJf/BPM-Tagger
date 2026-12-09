@@ -998,9 +998,8 @@ def scrobble(st, who):
             track = _song_or_404(st, who, sid)
             if key:
                 activity.now_playing_report(key, track)
-            if st.config.get("listenbrainz_enabled"):
-                from ...integrations.listenbrainz import playing_now
-                playing_now(st.config, track, who.owner)
+            from ...integrations.listenbrainz import playing_now
+            playing_now(st.db, track, who.owner)
         return ok()
     times = request.values.getlist("time")
     for i, sid in enumerate(_song_ids()):
@@ -1017,7 +1016,7 @@ def scrobble(st, who):
             event_id = st.db.record_play_event(who.owner, path, duration_ms=track.get("duration_ms"),
                                                now=played_at)
             from ..api.media import _submit_listenbrainz
-            _submit_listenbrainz(st, event_id)
+            _submit_listenbrainz(st, event_id, who.owner)
         except Exception as exc:  # pragma: no cover - attribution is best effort
             log.debug("Subsonic play-event attribution failed: %s", exc)
         from ..api.media import forward_scrobble

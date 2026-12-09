@@ -408,6 +408,11 @@ Each step ships alone and leaves existing installs behaving the same.
 8. **Per-account connections (D4, D7).** `account_links`. ListenBrainz first (small:
    the owner is already on every play): per-account token, on/off, now-playing and
    export, migration of the global token to the admin, `listenbrainz_owners` retired.
+   ✅ *ListenBrainz half built* on `feature/standalone-mode`: `db/links.py`
+   (`account_links`, cleared when a player is deleted), `migrate_global_token`
+   (once, `app_counters` marker `lb_links_migrated`), `/api/account/listenbrainz`
+   (own link; the admin may pass `owner`), `/accounts` overview for the admin, a
+   members' `/account` page, and the Settings card listing every account.
    Then Navidrome: per-account star baselines and play counts, per-account scrobbles,
    `PeriodicSync` looping over links, migration of the admin's settings into the
    admin's link. Profile page section "Connections".

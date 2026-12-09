@@ -116,9 +116,8 @@ docker compose up -d && docker compose logs -f
 | `NAVIDROME_STAR_SYNC` | `false` | Two-way star sync toggle (Settings → Navidrome) |
 | `NAVIDROME_SYNC_RATINGS` | `false` | Two-way sync of the admin's 1–5 star ratings with Navidrome (Settings → Navidrome) |
 | `NAVIDROME_SCROBBLE` | `false` | Scrobble built-in-player plays to Navidrome (Settings → Navidrome) |
-| `LISTENBRAINZ_ENABLED` | `false` | Submit plays straight to ListenBrainz, no Navidrome needed (Settings → Integrations → ListenBrainz) |
-| `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (secret) |
-| `LISTENBRAINZ_OWNERS` | `admin` | `admin` = only the admin's plays, `all` = player accounts and guest too |
+| `LISTENBRAINZ_ENABLED` | `false` | Seeds the admin's ListenBrainz toggle: plays go straight to ListenBrainz, no Navidrome needed. Each account has its own token (Settings → Integrations → ListenBrainz, or a member's Account page) |
+| `LISTENBRAINZ_TOKEN` | _(empty)_ | Seeds the admin's ListenBrainz user token on first start (secret) |
 | `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps, browser-based ones (Feishin web) included; own credentials in Settings → Subsonic API |
 | `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); also in Settings → Music Grabber |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |

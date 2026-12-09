@@ -37,6 +37,9 @@ const IconStats = () => (
 const IconSettings = () => (
   <svg {...ic}><path d="M5 21v-7M5 10V3M12 21v-9M12 8V3M19 21v-5M19 12V3" /><path d="M2 14h6M9 8h6M16 16h6" /></svg>
 );
+const IconAccount = () => (
+  <svg {...ic}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+);
 const IconAbout = () => (
   <svg {...ic}><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M12 12v5" /></svg>
 );
@@ -127,7 +130,10 @@ export function buildSections(role: string | null = "admin"): NavSection[] {
           { to: "/settings", label: "Settings", icon: IconSettings, match: ["/settings"] },
           { to: "/about", label: "About", icon: IconAbout, match: ["/about"] },
         ]
-      : [{ to: "/about", label: "About", icon: IconAbout, match: ["/about"] }],
+      : [
+          { to: "/account", label: "Account", icon: IconAccount, match: ["/account"] },
+          { to: "/about", label: "About", icon: IconAbout, match: ["/about"] },
+        ],
   });
   return sections;
 }
