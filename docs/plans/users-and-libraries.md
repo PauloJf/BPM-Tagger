@@ -228,11 +228,12 @@ One setting, `server_mode`:
   (matched by `nd_song_id`, which is the same for every Navidrome user).
 
   What per-account sync needs, since today it is single-user by design:
-  - `navidrome_links(owner PRIMARY KEY, username, password, enabled, last_sync_at,
-    last_error)`. The password is stored readable, because Subsonic token auth needs
-    it, like `subsonic_credentials.password`. It is masked in the UI and never sent to
-    a browser. Members link their own account in their profile; the admin can link
-    anyone's.
+  - A Navidrome row in `account_links` (see
+    [Per-account connections](#per-account-connections-and-preferences)) holding the
+    username and password. The password is stored readable, because Subsonic token
+    auth needs it, like `subsonic_credentials.password`. It is masked in the UI and
+    never sent to a browser. Members link their own account in their profile; the
+    admin can link anyone's.
   - **Per-account baselines.** The star baseline moves from `tracks.starred_base`
     (global) to the per-account `track_ratings` row, which already has `rating_base`.
     The admin's existing baselines are copied over once.
@@ -261,6 +262,77 @@ call):
 - Folder browsing (`getIndexes` / `getMusicDirectory`, `dir-` ids): one top-level
   directory per pool folder, with ids hashed from `folder_id` + relative path.
 - Not planned: podcasts, internet radio, shares, jukebox, video.
+
+### Per-account connections and preferences
+
+Today every setting is install-wide, apart from `accent_hue` and `listen_mode` on
+`players`. A review of all 89 config keys sorts them three ways.
+
+**Connections: one per account (D7).**
+
+```
+account_links(owner, service, username, secret, enabled, created_at,
+              last_sync_at, last_error)      PRIMARY KEY (owner, service)
+              -- service: navidrome | listenbrainz
+```
+
+- **ListenBrainz.** Each account sets its own user token and its own on/off. A play
+  is sent with *its owner's* token. `play_events` already records the owner, and the
+  per-row `lb_state` keeps working unchanged. The "now playing" notice uses the
+  playing account's token, and *Export past plays* runs per account, over that
+  account's own plays. The install-wide `listenbrainz_token` / `listenbrainz_enabled`
+  become the admin's link once. `listenbrainz_owners` ("Whose plays") is dropped: an
+  account with no token sends nothing. If it was set to `all`, the upgrade note says
+  that other accounts' plays used to go to the admin's profile and now need their own
+  token.
+- **Navidrome**, as above (D4).
+- **Secrets.** Shown masked, never returned to a browser, and set only by the
+  account itself or the admin. They're stored like the existing secrets (readable,
+  because the services need the raw value), so the DB file's permissions matter.
+
+**Preferences: per account, with the install-wide value as the default (D8).**
+
+```
+account_settings(owner, key, value_json, updated_at)   PRIMARY KEY (owner, key)
+```
+
+Only keys on an explicit allowlist can be stored. Missing = inherit the global value,
+the same rule `listen_mode` already follows. The admin's Settings page edits the
+**defaults**. Each account gets a **My preferences** page (players: set by the admin
+from People, since the kiosk has no settings page).
+
+| Key | Why per person |
+|---|---|
+| `run_presets` | Cadences are personal: one runner's "Easy 155" is another's "Easy 170". Also feeds that account's Subsonic Run playlists. |
+| `run_stretch_limit_pct` | How much tempo change someone tolerates before it sounds wrong to them. |
+| `run_octave_fold` | Whether half/double-time tracks count for that runner. |
+| `pick_use_ratings`, `pick_weights`, `pick_new_factor` | How strongly *my* ratings steer *my* picks; ratings are already per account. |
+| `normalize_playback`, `loudness_target_lufs` | Volume levelling is a listening preference (the measured loudness per track stays shared). |
+| theme (light/dark) | Today per browser (`localStorage`); following the account means it is the same on every device. |
+
+One permission moves with them: `music_grabber_members_request` becomes a per-account
+**Can request music** flag (the global value is the default for new accounts), since
+it is about who, not the install.
+
+**Per device: stays in the browser.** `playback_buffer`, `preload_ahead`,
+`preload_cache_mb` and `run_preload_tracks` depend on the phone's storage and
+network, not the person. They keep their install-wide defaults and get a per-device
+override in the browser, next to the offline cache they size. The Run page's
+remembered source, target and mode stay per device as today (the account's queue
+already syncs through `player_state`).
+
+**Install-wide: stays global.** Everything else: detection and scanning (`bpm_*`,
+`multi_segment*`, `use_*`, `write_tags`, `extensions`, `path_template`, `lyrics_mode`,
+artwork fetching), security and sign-in (`ui_*`, TOTP, lockouts), the server itself
+(`server_mode`, `subsonic_*`, `ui_port`, threads), and admin integrations (ntfy,
+Music Grabber URL and key, `sync_interval_minutes`). These describe the install or
+its files, which everyone shares.
+
+**Reading them.** One helper, `prefs(owner)`, merges the account's rows over the
+config. Every reader of a per-account key goes through it: the Run queue builder,
+`/api/settings` for the session, the weighted pickers, and the Subsonic Run
+playlists. A test lists the allowlist against the config so a new key has to be
+classified (per account / per device / install-wide) before it ships.
 
 ### Getting music in: the main folder and the ingest API
 
@@ -292,7 +364,7 @@ call):
   Docker, allows turning it off on slow hardware.
 - **Optional** (`web/`, `integrations/`): libraries and scope, the Duplicates
   workbench, the ingest API, `server_mode`, Subsonic folder views, member playlists,
-  and per-account Navidrome links.
+  per-account links (Navidrome, ListenBrainz) and per-account preferences.
 - `tests/test_core_isolation.py` stays green, and new core tests get
   `pytest.mark.core`.
 
@@ -333,15 +405,24 @@ Each step ships alone and leaves existing installs behaving the same.
    and delete in the SPA and over Subsonic, and per-viewer filtering of entries.
 7. **Duplicates workbench.** Compare view (with the fingerprint similarity), Keep,
    Replace, Consolidate, the bulk dry-run, and trash integration.
-8. **Per-account Navidrome sync (D4).** `navidrome_links`, per-account star baselines
-   and play counts, per-account scrobbles, `PeriodicSync` looping over links,
-   migration of the admin's settings into the admin's link.
+8. **Per-account connections (D4, D7).** `account_links`. ListenBrainz first (small:
+   the owner is already on every play): per-account token, on/off, now-playing and
+   export, migration of the global token to the admin, `listenbrainz_owners` retired.
+   Then Navidrome: per-account star baselines and play counts, per-account scrobbles,
+   `PeriodicSync` looping over links, migration of the admin's settings into the
+   admin's link. Profile page section "Connections".
 9. **Grabber flow per user.** Check the pool before requesting, and add finished
    requests to the requester's library.
 10. **Ingest API** (with Music Grabber). `POST /api/v1/ingest` and its key scope.
+11. **Per-account preferences (D8).** `account_settings` with its allowlist,
+    `prefs(owner)` in every reader listed above, **My preferences** for members, the
+    admin editing a player's preferences from People, per-device overrides for the
+    buffer and offline-cache keys, theme following the account, and the per-account
+    *Can request music* flag. A classification test over every config key.
 
 Steps 1–3 can be built in any order. 4 needs 2. 5 needs 2 and is simpler after 4.
-6 and 9 need 5. 7 needs 4. 8 needs 2 and is independent of the rest.
+6 and 9 need 5. 7 needs 4. 8 needs 2 and is independent of the rest. 11 needs
+nothing and can come any time; the ListenBrainz half of 8 needs nothing either.
 
 ## Later: accounts
 
@@ -402,3 +483,5 @@ never a replacement" to "companion or standalone").
 | D4 | Navidrome sync with several users | **Per account.** Each account can hold its own Navidrome login. Stars, ratings and play counts sync between that account and its Navidrome user. |
 | D5 | Member playlists | **Yes, private by default.** Members own their local playlists and can share them. Admin playlists stay global. |
 | D6 | Removed or disabled folder | **Keep history, hide tracks.** Rows, plays, ratings and library entries stay, and re-enabling the folder brings everything back. A separate *Forget folder* action purges. |
+| D7 | ListenBrainz with several users | **One token per account**, like the Navidrome links. Each account's plays go to its own ListenBrainz profile; "Whose plays" is retired. |
+| D8 | Which other settings are per user | Run presets, max stretch, octave fold, rating weights, volume levelling and theme become **per-account preferences** that inherit the install-wide value; the "members can request" flag becomes per account. Buffer and offline-cache sizes are **per device**. Everything else stays install-wide. |

@@ -23,7 +23,7 @@ ships or a new plan lands.** Last updated: 2026-11-04 (Music Grabber link, membe
 | UI revamp — information architecture + Home | [ui-revamp.md](ui-revamp.md) | 🔶 Steps 1–4, plus a Library tempo strip and the Artists and Albums views, built on `feature/ui-revamp-nav` (PR #22, beta `v2.22.0-beta.N`); step 5 (Settings grouping) superseded by the Settings tabs released in v2.20.0 |
 | One Player for Run and Listen (UI revamp step 6) | [run-listen-merge.md](run-listen-merge.md) | ✅ Built (2026-10-28) on `feature/ui-revamp-nav` (PR #22), unreleased: shared shell, Run | Listen switch, Listen → Run dialog, radio and offline loose ends; README screenshots still to re-shoot |
 | ListenBrainz scrobbling + history export | — | ✅ Built on `feature/ui-revamp-nav` (PR #22), unreleased |
-| Song pool, user libraries, duplicates, standalone (no Navidrome) mode; accounts/2FA later | [users-and-libraries.md](users-and-libraries.md) | 🔶 Proposal rev. 2 (2026-12-09): folders feed one pool, per-account libraries, logical + physical dedup. Step 1 (explicit standalone mode) built on `feature/standalone-mode`, unreleased |
+| Song pool, user libraries, duplicates, standalone mode, per-account connections and preferences; accounts/2FA later | [users-and-libraries.md](users-and-libraries.md) | 🔶 Proposal rev. 2 (2026-12-09): folders feed one pool, per-account libraries, logical + physical dedup. Step 1 (explicit standalone mode) built on `feature/standalone-mode`, unreleased |
 
 ---
 
