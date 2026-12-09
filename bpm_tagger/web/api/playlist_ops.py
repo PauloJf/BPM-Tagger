@@ -34,7 +34,8 @@ import os
 from flask import Blueprint, jsonify, request
 
 from ...matching import normalize_artist, normalize_title
-from ..auth import _check_csrf, login_required
+from ..auth import _check_csrf, login_required, session_owner
+from ..prefs import prefs
 from ..state import state
 from .run import _eligible, _presets, _run_settings
 
@@ -470,9 +471,9 @@ def _cadence_groups(st, playlist_id: int) -> tuple[list[tuple[str, list[str]]], 
 
     Group labels come from ``_preset_labels``, so two presets sharing a name
     still produce two distinct groups."""
-    octave, limit = _run_settings(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
     candidates = st.db.get_run_candidates(playlist_id)
-    presets = _presets(st.config)
+    presets = _presets(prefs(st, session_owner()))
     groups, skipped = [], []
     for preset, label in zip(presets, _preset_labels(presets)):
         found = _eligible(candidates, float(preset["bpm"]), octave, limit)
@@ -496,7 +497,7 @@ def _cadence_preview(st, playlist_id: int) -> list[dict]:
     groups, skipped = _cadence_groups(st, playlist_id)
     counts = {label: len(paths) for label, paths in groups}
     counts.update({s["group"]: 0 for s in skipped})
-    presets = _presets(st.config)
+    presets = _presets(prefs(st, session_owner()))
     return [{"group": label, "bpm": p["bpm"], "count": counts.get(label, 0)}
             for p, label in zip(presets, _preset_labels(presets))]
 
@@ -591,7 +592,7 @@ def playlist_split_preview(pid):
     artist_groups, artist_skipped = _artist_groups(st, pid)
     return jsonify(
         source={"id": pl["id"], "name": pl["name"]},
-        presets=_presets(st.config),
+        presets=_presets(prefs(st, session_owner())),
         cadence=_cadence_preview(st, pid),
         artist={
             "groups": [{"group": name, "count": len(paths)} for name, paths in artist_groups],

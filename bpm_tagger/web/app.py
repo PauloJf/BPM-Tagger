@@ -38,6 +38,11 @@ from .api.run import run_bp
 from .api.settings import settings_bp
 from .api.stats import stats_bp
 from .api.stats_summary import stats_summary_bp
+from .api.account import account_bp
+from .api.dedup import dedup_bp
+from .api.folders import folders_bp
+from .api.library import library_bp
+from .api.ingest import ingest_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
@@ -55,7 +60,9 @@ _FRONTEND_DIST = _ROOT / "frontend" / "dist"
 # The SPA obtains its token from /api/me, so /api/login and the static shell are
 # exempt.
 _CSRF_EXEMPT_ENDPOINTS = (None, "static", "media.healthz", "api_auth.api_login",
-                          "spa", "spa_assets", "api_stats_summary.api_stats_summary")
+                          "spa", "spa_assets", "api_stats_summary.api_stats_summary",
+                          # Step 10: an API key authenticates it, not a session.
+                          "api_ingest.api_v1_ingest")
 
 # Path prefixes owned by the backend — never served the SPA shell.
 # "rest/" is the optional Subsonic API: listed even when it's disabled, so /rest/*
@@ -74,6 +81,8 @@ _PLAYER_ALLOWED = {
     "api_auth.api_me", "api_auth.api_login", "api_auth.api_logout",
     # Per-user accent preference (a player user persists it; the shared Guest is a no-op)
     "api_auth.api_accent",
+    # The account's theme follows it across devices (step 11)
+    "api_account.api_account_theme",
     # Cross-device queue snapshot (a player user persists it; the shared Guest is a no-op)
     "api_player_state.api_player_state_get", "api_player_state.api_player_state_put",
     # Building and playing the run queue (+ the playlist sources it can draw from)
@@ -116,12 +125,21 @@ _PLAYER_ALLOWED = {
 # Also DEFAULT-DENY: scanning, tagging, review, duplicates, trash, playlist editing,
 # settings writes and account admin stay admin-only.
 _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
+    # Their own library (step 5): view it, add and remove pool tracks.
+    "api_library.api_library", "api_library.api_library_items",
     "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
     "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
     "api_lyrics.api_track_lyrics_get",
     "api_playlists.list_playlists", "api_playlists.playlist_tracks",
     "api_playlists.playlist_stats", "api_playlists.get_playlist_cover",
     "api_playlists.export_m3u",
+    # Their own Local playlists (step 6): create, edit, share, delete. The
+    # playlist guard refuses anyone else's.
+    "api_playlists.add_playlist", "api_playlists.patch_playlist",
+    "api_playlists.delete_playlist", "api_playlists.add_local_track",
+    "api_playlists.import_into_local", "api_playlists.reorder_local_playlist",
+    "api_playlists.remove_local_track", "api_playlists.set_playlist_cover",
+    "api_playlists.delete_playlist_cover",
     "api_related.related_artists", "api_related.related_tracks",
     "api_related.related_description", "api_related.deezer_artist",
     "api_related.deezer_album", "api_related.deezer_resolve",
@@ -131,6 +149,16 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_activity.api_activity", "media.api_progress", "media.api_changelog",
     "api_grabber.grabber_status", "api_grabber.grabber_request",
     "api_grabber.grabber_requests",
+    # Their own ListenBrainz link (the handlers refuse other accounts' links)
+    "api_account.api_account_listenbrainz", "api_account.api_account_listenbrainz_test",
+    "api_account.api_account_listenbrainz_backfill",
+    # Their own Navidrome login (step 8); the admin's is the Settings login.
+    "api_account.api_account_navidrome", "api_account.api_account_navidrome_test",
+    "api_account.api_account_navidrome_sync",
+    # Their own preferences (step 11); the handler keeps permissions admin-only.
+    "api_account.api_account_prefs",
+    # The Library page's folder filter (names only for non-admins)
+    "api_folders.api_folders",
 }
 
 
@@ -156,6 +184,7 @@ def create_app(config: dict) -> Flask:
 
     st = AppState()
     st.db = BPMDatabase(config["db_path"])
+    st.db.ensure_main_folder(config["music_dir"])   # folder 1 follows MUSIC_DIR
     st.music_dir = config["music_dir"]
     st.write_tags = config.get("write_tags", True)
     st.preserve_mtime = config.get("preserve_mtime", True)
@@ -178,6 +207,14 @@ def create_app(config: dict) -> Flask:
         migrate_plaintext_password(st.settings_path, config)
     except Exception as exc:  # pragma: no cover - best effort
         log.warning("UI: password-hash migration failed: %s", exc)
+
+    # ListenBrainz tokens are per account now: move the old install-wide token
+    # to the admin's link, once per database (no-op afterwards).
+    try:
+        from ..integrations.listenbrainz import migrate_global_token
+        migrate_global_token(st.db, config)
+    except Exception as exc:  # pragma: no cover - best effort
+        log.warning("UI: ListenBrainz token migration failed: %s", exc)
 
     # A stable secret key keeps sessions valid across restarts (including the
     # in-place /api/restart). When none is configured, generate one once and
@@ -248,7 +285,8 @@ def create_app(config: dict) -> Flask:
     for bp in (api_auth_bp, activity_bp, tracks_bp, scan_bp, stats_bp, stats_summary_bp, settings_bp, media_bp,
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
-               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp):
+               listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
+               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

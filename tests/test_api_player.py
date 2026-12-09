@@ -136,7 +136,9 @@ def test_player_may_play_star_dislike_scrobble(base_config):
                        headers=csrf).status_code == 403
     # ...while a named player user rates and dislikes for itself.
     from werkzeug.security import generate_password_hash
-    client.application.extensions["state"].db.add_player("runner", generate_password_hash("runrunrun"))
+    # Whole library: since step 5 a player only reaches tracks in its library.
+    client.application.extensions["state"].db.add_player("runner", generate_password_hash("runrunrun"),
+                                                         full_access=True)
     named = _client(client.application)
     assert named.post("/api/login", json={"username": "runner", "password": "runrunrun"}).status_code == 200
     ncsrf = {"X-CSRF-Token": named.get("/api/me").get_json()["csrf_token"]}

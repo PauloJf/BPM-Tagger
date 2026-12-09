@@ -16,6 +16,7 @@ from flask import Blueprint, Response, abort, jsonify, request, send_file, sessi
 from ...bpm.tags import get_file_hash, read_audio_quality, write_bpm_tag
 from ...bpm.waveform import compute_waveform_peaks
 from ...db import TRACK_SORTS
+from ...db.constants import MIX_HI, MIX_LO
 from ...matching import normalize_artist, normalize_title
 from ...path_template import render, unique_path
 from ...tagging import embed_cover, read_cover, resize_cover, write_track_tags
@@ -324,15 +325,28 @@ def api_track():
 @tracks_bp.route("/api/artists")
 @login_required
 def api_artists():
-    """Artist index for the library browse view."""
-    return jsonify(artists=state().db.list_artists())
+    """Artist index for the library browse view.
+
+    Each artist carries a ``mix`` (track counts per tempo bin across
+    ``mix_range``). With the library's tempo filter (``bpm``, ``bpm_tol``,
+    ``bpm_cadence``) every artist also gets ``fit``, the tracks that match it."""
+    bpm_target, bpm_tol = _parse_bpm_filter(request.args)
+    cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
+    artists = state().db.list_artists_tempo(bpm_target, bpm_tol, cadence)
+    return jsonify(artists=artists, mix_range=[MIX_LO, MIX_HI])
 
 
 @tracks_bp.route("/api/albums")
 @login_required
 def api_albums():
-    """Album index for the library browse view."""
-    return jsonify(albums=state().db.list_albums())
+    """Album index for the library browse view.
+
+    With the library's tempo filter (``bpm``, ``bpm_tol``, ``bpm_cadence``) each
+    album also carries ``fit`` and ``fit_folded``: the tracks that match, and how
+    many of those only match at half/double time."""
+    bpm_target, bpm_tol = _parse_bpm_filter(request.args)
+    cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
+    return jsonify(albums=state().db.list_albums_tempo(bpm_target, bpm_tol, cadence))
 
 
 @tracks_bp.route("/api/artist")
@@ -409,7 +423,11 @@ def api_track_trash():
         return jsonify(ok=False, error="Track is locked — unlock it before deleting."), 400
     try:
         if os.path.exists(file_path):
-            move_to_trash(st.config, file_path)
+            size = os.path.getsize(file_path)
+            dest = move_to_trash(st.config, file_path)
+            # Recorded so the Duplicates page can put it back (step 7).
+            st.db.record_trash(st.db.track_id_for_path(file_path), file_path, dest,
+                               size, "manual")
         st.db.mark_deleted(file_path)
     except Exception as exc:
         log.error("UI trash error: %s", exc)
@@ -578,7 +596,9 @@ def api_trash():
 def api_trash_purge():
     """Permanently empty the trash."""
     _check_csrf()
-    return jsonify(ok=True, **purge_trash(state().config))
+    res = purge_trash(state().config)
+    state().db.forget_trash_items()
+    return jsonify(ok=True, **res)
 
 
 @tracks_bp.route("/api/deleted")
@@ -663,10 +683,13 @@ def api_track_tags():
         if data.get("apply_template"):
             ext = os.path.splitext(path)[1].lstrip(".")
             template = st.config.get("path_template", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")
-            candidate = unique_path(st.music_dir, render(template, tags, ext))
+            # The file stays in its own music folder (same filesystem).
+            folder = st.db.folder_of_path(path)
+            root = folder["path"] if folder else st.music_dir
+            candidate = unique_path(root, render(template, tags, ext))
             if os.path.abspath(candidate) != os.path.abspath(path):
                 os.makedirs(os.path.dirname(candidate), exist_ok=True)
-                os.replace(path, candidate)  # same filesystem (both under music_dir)
+                os.replace(path, candidate)
                 new_path = candidate
         fresh_hash = get_file_hash(new_path)
         st.db.update_track_metadata(path, new_path, tags, fresh_hash)
@@ -732,11 +755,11 @@ def _resolve_artist_dir(st, name: str) -> str | None:
         common = os.path.commonpath(dirs)
     except ValueError:  # paths on different drives
         return None
-    music_root = os.path.realpath(st.music_dir)
+    roots = [os.path.realpath(f["path"]) for f in st.db.enabled_folders()]         or [os.path.realpath(st.music_dir)]
 
     def inside_library(d: str) -> bool:
         rd = os.path.realpath(d)
-        return rd != music_root and rd.startswith(music_root + os.sep)
+        return any(rd != r and rd.startswith(r + os.sep) for r in roots)
 
     def exclusive(d: str) -> bool:
         for t in st.db.get_tracks_under(os.path.join(d, "")):
@@ -871,6 +894,21 @@ def api_track_cover_put():
         return jsonify(ok=False, error=str(exc)), 500
 
 
+def _library_filter(args):
+    """?library=mine — only the session's own library (step 5). Everything else
+    (or an account whose library is the whole pool) means no restriction."""
+    if str(args.get("library", "")).lower() != "mine":
+        return None
+    from ..state import request_scope
+    return request_scope()
+
+
+def _parse_folder(args):
+    """?folder=<id> — the Library page's folder filter (step 3)."""
+    raw = str(args.get("folder", "")).strip()
+    return int(raw) if raw.isdigit() else None
+
+
 @tracks_bp.route("/api/tracks")
 @login_required
 def api_tracks():
@@ -897,8 +935,21 @@ def api_tracks():
     rows, total = st.db.get_tracks_page(q, per_page, (page - 1) * per_page,
                                         filter=filter_by,
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
-                                        bpm_cadence=cadence, sort=sort)
+                                        bpm_cadence=cadence, sort=sort,
+                                        folder_id=_parse_folder(request.args),
+                                        scope=_library_filter(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
+    if session.get("role") == "member":
+        # Step 5: members browse the whole pool; mark what is in their library.
+        from ..state import request_scope
+        mine = st.db.visible_among(request_scope(), [r["file_path"] for r in rows])
+        for r in rows:
+            r["in_library"] = r["file_path"] in mine
+        # Step 8: play counts pulled from their own Navidrome user, when linked.
+        counts = st.db.owner_play_counts(session_owner(), [r["file_path"] for r in rows])
+        for r in rows:
+            if r["file_path"] in counts:
+                r["play_count"] = counts[r["file_path"]]
     pages = max(1, (total + per_page - 1) // per_page)
     stats = st.db.get_stats()
     return jsonify(tracks=rows, total=total, page=page, pages=pages, per_page=per_page,
@@ -925,5 +976,7 @@ def api_track_paths():
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
-                                 bpm_cadence=cadence, sort=_parse_sort(request.args))
+                                 bpm_cadence=cadence, sort=_parse_sort(request.args),
+                                 folder_id=_parse_folder(request.args),
+                                 scope=_library_filter(request.args))
     return jsonify(tracks=rows, count=len(rows))

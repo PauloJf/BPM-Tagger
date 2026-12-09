@@ -114,8 +114,15 @@ describe("AddToPlaylistMenu — single-track mode", () => {
 });
 
 describe("AddToPlaylistMenu — roles", () => {
-  it("renders nothing for a member (playlist editing is admin-only)", () => {
+  it("renders for a member, who edits their own playlists (step 6)", () => {
     authRole.current = "member";
+    const { container } = render(<AddToPlaylistMenu path="/music/a.mp3" />);
+    expect(container.innerHTML).not.toBe("");
+    authRole.current = "admin";
+  });
+
+  it("renders nothing for a player (kiosks never edit playlists)", () => {
+    authRole.current = "player";
     const { container } = render(<AddToPlaylistMenu path="/music/a.mp3" />);
     expect(container.innerHTML).toBe("");
     authRole.current = "admin";

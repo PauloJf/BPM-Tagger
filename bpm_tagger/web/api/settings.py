@@ -10,7 +10,9 @@ import requests
 from flask import Blueprint, current_app, jsonify, request, session
 
 from ...activity import track as track_activity
-from ...config import WAVEFORM_MODES, __version__, env_locked_keys, save_settings
+from ...config import (SERVER_MODES, WAVEFORM_MODES, __version__, effective_server_mode,
+                       env_locked_keys, navidrome_credentials_set, save_settings,
+                       server_mode_setting)
 from ...integrations.navidrome import ping_navidrome
 from ...notify.ntfy import NotificationManager
 from ..auth import _check_csrf, login_required, password_stamp, verify_ui_password
@@ -30,7 +32,7 @@ _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]+$")
 _SECRET_KEYS = {"ui_password", "ui_password_hash", "ui_secret_key",
                 "run_password", "run_password_hash",
                 "totp_secret", "totp_recovery_hashes",
-                "navidrome_pass", "music_grabber_api_key",
+                "navidrome_pass", "listenbrainz_token", "music_grabber_api_key",
                 "stats_api_token"}
 
 # Keys a player-role session is allowed to read from /api/settings — just what
@@ -54,6 +56,10 @@ def api_settings_get():
     # Players get only the run-relevant keys — never the full config (which
     # carries Navidrome hosts, paths, and masked secrets).
     if session.get("role") != "admin":
+        # The account's own run preferences over the install-wide ones (step 11).
+        from ..auth import session_owner
+        from ..prefs import prefs
+        cfg = dict(prefs(st, session_owner()))
         keys = _player_settings_keys(cfg)
         out = {k: (sorted(cfg[k]) if isinstance(cfg[k], (set, frozenset)) else cfg[k])
                for k in keys if k in cfg}
@@ -74,6 +80,10 @@ def api_settings_get():
     out["pick_use_ratings"] = bool(cfg.get("pick_use_ratings", True))
     out["pick_weights"] = list(parse_weights(cfg.get("pick_weights")))
     out["pick_new_factor"] = parse_new_factor(cfg.get("pick_new_factor"))
+    # What the app actually runs as (auto resolves here), for the Navidrome card.
+    out["server_mode"] = server_mode_setting(cfg)
+    out["server_mode_effective"] = effective_server_mode(cfg)
+    out["navidrome_credentials_set"] = navidrome_credentials_set(cfg)
     return jsonify(settings=out, version=__version__, env_locked=env_locked_keys())
 
 
@@ -193,6 +203,26 @@ def api_settings_navidrome():
         st.tagger.config.update(updates)
     save_settings(st.settings_path, updates)
     return jsonify(ok=True)
+
+
+@settings_bp.route("/api/settings/server-mode", methods=["POST"])
+@login_required
+def api_settings_server_mode():
+    """Admin-only: companion (use Navidrome) / standalone (BPM Tagger is the
+    server) / auto. Takes effect immediately for rescans, manual syncs and
+    scrobbles; the background scheduler checks it on every pass."""
+    _check_csrf()
+    if session.get("role") != "admin":
+        return jsonify(ok=False, error="Forbidden."), 403
+    st = state()
+    mode = str(_json_body().get("server_mode", "")).strip().lower()
+    if mode not in SERVER_MODES:
+        return jsonify(ok=False, error="Server mode must be auto, companion or standalone."), 400
+    st.config["server_mode"] = mode
+    if st.tagger is not None:
+        st.tagger.config["server_mode"] = mode
+    save_settings(st.settings_path, {"server_mode": mode})
+    return jsonify(ok=True, server_mode=mode, server_mode_effective=effective_server_mode(st.config))
 
 
 @settings_bp.route("/api/settings/playback", methods=["POST"])

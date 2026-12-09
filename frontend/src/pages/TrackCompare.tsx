@@ -172,6 +172,13 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
   );
 }
 
+/** File facts from the workbench (step 7): folder, size, bitrate, and how
+ *  alike the audio is (fingerprints), against the first column. */
+type CompareFile = {
+  file_path: string; format: string; size: number; bitrate_kbps: number | null;
+  folder: string | null; role: string; similarity: number | null;
+};
+
 export default function TrackCompare() {
   useTitle("Compare tracks");
   const [params, setParams] = useSearchParams();
@@ -206,9 +213,10 @@ export default function TrackCompare() {
       return;
     setKeeping(true);
     try {
-      for (const p of others) {
-        try { await api.post("/api/track/trash", { file_path: p }); } catch { /* locked/error → skip */ }
-      }
+      // One call: the kept file becomes the song (plays, ratings and libraries
+      // follow it), the others go to the trash, locked ones are skipped (step 7).
+      try { await api.post("/api/dedup/keep", { keep: keepPath, link: others }); } catch { /* shown by the list */ }
+      window.dispatchEvent(new Event("dedup-changed"));
       qc.invalidateQueries({ queryKey: ["duplicates"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
       qc.invalidateQueries({ queryKey: ["tracks"] });
@@ -224,6 +232,24 @@ export default function TrackCompare() {
       queryFn: () => api.get<TrackDetailResponse>(`/api/track?path=${encodeURIComponent(p)}`),
     })),
   });
+
+  const filesQ = useQuery({
+    queryKey: ["dedup-compare", paths],
+    queryFn: () => api.get<{ files: CompareFile[] }>(
+      `/api/dedup/compare?${paths.map((p) => `path=${encodeURIComponent(p)}`).join("&")}`),
+    enabled: paths.length > 0,
+  });
+  const files = new Map((filesQ.data?.files ?? []).map((f) => [f.file_path, f]));
+  const fileRow = (key: string, label: string, get: (f: CompareFile) => string) =>
+    ({ key, label, get: (t: Track) => { const f = files.get(t.file_path); return f ? get(f) : "—"; } });
+  const rows = [
+    ...ROWS,
+    fileRow("folder", "Folder", (f) => f.folder || "—"),
+    fileRow("size", "Size", (f) => `${(f.size / 1e6).toFixed(1)} MB`),
+    fileRow("bitrate", "Bitrate", (f) => (f.bitrate_kbps ? `${f.bitrate_kbps} kbps` : "—")),
+    fileRow("role", "Role", (f) => (f.role === "copy" ? "linked copy" : "song")),
+    fileRow("similarity", "Same audio", (f) => (f.similarity == null ? "—" : `${Math.round(f.similarity * 100)}%`)),
+  ];
 
   const loading = queries.some((q) => q.isLoading);
   const tracks = queries.map((q) => q.data?.track).filter(Boolean) as Track[];
@@ -263,7 +289,8 @@ export default function TrackCompare() {
 
   // Rows whose values are not identical across all columns get highlighted.
   const differs = new Set<string>();
-  for (const r of ROWS) {
+  for (const r of rows) {
+    if (r.key === "similarity" || r.key === "role") continue;   // facts, not disagreements
     if (new Set(tracks.map(r.get)).size > 1) differs.add(r.key);
   }
 
@@ -334,7 +361,7 @@ export default function TrackCompare() {
                 suggested={t.file_path === suggestedPath}
               />
               <div style={{ marginTop: 12 }}>
-                {ROWS.map((r) => (
+                {rows.map((r) => (
                   <div
                     key={r.key}
                     style={{
@@ -362,7 +389,7 @@ export default function TrackCompare() {
               {tracks.map((t) => <ColumnHeader key={t.file_path} track={t} busy={trash.isPending || keeping} onTrash={(fp) => trash.mutate(fp)} onKeep={keepOnly} showKeep={tracks.length > 1} suggested={t.file_path === suggestedPath} />)}
             </div>
             {/* Field rows */}
-            {ROWS.map((r) => (
+            {rows.map((r) => (
               <div
                 key={r.key}
                 style={{

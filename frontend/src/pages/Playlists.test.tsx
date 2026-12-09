@@ -226,12 +226,12 @@ describe("Playlists — sources", () => {
 });
 
 describe("Playlists — member role", () => {
-  it("lists playlists without the add card, merge or per-card edit controls", () => {
+  it("can add their own playlists but not edit, merge or pin anyone else's", () => {
     authRole.current = "member";
     h.playlists = [pl({ id: 7, name: "Long Runs" }), pl({ id: 8, name: "Other" })];
     render(<Playlists />);
     expect(screen.getByText("Long Runs")).toBeTruthy();
-    expect(screen.queryByText("Add a playlist")).toBeNull();
+    expect(screen.getByText("Add a playlist")).toBeTruthy();   // members own playlists since step 6
     expect(screen.queryByRole("button", { name: /remove/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /pin/i })).toBeNull();
   });

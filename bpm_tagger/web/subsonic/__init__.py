@@ -23,9 +23,31 @@ subsonic_bp = Blueprint("subsonic", __name__)
 # Stateless and credential-bearing: exempt from session CSRF creation.
 ENDPOINTS = ("subsonic.dispatch",)
 
+# Browser-based clients (Feishin web, Airsonic Refix, …) call /rest from their
+# own origin, so the API answers cross-origin like Navidrome does. A wildcard
+# origin is safe here: /rest uses no cookies or session, every request carries
+# its own credentials, and Allow-Credentials is never sent. The web UI's /api
+# routes are untouched (same-origin only).
+_CORS_EXPOSE = "Content-Length, Content-Range, Accept-Ranges, Content-Disposition, Content-Type"
 
-@subsonic_bp.route("/rest/<method>", methods=["GET", "POST"])
+
+@subsonic_bp.after_request
+def _cors(resp):
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Expose-Headers"] = _CORS_EXPOSE
+    if request.method == "OPTIONS":
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = (
+            request.headers.get("Access-Control-Request-Headers") or "Content-Type")
+        resp.headers["Access-Control-Max-Age"] = "86400"
+    return resp
+
+
+@subsonic_bp.route("/rest/<method>", methods=["GET", "POST", "OPTIONS"])
 def dispatch(method: str):
+    if request.method == "OPTIONS":
+        # CORS preflight: no credentials are sent with it, so answer before auth.
+        return "", 204
     name = method[:-5] if method.endswith(".view") else method
     st = state()
     try:

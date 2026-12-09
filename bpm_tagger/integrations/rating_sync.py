@@ -22,6 +22,7 @@ silently dropped — same contract as the star sync.
 
 import logging
 
+from ..config import navidrome_active
 from .navidrome import iter_all_songs, resolve_id, set_rating
 from .star_sync import _match_remote_to_local
 
@@ -49,23 +50,27 @@ def merge_rating(local, remote, base):
     return local, "conflict"  # both changed and disagree → local wins (D16)
 
 
-def sync_ratings(db, config: dict) -> dict:
+def sync_ratings(db, config: dict, owner: str = "admin") -> dict:
     """One full reconciliation pass over the admin's ratings. Returns a counts
     dict for the UI toast: ``{ok, remote_songs, matched, pulled, pushed,
     conflicts, errors}`` or ``{ok: False, error}`` when the remote can't be
     reached at all."""
-    url = str(config.get("navidrome_url", "")).rstrip("/")
-    user = str(config.get("navidrome_user", ""))
-    pwd = str(config.get("navidrome_pass", ""))
-    if not (url and user and pwd):
-        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."}
+    # Step 8 (D4): each account syncs with its own Navidrome user.
+    from .navidrome_accounts import creds
+    login = creds(db, config, owner)
+    if login is None:
+        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."
+                if owner == "admin" else "This account has no Navidrome login linked."}
+    if not navidrome_active(config):
+        return {"ok": False, "error": "Standalone mode: Navidrome is not used. Switch Server mode to Companion to sync."}
+    url, user, pwd = login
 
     try:
         remote_songs = list(iter_all_songs(url, user, pwd))
     except Exception as exc:
         return {"ok": False, "error": f"Could not list Navidrome songs: {exc}"}
 
-    rows = db.all_admin_ratings_for_sync()
+    rows = db.all_admin_ratings_for_sync(owner)
     matched = _match_remote_to_local(rows, remote_songs, db)
     counts = {"ok": True, "remote_songs": len(remote_songs), "matched": len(matched),
               "pulled": 0, "pushed": 0, "conflicts": 0, "errors": 0}
@@ -103,7 +108,7 @@ def sync_ratings(db, config: dict) -> dict:
                 continue  # baseline untouched → retried next run
             song = song or {"id": sid}
 
-        db.set_rating_synced(row["file_path"], final, nd_song_id=(song or {}).get("id"))
+        db.set_rating_synced(row["file_path"], final, nd_song_id=(song or {}).get("id"), owner=owner)
         if action == "push":
             counts["pushed"] += 1
         elif action == "pull":

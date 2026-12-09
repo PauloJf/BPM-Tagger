@@ -1,4 +1,6 @@
 import { useState } from "react";
+import AccountPrefs from "./AccountPrefs";
+import LibraryRules, { ChoiceSelect, RuleChecks, type LibraryChoice, type LibraryRule } from "./LibraryRules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../lib/api";
 import type { ListenMode, PlayerUser, Playlist } from "../lib/types";
@@ -39,14 +41,19 @@ export default function PlayerUsers({ globalListenMode = "off" }: { globalListen
   const [nIds, setNIds] = useState<number[]>([]);
   const [nRole, setNRole] = useState<"player" | "member">("player");
   const [nFull, setNFull] = useState(false);
+  // A member's library (step 5, D2): the admin picks, no silent default.
+  const [nLib, setNLib] = useState<LibraryChoice>("");
+  const [nRules, setNRules] = useState<LibraryRule[]>([]);
   const [createErr, setCreateErr] = useState("");
 
   const createMut = useMutation({
     mutationFn: () => api.post("/api/players", {
       username: nu, password: np, playlist_ids: nIds, role: nRole, full_access: nFull,
+      ...(nRole === "member" ? { library: nLib, library_rules: nRules } : {}),
     }),
     onSuccess: () => {
       setNu(""); setNp(""); setNIds([]); setNRole("player"); setNFull(false); setCreateErr("");
+      setNLib(""); setNRules([]);
       invalidate();
     },
     onError: (e) => setCreateErr(e instanceof ApiError ? e.message : "Failed to create user"),
@@ -62,9 +69,10 @@ export default function PlayerUsers({ globalListenMode = "off" }: { globalListen
       <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 12px", lineHeight: 1.5 }}>
         Named accounts, each with its own ratings, stars, plays and runs.{" "}
         <b>Player</b>: the Run/Listen kiosk, limited to the playlists you check unless you give it
-        the whole library. <b>Member</b>: the regular app without admin tools: browse the library and
-        playlists, play, rate, and request missing songs from Music Grabber (when connected), but no
-        scanning, tag editing, review, duplicates or settings.
+        the whole library. <b>Member</b>: the regular app without admin tools: browse all the music,
+        keep their own library (everything, chosen folders or playlists, or only what they add),
+        play, rate, and request missing songs from Music Grabber (when connected), but no scanning,
+        tag editing, review, duplicates or settings.
       </p>
 
       {/* existing users */}
@@ -78,7 +86,11 @@ export default function PlayerUsers({ globalListenMode = "off" }: { globalListen
 
       {/* create */}
       <form
-        onSubmit={(e) => { e.preventDefault(); createMut.mutate(); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (nRole === "member" && !nLib) { setCreateErr("Choose what's in their library."); return; }
+          createMut.mutate();
+        }}
         style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, background: "var(--surface)" }}
       >
         <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 10 }}>Add a person</div>
@@ -105,6 +117,15 @@ export default function PlayerUsers({ globalListenMode = "off" }: { globalListen
               <Toggle on={nFull} onChange={setNFull} label="Whole library" />
             </div>
             {!nFull && <PlaylistChecks playlists={playlists} selected={nIds} onToggle={(id) => setNIds((s) => toggleId(s, id))} />}
+          </>
+        )}
+        {nRole === "member" && (
+          <>
+            <div className="field-row" style={{ marginBottom: 10 }}>
+              <span style={{ fontSize: 13 }}>Library</span>
+              <ChoiceSelect value={nLib} onChange={setNLib} label="New user library" />
+            </div>
+            {nLib === "custom" && <RuleChecks rules={nRules} onChange={setNRules} />}
           </>
         )}
         {createErr && <div style={{ color: "var(--err-fg)", fontSize: 12, marginTop: 8 }}>{createErr}</div>}
@@ -196,6 +217,15 @@ function UserRow({ user, playlists, globalListenMode, onChanged }: {
                 : [...user.playlist_ids, id],
             })}
           />}
+          {user.role === "member" && <LibraryRules owner={`player:${user.id}`} />}
+          {/* Step 11: this account's own preferences over the defaults (a kiosk
+              player has no settings page; a member's own edits land here too). */}
+          <details>
+            <summary style={{ fontSize: 13, cursor: "pointer" }}>Preferences{user.role === "member" ? " and permissions" : ""}</summary>
+            <div style={{ marginTop: 10 }}>
+              <AccountPrefs owner={`player:${user.id}`} admin member={user.role === "member"} />
+            </div>
+          </details>
           {/* Per-user Listen mode. Unset (inherit) is the default — the global
               picker above then decides what this user gets. */}
           <div className="field-row">

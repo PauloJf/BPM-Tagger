@@ -6,8 +6,10 @@ import { useSettings } from "../components/settings/shared";
 import { AppearanceCard, ArtworkCard, LyricsCard } from "../components/settings/GeneralCards";
 import { AdminSignInCard, LoginProtectionCard, PeopleCard, TwoFactorCard } from "../components/settings/PeopleCards";
 import { IsrcCard, LibraryCard, ModeCard, ScanCard } from "../components/settings/LibraryCards";
+import { FoldersCard } from "../components/settings/FoldersCard";
 import { PlaybackCard, RatingsCard, RunCard } from "../components/settings/PlaybackCards";
-import { GrabberCard, NavidromeCard, NotificationsCard, SubsonicCard } from "../components/settings/IntegrationCards";
+import { ApiKeysCard } from "../components/settings/ApiKeysCard";
+import { GrabberCard, ListenBrainzCard, NavidromeCard, NotificationsCard, SubsonicCard } from "../components/settings/IntegrationCards";
 import { DeletedCard, RestartCard, TrashCard, VersionCard } from "../components/settings/MaintenanceCards";
 
 /** Settings grouped into tabs (General, People & security, Library & scanning,
@@ -23,13 +25,14 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
     ["sec-login-protection", "Login protection"], ["sec-run-access", "People & player access"],
   ] },
   { id: "library", label: "Library & scanning", sections: [
-    ["sec-library", "Library"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
+    ["sec-library", "Library"], ["sec-folders", "Folders"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
   ] },
   { id: "playback", label: "Playback & Run", sections: [
     ["sec-ratings", "Ratings & picking"], ["sec-playback", "Playback"], ["sec-run", "Run Mode"],
   ] },
   { id: "integrations", label: "Integrations", sections: [
-    ["sec-ntfy", "Notifications"], ["sec-navidrome", "Navidrome"], ["sec-grabber", "Music Grabber"],
+    ["sec-ntfy", "Notifications"], ["sec-navidrome", "Navidrome"], ["sec-listenbrainz", "ListenBrainz"],
+    ["sec-grabber", "Music Grabber"], ["sec-apikeys", "API keys"],
     ["sec-subsonic", "Subsonic API"],
   ] },
   { id: "maintenance", label: "Maintenance", sections: [
@@ -99,6 +102,7 @@ export default function Settings() {
           <style>{`.settings-body > .settings-card:not(${activeIds.map((i) => "#" + i).join(", ")}) { display: none; }`}</style>
           <AppearanceCard />
           <LibraryCard />
+          <FoldersCard />
           <AdminSignInCard />
           <TwoFactorCard />
           <LoginProtectionCard />
@@ -107,8 +111,10 @@ export default function Settings() {
           <ScanCard />
           <ModeCard />
           <NavidromeCard />
+          <ListenBrainzCard />
           <RatingsCard />
           <GrabberCard />
+          <ApiKeysCard />
           <SubsonicCard />
           <PlaybackCard />
           <RunCard />

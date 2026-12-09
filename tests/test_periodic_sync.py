@@ -8,6 +8,8 @@ class _FakeDB:
         self._playlists = playlists
     def get_enabled_playlists(self):
         return self._playlists
+    def list_links(self, service):          # no per-account links (step 8)
+        return []
 
 
 NAV_CFG = {"navidrome_url": "http://nav", "navidrome_user": "u", "navidrome_pass": "p"}
@@ -19,10 +21,10 @@ def _patch(monkeypatch):
         "bpm_tagger.integrations.navidrome_playlists.sync_navidrome_playlist",
         lambda db, cfg, pid: calls["nav"].append(pid))
 
-    def _stars(db, cfg):
+    def _stars(db, cfg, owner="admin"):
         calls["stars"] += 1
         return {"ok": True}
-    def _plays(db, cfg):
+    def _plays(db, cfg, owner="admin"):
         calls["plays"] += 1
         return {"ok": True}
     monkeypatch.setattr("bpm_tagger.integrations.star_sync.sync_stars", _stars)

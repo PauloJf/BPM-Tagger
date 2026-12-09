@@ -33,6 +33,8 @@ export interface Track {
   lyrics_synced?: number;
   starred?: number;
   disliked?: number;
+  /** Members only (step 5): whether the track is in their own library. */
+  in_library?: boolean;
   // Caller's own 1-5 rating; null/absent = unrated. On the Tracks page this is
   // the admin's rating (that page has no other viewer).
   rating?: number | null;
@@ -191,6 +193,7 @@ export interface Me {
   // Per-user accent hue (0–360), persisted server-side so it follows the account
   // across devices. null = no preference → the SPA keeps its localStorage value.
   accent_hue?: number | null;
+  theme?: "light" | "dark" | null;
   // Loudness levelling, server-configured and sent to every role's player.
   normalize_playback?: boolean;
   loudness_target_lufs?: number;
@@ -319,6 +322,13 @@ export interface Playlist {
   new_count: number;
   removed_count: number;
   indexed_count: number;
+  /** Step 6 (member playlists): null = global; else the owning account. */
+  owner?: string | null;
+  shared?: boolean;
+  /** For the viewer: their own playlist / they may change it / who owns it. */
+  mine?: boolean;
+  editable?: boolean;
+  owner_name?: string | null;
 }
 
 export interface NavidromePlaylist {

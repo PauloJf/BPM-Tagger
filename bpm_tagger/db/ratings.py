@@ -166,7 +166,9 @@ class RatingsMixin:
         for the admin, whose "played" is the global tracks.play_count."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT file_path FROM play_events WHERE owner = ?", (owner,)).fetchall()
+                "SELECT DISTINCT COALESCE(t.file_path, pe.file_path) AS file_path "
+                "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
+                "WHERE pe.owner = ?", (owner,)).fetchall()
         return {r["file_path"] for r in rows}
 
     def annotate_marks(self, rows: Iterable[dict], owner: str) -> list[dict]:
@@ -228,7 +230,7 @@ class RatingsMixin:
             params = (owner,)
         else:
             where = (unrated + " AND NOT EXISTS (SELECT 1 FROM play_events pe "
-                     "WHERE pe.owner = ? AND pe.file_path = t.file_path)")
+                     "WHERE pe.owner = ? AND pe.track_id = t.id)")
             params = (owner, owner)
         with self._connect() as conn:
             return conn.execute(
@@ -240,7 +242,7 @@ class RatingsMixin:
             conn.execute("DELETE FROM track_ratings WHERE owner = ?", (owner,))
 
     # ── Navidrome rating sync (admin only; see integrations/rating_sync.py) ───
-    def all_admin_ratings_for_sync(self) -> list[dict]:
+    def all_admin_ratings_for_sync(self, owner: str = ADMIN_OWNER) -> list[dict]:
         """Every non-deleted track with the fields the Navidrome rating-sync
         driver needs: the admin's rating, the last-synced baseline
         (``rating_base``), the cached Subsonic id, and the metadata/norm
@@ -254,11 +256,11 @@ class RatingsMixin:
                 "t.title, t.artist, t.album, t.duration_ms, t.isrc, "
                 "t.norm_title, t.norm_artist FROM tracks t "
                 "LEFT JOIN track_ratings r ON r.track_id = t.id AND r.owner = ? "
-                "WHERE t.status != 'deleted'", (ADMIN_OWNER,)).fetchall()
+                "WHERE t.status != 'deleted'", (owner,)).fetchall()
         return [dict(r) for r in rows]
 
     def set_rating_synced(self, file_path: str, rating: Optional[int],
-                          nd_song_id: str | None = None) -> None:
+                          nd_song_id: str | None = None, owner: str = ADMIN_OWNER) -> None:
         """Write the reconciled admin rating and advance the Navidrome sync
         baseline (``rating_base``) in lockstep, mirroring ``set_star_synced``.
         Caller advances the baseline ONLY after any required remote write
@@ -269,7 +271,7 @@ class RatingsMixin:
         # Keeps the star projection (tracks.starred) in step, same as a plain
         # rating write — rating_base is the only thing that needs a direct
         # write on top of what set_rating already did.
-        self.set_rating(ADMIN_OWNER, file_path, rating)
+        self.set_rating(owner, file_path, rating)
         with self._connect() as conn:
             tid = self._track_id(conn, file_path)
             if tid is None:
@@ -279,7 +281,7 @@ class RatingsMixin:
                 "rating_base, updated_at) VALUES (?, ?, ?, 0, ?, ?) "
                 "ON CONFLICT(owner, track_id) DO UPDATE SET "
                 "rating_base = excluded.rating_base, updated_at = excluded.updated_at",
-                (ADMIN_OWNER, tid, rating, rating, _now()))
+                (owner, tid, rating, rating, _now()))
             if nd_song_id is not None:
                 conn.execute("UPDATE tracks SET nd_song_id = ? WHERE id = ?",
                              (nd_song_id, tid))

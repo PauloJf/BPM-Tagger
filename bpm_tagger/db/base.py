@@ -5,6 +5,13 @@ import os
 import shutil
 import sqlite3
 
+from .account_settings import create_account_settings_schema
+from .api_keys import create_api_keys_schema
+from .dedup import create_dedup_schema
+from .folders import create_folders_schema
+from .library import create_library_schema
+from .nd_sync import create_nd_sync_schema
+from .identity import create_identity_schema
 from ..config import __version__
 log = logging.getLogger(__name__)
 
@@ -159,6 +166,14 @@ class _DBBase:
         self._create_run_tables(conn)
         self._create_track_artists_table(conn)
         self._create_ratings_table(conn)
+        self._create_links_table(conn)
+        create_identity_schema(conn)
+        create_folders_schema(conn)
+        create_dedup_schema(conn)
+        create_library_schema(conn)
+        create_nd_sync_schema(conn)
+        create_api_keys_schema(conn)
+        create_account_settings_schema(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.
@@ -258,6 +273,11 @@ class _DBBase:
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pe_owner ON play_events(owner, played_at)")
+        # ListenBrainz export state: NULL = never exported (backfill candidate),
+        # 'pending' = live submission failed or is in flight (outbox),
+        # 'sent' = accepted, 'skip' = not submittable (no artist/title, rejected).
+        if "lb_state" not in {r[1] for r in conn.execute("PRAGMA table_info(play_events)")}:
+            conn.execute("ALTER TABLE play_events ADD COLUMN lb_state TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pe_run ON play_events(run_id)")
         # The cumulative run_stats counters mirrored per account, written from the
         # same code path in the same transaction. The global table above keeps
@@ -269,6 +289,24 @@ class _DBBase:
                 key   TEXT NOT NULL,
                 value REAL NOT NULL DEFAULT 0,
                 PRIMARY KEY (owner, key)
+            )
+        """)
+
+    def _create_links_table(self, conn):
+        """Per-account links to outside services (db/links.py). Brand-new table,
+        purely additive; the global ListenBrainz token is moved in once by
+        integrations.listenbrainz.migrate_global_token."""
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_links (
+                owner        TEXT NOT NULL,
+                service      TEXT NOT NULL,
+                username     TEXT,
+                secret       TEXT,
+                enabled      INTEGER NOT NULL DEFAULT 0,
+                created_at   TEXT,
+                last_sync_at TEXT,
+                last_error   TEXT,
+                PRIMARY KEY (owner, service)
             )
         """)
 

@@ -46,7 +46,14 @@ _TOUCH_EVERY = 60.0  # seconds — last_used_at, without a DB write per request
 class Principal:
     owner: str                      # 'admin' | 'player:<id>'
     username: str
-    scope: Optional[list] = None    # None = whole library; else allowed playlist ids
+    # What the account may see (step 5): None = the whole pool, else its
+    # LibraryScope. The "All music" folder (id 2) lifts it for a member.
+    scope: object = None
+    # Playlists the account may open: None = every playlist, else these ids
+    # (a playlist-scoped kiosk player).
+    playlists: Optional[list] = None
+    role: str = "admin"
+    library_folders: bool = False    # offer "My library" + "All music"
 
     @property
     def is_admin(self) -> bool:
@@ -73,16 +80,24 @@ def _owner_for_username(db, username: str):
     return player_owner(row["id"]) if row else None
 
 
-def principal_for(db, owner: str) -> Optional[Principal]:
-    """The live account behind ``owner``, or None if it no longer may sign in."""
+def principal_for(db, owner: str, music_folder: Optional[str] = None) -> Optional[Principal]:
+    """The live account behind ``owner``, or None if it no longer may sign in.
+    ``music_folder`` is the request's musicFolderId: "2" (All music) lets a
+    member browse the whole pool instead of their library."""
     if owner == ADMIN_OWNER:
         return Principal(ADMIN_OWNER, subsonic_username(), None)
     if owner.startswith("player:") and owner[7:].isdigit():
         row = db.get_player(int(owner[7:]))
         if row and row.get("enabled"):
-            full = row.get("full_access") or row.get("role") == "member"
-            return Principal(owner, row["username"],
-                             None if full else sorted(db.playlist_ids_for_player(row["id"])))
+            role = row.get("role") or "player"
+            full = row.get("full_access") or role == "member"
+            scope = db.library_scope(owner)
+            folders = role == "member" and scope is not None
+            if folders and str(music_folder or "") == "2":
+                scope = None
+            return Principal(owner, row["username"], scope,
+                             None if full else sorted(db.playlist_ids_for_player(row["id"])),
+                             role, folders)
     return None
 
 
@@ -165,7 +180,7 @@ def authenticate(st) -> Principal:
             raise SubsonicError(E_WRONG_CREDENTIALS, "Wrong username or password.")
         st.login_succeeded(ip, account)
 
-    who = principal_for(st.db, owner)
+    who = principal_for(st.db, owner, request.values.get("musicFolderId"))
     if who is None:
         # Credentials outlived their account (player disabled or deleted).
         raise SubsonicError(E_NOT_AUTHORIZED, "This account has no Subsonic access.")

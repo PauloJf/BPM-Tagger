@@ -33,7 +33,9 @@ from typing import Optional
 from flask import Blueprint, g, jsonify, request, session
 
 from ..auth import _check_csrf, login_required, session_owner
-from ..state import state
+from ..prefs import prefs
+from .. import playlist_access as access
+from ..state import state, request_scope
 from ..weighting import sample, weighted_order, weights_from_config
 from .run import _run_scope
 
@@ -106,7 +108,7 @@ def _source_tracks(st, raw):
             "play_count": t.get("play_count"),
             "duration_ms": t["duration_ms"],
             "loudness_lufs": t["loudness_lufs"],
-        } for t in st.db.get_listen_library()]
+        } for t in st.db.filter_visible(st.db.get_listen_library(), request_scope())]
         return ("library", tracks), None
 
     pooled = kind == "mine"
@@ -117,13 +119,15 @@ def _source_tracks(st, raw):
         except (ValueError, TypeError):
             return None, (jsonify(
                 error="playlist must be a playlist id, \"mine\" or \"library\""), 400)
-        if not st.db.get_playlist(playlist_id):
+        pl = st.db.get_playlist(playlist_id)
+        if not pl or not access.can_see(pl, session_owner()):
             return None, (jsonify(error="playlist not found"), 404)
         if not full and playlist_id not in allowed:
             return None, (jsonify(error="forbidden"), 403)
 
     if pooled:
-        ids = sorted(allowed) if not full else [p["id"] for p in st.db.list_playlists()]
+        ids = sorted(allowed) if not full else [p["id"] for p in st.db.list_playlists()
+                                                if access.can_see(p, session_owner())]
     else:
         ids = [playlist_id]
 
@@ -146,6 +150,8 @@ def _source_tracks(st, raw):
                 "duration_ms": r.get("local_duration_ms") or r.get("duration_ms"),
                 "loudness_lufs": r.get("local_loudness_lufs"),
             })
+    # Step 6: a shared playlist never plays tracks outside the viewer's library.
+    tracks = st.db.filter_visible(tracks, request_scope())
     return ("mine" if pooled else playlist_id, tracks), None
 
 
@@ -191,7 +197,7 @@ def api_listen_queue():
     rows = st.db.annotate_marks(raw_tracks, owner)
 
     if str(request.args.get("order", "")).lower() == "weighted":
-        weights = weights_from_config(st.config, owner)
+        weights = weights_from_config(prefs(st, owner), owner)
         rows = [r for r in weighted_order(rows, weights.weight, random.Random())
                 if not r.get("disliked")]
 
@@ -231,7 +237,7 @@ def api_listen_pick():
     owner = session_owner()
     rows = st.db.annotate_marks(raw_tracks, owner)
     pool = [r for r in rows if not r.get("disliked")]
-    weights = weights_from_config(st.config, owner)
+    weights = weights_from_config(prefs(st, owner), owner)
     rng = random.Random()
 
     picked = sample([r for r in pool if r["file_path"] not in exclude_set],

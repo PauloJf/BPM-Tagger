@@ -24,7 +24,9 @@ from flask import Blueprint, g, jsonify, request
 
 from ...config import RUN_PRESET_DEFAULTS
 from ..auth import _check_csrf, login_required, session_owner
-from ..state import state
+from ..prefs import prefs
+from .. import playlist_access as access
+from ..state import state, request_scope
 from ..weighting import sample, weights_from_config
 
 run_bp = Blueprint("api_run", __name__)
@@ -115,7 +117,7 @@ def _presets(cfg) -> list[dict]:
 @login_required
 def api_run_queue():
     st = state()
-    cfg = st.config
+    cfg = prefs(st, session_owner())
     if request.method == "POST":
         _check_csrf()
         body = request.get_json(silent=True) or {}
@@ -146,7 +148,8 @@ def api_run_queue():
             playlist_id = int(playlist_raw)
         except (ValueError, TypeError):
             return jsonify(error="playlist must be a playlist id"), 400
-        if not st.db.get_playlist(playlist_id):
+        pl = st.db.get_playlist(playlist_id)
+        if not pl or not access.can_see(pl, session_owner()):
             return jsonify(error="playlist not found"), 404
 
     # Per-user scope (Phase 5): a restricted player may only run its own playlists —
@@ -204,9 +207,10 @@ def api_run_queue():
         run). A full-access session draws from the whole library; a scoped player
         draws only from its own assigned playlists — never the whole library, so a
         thin playlist can't leak out-of-scope tracks into the queue."""
-        if full:
-            return _matches(st.db.get_run_candidates(None), exclude_paths)
-        return _matches(st.db.get_run_candidates_for_playlists(allowed), exclude_paths)
+        # Step 5: the pool is the account's library (for a migrated scoped player,
+        # exactly its assigned playlists; for most accounts, everything).
+        return _matches(st.db.filter_visible(st.db.get_run_candidates(None), request_scope()),
+                        exclude_paths)
 
     def _build(exclude_paths):
         """Playlist matches first, then topped up from the session's wider pool at
@@ -217,7 +221,8 @@ def api_run_queue():
         the set of file paths that came from the playlist itself."""
         if playlist_id is None:
             return _pick(_library_pool(exclude_paths), count), set(), False
-        pl_found = _matches(st.db.get_run_candidates(playlist_id), exclude_paths)
+        pl_found = _matches(st.db.filter_visible(st.db.get_run_candidates(playlist_id),
+                                                 request_scope()), exclude_paths)
         pl_paths = {t["file_path"] for t, _f, _d in pl_found}
         pl = _pick(pl_found, count)
         if len(pl) >= count:
@@ -304,7 +309,7 @@ def api_run_ready():
     target, err = _target_arg()
     if err:
         return err
-    octave, limit = _run_settings(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
     owner = session_owner()
 
     found = _eligible(st.db.get_run_candidates(None, owner=owner), target, octave, limit)
@@ -338,8 +343,8 @@ def api_run_readiness():
 
     Admin/guest only via the default-deny player allowlist, like /api/run/ready."""
     st = state()
-    octave, limit = _run_settings(st.config)
-    presets = _presets(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
+    presets = _presets(prefs(st, session_owner()))
     owner = session_owner()
 
     def counts(cands) -> dict:
@@ -396,7 +401,8 @@ def api_run_playlists():
     admin Playlists page."""
     db = state().db
     full, _allowed = _run_scope()
-    playlists = db.list_playlists() if full else db.list_playlists_for_player(g.player["id"])
+    playlists = ([p for p in db.list_playlists() if access.can_see(p, session_owner())]
+                 if full else db.list_playlists_for_player(g.player["id"]))
     owner = session_owner()
     out = [{
         "id": p["id"],

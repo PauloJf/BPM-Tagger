@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Toggle } from "../Toggle";
 import MusicGrabberSettings from "../MusicGrabberSettings";
 import SubsonicSettings from "../SubsonicSettings";
+import ListenBrainzLink from "../ListenBrainzLink";
+import NavidromeLink, { type NdLink } from "../NavidromeLink";
 import { api } from "../../lib/api";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, useTestConn, type Saved } from "./shared";
 
-/** Settings → Integrations tab: ntfy, Navidrome, Music Grabber, Subsonic API. */
+/** Settings → Integrations tab: ntfy, Navidrome, ListenBrainz, Music Grabber, Subsonic API. */
 
 export function NotificationsCard() {
   const { cfg } = useSettings();
@@ -58,6 +61,59 @@ export function NotificationsCard() {
         </form>
       </div>
     </>
+  );
+}
+
+type ServerMode = "auto" | "companion" | "standalone";
+const SERVER_MODES: [ServerMode, string][] = [["auto", "Auto"], ["companion", "With Navidrome"], ["standalone", "Standalone"]];
+
+/** Companion (Navidrome is the server, this app syncs with it) vs standalone
+ *  (this app is the server, via the Subsonic API). Saves on click. */
+function ServerModeRow({ cfg }: { cfg: Record<string, unknown> }) {
+  const qc = useQueryClient();
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mode = (String(cfg.server_mode ?? "auto") as ServerMode);
+  const effective = String(cfg.server_mode_effective ?? "standalone");
+  const subsonicOn = Boolean(cfg.subsonic_enabled);
+  async function choose(next: ServerMode) {
+    if (next === mode) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await api.post("/api/settings/server-mode", { server_mode: next });
+      await qc.invalidateQueries({ queryKey: ["settings"] });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="field-row">
+      {fieldLabel("Server mode", "Auto uses Navidrome when its URL, username and password are filled in, and runs standalone otherwise. Standalone ignores any saved Navidrome login.")}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div className="segmented" role="radiogroup" aria-label="Server mode">
+          {SERVER_MODES.map(([v, lbl]) => (
+            <button key={v} type="button" role="radio" aria-checked={mode === v} disabled={busy}
+                    className={"segmented-btn" + (mode === v ? " active" : "")} onClick={() => void choose(v)}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+        <span data-testid="server-mode-effective" style={{ fontSize: 12, color: "var(--muted)" }}>
+          {effective === "companion"
+            ? "Running with Navidrome: it serves your apps; BPM Tagger tags, rescans and syncs with it."
+            : "Running standalone: BPM Tagger is your music server. Navidrome is not used."}
+        </span>
+        {effective === "standalone" && !subsonicOn && (
+          <span style={{ fontSize: 12, color: "var(--warn-fg)" }}>
+            Turn on the Subsonic API (below) so music apps can connect.
+          </span>
+        )}
+        {err && <span style={{ fontSize: 12, color: "var(--err-fg)" }}>{err}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -154,8 +210,14 @@ export function NavidromeCard() {
       <div id="sec-navidrome" className="settings-card card">
         <div className="settings-card-header">
           <h2>Navidrome Integration</h2>
-          <p>Trigger a library rescan after every scan pass, keep stars in sync both ways, scrobble plays, and pull play counts.</p>
+          <p>Use BPM Tagger alongside Navidrome (rescans after every scan pass, star and rating sync, scrobbles, play counts), or on its own as your music server.</p>
         </div>
+        {cfg && <div className="settings-fields" style={{ marginBottom: 12 }}><ServerModeRow cfg={cfg} /></div>}
+        {cfg?.server_mode === "standalone" ? (
+          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+            Navidrome settings are hidden in standalone mode. Your saved Navidrome login is kept; switch to <em>With Navidrome</em> or <em>Auto</em> to use it again.
+          </p>
+        ) : (
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/navidrome", { navidrome_url: nav.url, navidrome_user: nav.user, navidrome_pass: nav.pass, navidrome_star_sync: nav.starSync, navidrome_scrobble: nav.scrobble, navidrome_sync_ratings: nav.ratingSync }, setNavSaved); }}>
           <div className="settings-fields">
             <div className="field-row">
@@ -177,7 +239,7 @@ export function NavidromeCard() {
               <Toggle on={nav.starSync} onChange={(v) => setNav({ ...nav, starSync: v })} label="Enable star sync" />
             </div>
             <div className="field-row">
-              {fieldLabel("Two-way rating sync", "Reconcile the admin's 1-5 star ratings with Navidrome's own rating in both directions. Admin ratings only — player ratings never sync. Manual for now: save, then use Sync ratings now.")}
+              {fieldLabel("Two-way rating sync", "Reconcile 1-5 star ratings with Navidrome's own rating in both directions: yours with the login above, and every other account's with its own linked Navidrome user. Manual for now: save, then use Sync ratings now.")}
               <Toggle on={nav.ratingSync} onChange={(v) => setNav({ ...nav, ratingSync: v })} label="Enable rating sync" />
             </div>
             <div className="field-row">
@@ -224,8 +286,114 @@ export function NavidromeCard() {
             </div>
           </div>
         </form>
+        )}
+        {cfg?.server_mode !== "standalone" && <NavidromeAccounts />}
       </div>
     </>
+  );
+}
+
+type NdAccount = NdLink & { username_here: string; role: string };
+
+/** Step 8 (D4): every other account's own Navidrome login. Members link theirs
+ *  on their Account page; the admin sets a kiosk player's here. */
+function NavidromeAccounts() {
+  const [accounts, setAccounts] = useState<NdAccount[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  async function load() {
+    try { setAccounts((await api.get<{ accounts?: NdAccount[] }>("/api/account/navidrome/accounts"))?.accounts ?? []); }
+    catch { /* keep last */ }
+  }
+  useEffect(() => { void load(); }, []);
+  const others = accounts.filter((a) => a.owner !== "admin");
+  if (others.length === 0) return null;
+  return (
+    <div style={{ borderTop: "1px solid var(--border)", marginTop: 14, paddingTop: 12 }}>
+      <div className="section-label" style={{ marginBottom: 8 }}><span>Other accounts</span></div>
+      <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+        The login above is yours. Each account can link its own Navidrome user, so its stars, ratings and play counts
+        sync with that user and its plays are scrobbled there. Members link theirs on their Account page.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {others.map((a) => (
+          <div key={a.owner} data-testid={`nd-account-${a.username_here}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+              <strong style={{ fontWeight: 600 }}>{a.username_here}</strong>
+              <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
+              <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_password ? "var(--ok-fg)" : "var(--muted)" }}>
+                {a.last_error ? a.last_error : a.enabled && a.has_password ? `On · as ${a.username}` : a.has_password ? "Off" : "Not linked"}
+              </span>
+              {a.role === "player" && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
+                  {editing === a.owner ? "Close" : "Set login"}
+                </button>
+              )}
+            </div>
+            {editing === a.owner && (
+              <div style={{ marginTop: 8, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
+                <NavidromeLink owner={a.owner} onChange={load} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type LbAccount = { owner: string; username: string; role: string; enabled: boolean; has_token: boolean;
+                  last_error: string | null; counts: { sent: number; pending: number; unsent: number } };
+
+/** Settings → ListenBrainz: the admin's own link, then every other account's
+ *  status. Members link theirs on /account; the admin sets a player's here,
+ *  since the kiosk has no settings page. */
+export function ListenBrainzCard() {
+  const [accounts, setAccounts] = useState<LbAccount[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  async function load() {
+    try { setAccounts((await api.get<{ accounts?: LbAccount[] }>("/api/account/listenbrainz/accounts"))?.accounts ?? []); }
+    catch { /* keep last */ }
+  }
+  useEffect(() => { void load(); }, []);
+  const others = accounts.filter((a) => a.owner !== "admin");
+
+  return (
+    <div id="sec-listenbrainz" className="settings-card card">
+      <div className="settings-card-header">
+        <h2>ListenBrainz</h2>
+        <p>Each account sends its plays to its own ListenBrainz profile with its own token, with no Navidrome in between. Every play counted by the built-in player or a Subsonic app is sent as it happens; if ListenBrainz is unreachable it is retried later. This is your token; members add theirs under Account.</p>
+      </div>
+      <ListenBrainzLink onChange={load} />
+      {others.length > 0 && (
+        <div style={{ borderTop: "1px solid var(--border)", marginTop: 14, paddingTop: 12 }}>
+          <div className="section-label" style={{ marginBottom: 8 }}><span>Other accounts</span></div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {others.map((a) => (
+              <div key={a.owner} data-testid={`lb-account-${a.username}`}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+                  <strong style={{ fontWeight: 600 }}>{a.username}</strong>
+                  <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
+                  <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_token ? "var(--ok-fg)" : "var(--muted)" }}>
+                    {a.last_error ? a.last_error : a.enabled && a.has_token ? `On · ${a.counts.sent} sent` : a.has_token ? "Off" : "Not linked"}
+                  </span>
+                  {a.role === "player" && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
+                      {editing === a.owner ? "Close" : "Set token"}
+                    </button>
+                  )}
+                </div>
+                {editing === a.owner && (
+                  <div style={{ marginTop: 8, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
+                    <ListenBrainzLink owner={a.owner} onChange={load} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>Members set their own token on their Account page. The guest login has no account and never sends plays.</p>
+        </div>
+      )}
+    </div>
   );
 }
 

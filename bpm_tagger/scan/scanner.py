@@ -47,6 +47,7 @@ class BPMTagger:
         self.config = config
         self.progress = progress or ScanProgress()
         self.db = BPMDatabase(config["db_path"])
+        self.db.ensure_main_folder(config["music_dir"])
         self.notifier: Optional["NotificationManager"] = None
         if config.get("ntfy_url") and config.get("ntfy_topic"):
             from ..notify.ntfy import NotificationManager
@@ -123,6 +124,7 @@ class BPMTagger:
 
             if self.notifier:
                 self.notifier.add(file_path, bpm)
+            self._fingerprint(file_path, file_hash)
 
             self.progress.finish_file(file_path, bpm)
             return {"status": "tagged", **result}
@@ -220,12 +222,21 @@ class BPMTagger:
 
         # Phase 1 — discovery: register every audio file as 'pending' so the
         # full library is visible in the UI immediately, before analysis begins.
+        # Every enabled folder is walked; an offline one (missing or empty root:
+        # an unmounted drive) is skipped, and its tracks are left alone below.
         entries: list[tuple[str, str]] = []
-        for root, _, files in os.walk(self.config["music_dir"]):
-            for fname in sorted(files):
-                if Path(fname).suffix.lower() in self.config["extensions"]:
-                    fp = os.path.join(root, fname)
-                    entries.append((fp, get_file_hash(fp)))
+        offline_roots: list[str] = []
+        for folder in self.db.scan_roots(self.config["music_dir"]):
+            if not folder["online"]:
+                log.warning("Folder %s (%s) is missing or empty — skipped, its tracks are kept",
+                            folder["name"], folder["path"])
+                offline_roots.append(folder["path"])
+                continue
+            for root, _, files in os.walk(folder["path"]):
+                for fname in sorted(files):
+                    if Path(fname).suffix.lower() in self.config["extensions"]:
+                        fp = os.path.join(root, fname)
+                        entries.append((fp, get_file_hash(fp)))
 
         if not force:
             # Auto-detect stale pre-tag hashes: if the majority of already-done
@@ -259,9 +270,13 @@ class BPMTagger:
         # drive that is temporarily unmounted and we don't want to lose the lock.
         discovered_paths = {fp for fp, _ in entries}
         all_tracked = self.db.get_all_file_hashes()
+        def _offline(fp: str) -> bool:
+            return any(fp.startswith(r.rstrip("/\\") + sep) for r in offline_roots
+                       for sep in ("/", "\\"))
         deleted_paths = {
             fp for fp, (_hash, status, locked) in all_tracked.items()
             if fp not in discovered_paths and not locked and status != "deleted"
+            and not _offline(fp)
         }
         if deleted_paths:
             log.info("Detected %d deleted file(s) — marking as deleted in DB", len(deleted_paths))
@@ -279,7 +294,64 @@ class BPMTagger:
         # A forced pass rewrote every tag behind an unchanged mtime.
         self._finish_scan(counts, "Scan", full_rescan=force)
         self.index_tags()
+        if not self._stop_event.is_set():
+            self.fingerprint_pending()
+            self.link_copies()
         return counts
+
+    # ── song identity (step 4 of docs/plans/users-and-libraries.md) ──────────
+    def _fingerprint(self, file_path: str, file_hash: str) -> bool:
+        from ..bpm import fingerprint as fpmod
+        if not fpmod.enabled(self.config):
+            return False
+        try:
+            res = fpmod.fingerprint_file(file_path)
+            self.db.set_fingerprint(file_path, res[0] if res else None, file_hash)
+            return res is not None
+        except Exception as exc:  # a fingerprint is never worth failing a scan
+            log.warning("Fingerprint failed for %s: %s", Path(file_path).name, exc)
+            return False
+
+    def fingerprint_pending(self) -> int:
+        """Fingerprint every analysed file that has none yet (or changed since):
+        the one-off pass after upgrading, then only new files. Stops with the
+        scan; picks up where it left off."""
+        from ..bpm import fingerprint as fpmod
+        if not fpmod.enabled(self.config):
+            return 0
+        from .. import activity
+        done = 0
+        with activity.track("fingerprints", "Fingerprinting the library"):
+            while not self._stop_event.is_set():
+                batch = self.db.tracks_needing_fingerprint(50)
+                if not batch:
+                    break
+                for row in batch:
+                    if self._stop_event.is_set():
+                        break
+                    self._pause_event.wait()
+                    if not self._fingerprint(row["file_path"], row["file_hash"]):
+                        # unreadable: remember the hash so it isn't retried every pass
+                        self.db.set_fingerprint(row["file_path"], None, row["file_hash"])
+                    done += 1
+        if done:
+            log.info("Fingerprints: %d file(s) done", done)
+        return done
+
+    def link_copies(self) -> dict:
+        """Link copies of one song. Fingerprints join in once every file has one
+        (the first full pass runs after the backfill)."""
+        from ..bpm import fingerprint as fpmod
+        use_fp = fpmod.enabled(self.config) and self.db.fingerprint_counts()["left"] == 0
+        try:
+            res = self.db.run_linking(use_fingerprints=use_fp)
+        except Exception as exc:
+            log.warning("Linking copies failed: %s", exc)
+            return {"linked": 0, "groups": 0, "review": 0, "healed": 0}
+        if res["linked"] or res["healed"]:
+            log.info("Copies: %d linked into their song, %d song(s) moved to a remaining copy",
+                     res["linked"], res["healed"])
+        return res
 
     def index_tags(self) -> int:
         """Read mutagen metadata into the DB for rows whose tags are unread or
@@ -375,14 +447,40 @@ class BPMTagger:
 
         return {"suspicious": len(suspicious), "report_path": report_path}
 
-    def watch(self):
-        log.info("Watching %s for new/updated files...", self.config["music_dir"])
+    def _watch_roots(self, observer, handler, watched: dict) -> None:
+        """Follow the enabled, online folders: schedule new roots, drop removed
+        ones. Runs at start and every minute, so a folder added in Settings is
+        watched without a restart."""
+        want = {f["path"] for f in self.db.scan_roots(self.config["music_dir"]) if f["online"]}
+        for path in list(watched):
+            if path not in want:
+                observer.unschedule(watched.pop(path))
+                log.info("Stopped watching %s", path)
+        for path in sorted(want - set(watched)):
+            try:
+                watched[path] = observer.schedule(handler, path, recursive=True)
+                log.info("Watching %s for new/updated files...", path)
+            except OSError as exc:
+                log.warning("Cannot watch %s: %s", path, exc)
 
+    def _identity_backfill(self):
+        try:
+            self.index_tags()
+            self.fingerprint_pending()
+            self.link_copies()
+        except Exception as exc:
+            log.warning("Identity backfill stopped: %s", exc)
+
+    def watch(self):
         handler = WatchHandler(self)
         threading.Thread(target=handler.drain_pending, daemon=True).start()
+        # The one-off fingerprint pass for existing libraries, in the background.
+        threading.Thread(target=self._identity_backfill, name="identity-backfill",
+                         daemon=True).start()
 
         observer = Observer()
-        observer.schedule(handler, self.config["music_dir"], recursive=True)
+        watched: dict = {}
+        self._watch_roots(observer, handler, watched)
         observer.start()
 
         try:
@@ -390,6 +488,10 @@ class BPMTagger:
                 time.sleep(60)
                 if self.notifier:
                     self.notifier.flush()
+                try:
+                    self._watch_roots(observer, handler, watched)
+                except Exception as exc:  # never let a folder check stop the watcher
+                    log.warning("Folder check failed: %s", exc)
         except KeyboardInterrupt:
             pass
         log.info("Shutting down watcher...")

@@ -88,10 +88,21 @@ def subsonic_album_id(album: str, album_artist: str) -> str:
     return "al-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
 
 
-def scope_sql(scope: Optional[list], col: str = "id") -> tuple[str, list]:
-    """``AND <col> IN (tracks of these playlists)`` — or nothing for full scope."""
+def scope_key(scope):
+    """A hashable cache key for any scope shape."""
+    if scope is None or hasattr(scope, "sql"):
+        return scope
+    return tuple(sorted(scope))
+
+
+def scope_sql(scope, col: str = "id") -> tuple[str, list]:
+    """``AND <col> IN (visible tracks)`` — or nothing for full scope. ``scope`` is
+    None, a ``LibraryScope`` (step 5: the account's library), or a list of
+    playlist ids (the older playlist-only restriction)."""
     if scope is None:
         return "", []
+    if hasattr(scope, "sql"):
+        return scope.sql(col)
     if not scope:
         return " AND 0", []
     marks = ",".join("?" * len(scope))
@@ -312,8 +323,9 @@ class SubsonicMixin:
         return [dict(r) for r in rows]
 
     def get_track_by_id(self, track_id: int, scope: Optional[list] = None) -> Optional[dict]:
+        """The live track, following an alias when the id was retired (step 2)."""
         s, sp = scope_sql(scope)
-        rows = self._tracks(" AND id = ?" + s, [track_id, *sp])
+        rows = self._tracks(" AND id = ?" + s, [self.resolve_track_id(track_id), *sp])
         return rows[0] if rows else None
 
     def subsonic_search_songs(self, query: str, count: int, offset: int,
@@ -369,14 +381,15 @@ class SubsonicMixin:
 
     def subsonic_tracks_by_ids(self, ids: list, scope: Optional[list] = None) -> dict:
         """{id: track} for the live, in-scope tracks among ``ids``."""
-        out: dict = {}
-        uniq = list(dict.fromkeys(int(i) for i in ids))
+        live: dict = {}
+        resolved = self.resolve_track_ids(ids)        # retired ids follow their alias
+        uniq = list(dict.fromkeys(resolved.values()))
         s, sp = scope_sql(scope)
         for i in range(0, len(uniq), 500):
             chunk = uniq[i:i + 500]
             for t in self._tracks(f" AND id IN ({','.join('?' * len(chunk))})" + s, chunk + sp):
-                out[t["id"]] = t
-        return out
+                live[t["id"]] = t
+        return {req: live[cur] for req, cur in resolved.items() if cur in live}
 
     def subsonic_tracks_by_paths(self, paths: list[str]) -> dict:
         """{file_path: track} for the given paths (live rows only)."""

@@ -224,9 +224,13 @@ def test_member_role_browses_but_cannot_administer(client, app, base_config):
     mtok = mc.get("/api/me").get_json()["csrf_token"]
     for method, path in (("get", "/api/players"), ("get", "/api/review"), ("get", "/api/duplicates"),
                          ("get", "/api/stats"), ("post", "/api/scan/start"),
-                         ("post", "/api/playlists"), ("post", "/api/settings/scan")):
+                         ("post", "/api/settings/scan")):
         resp = getattr(mc, method)(path, json={}, headers={"X-CSRF-Token": mtok})
         assert resp.status_code == 403, path
+    # Members create their own Local playlists (step 6), but not Navidrome mirrors.
+    resp = mc.post("/api/playlists", json={"source": "navidrome", "id": "x"},
+                   headers={"X-CSRF-Token": mtok})
+    assert resp.status_code == 403
 
 
 def test_member_ratings_are_their_own(client, app, base_config):

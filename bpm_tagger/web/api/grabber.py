@@ -6,12 +6,17 @@ the browser only ever sees request states and the public link.
 
 Who may request: the admin, and members unless ``music_grabber_members_request``
 is off. Player (kiosk) sessions never reach these routes (default-deny list).
+
+Step 9 (docs/plans/users-and-libraries.md): before asking Music Grabber, the
+shared pool is checked (ISRC, then normalised artist + title). A song already
+there is just added to the requester's library; a finished download is added
+to the library of every account that asked for it.
 """
 
 from flask import Blueprint, jsonify, request, session
 
 from ...config import save_settings
-from ..auth import _check_csrf, admin_username, login_required
+from ..auth import _check_csrf, admin_username, login_required, session_owner
 from ..state import state
 
 grabber_bp = Blueprint("api_grabber", __name__)
@@ -26,7 +31,12 @@ def _can_request(cfg: dict) -> bool:
     role = session.get("role")
     if role == "admin":
         return True
-    return role == "member" and bool(cfg.get("music_grabber_members_request", True))
+    if role != "member":
+        return False
+    # Step 11: a per-account Can request music flag; the install-wide value is
+    # the default.
+    from ..prefs import can_request
+    return can_request(state(), session_owner())
 
 
 def _who() -> str:
@@ -108,7 +118,7 @@ def grabber_request():
     if not _can_request(st.config):
         return jsonify(error="forbidden"), 403
     data = request.get_json(force=True, silent=True) or {}
-    who = _who()
+    who, owner = _who(), session_owner()
     jobs = []                    # (ref, payload, title, artist, playlist_track_id)
     raw_ids = data.get("playlist_track_ids")
     if isinstance(raw_ids, list) and raw_ids:
@@ -135,15 +145,24 @@ def grabber_request():
         dz = str(data["dz_id"]).strip()
         if not dz.isdigit():
             return jsonify(error="bad_id"), 400
-        jobs.append((f"dz:{dz}", {"dz_id": dz}, str(data.get("title") or ""), str(data.get("artist") or ""), None))
+        payload = {"dz_id": dz}
+        if data.get("isrc"):
+            payload["isrc"] = str(data["isrc"]).strip()
+        jobs.append((f"dz:{dz}", payload, str(data.get("title") or ""), str(data.get("artist") or ""), None))
     if not jobs:
         return jsonify(error="nothing_to_request"), 400
     out, errors = {}, {}
     client = mg.Client(st.config)
     for ref, payload, title, artist, pt_id in jobs:
+        hit = mg.find_in_pool(st.db, title=title or "", artist=artist or "", isrc=payload.get("isrc") or "")
+        if hit:
+            out[ref] = mg.take_from_pool(st.db, ref, hit, who=who, owner=owner, title=title or "",
+                                         artist=artist or "", playlist_track_id=pt_id)
+            continue
         try:
             out[ref] = mg.request_track(st.db, st.config, ref, payload, who=who, title=title or "",
-                                        artist=artist or "", playlist_track_id=pt_id, client=client)
+                                        artist=artist or "", playlist_track_id=pt_id, client=client,
+                                        owner=owner)
         except mg.GrabberError as e:
             errors[ref] = {"error": e.code, "message": str(e)}
             if e.code in ("unreachable", "bad_key", "missing_scope"):

@@ -63,6 +63,38 @@ def waveforms_enabled(config: dict) -> bool:
         return False
     return bool(config.get("enable_ui"))
 
+
+# Navidrome companion vs standalone (docs/plans/users-and-libraries.md, step 1).
+# ``auto`` picks companion when Navidrome credentials are set, standalone
+# otherwise. It is a configuration choice, not a health check: a Navidrome that
+# is down in companion mode stays companion (its jobs just fail and retry).
+SERVER_MODES = ("auto", "companion", "standalone")
+
+
+def server_mode_setting(config: dict) -> str:
+    raw = str(config.get("server_mode", "auto")).strip().lower()
+    return raw if raw in SERVER_MODES else "auto"
+
+
+def navidrome_credentials_set(config: dict) -> bool:
+    return all(str(config.get(k, "")).strip()
+               for k in ("navidrome_url", "navidrome_user", "navidrome_pass"))
+
+
+def effective_server_mode(config: dict) -> str:
+    """``companion`` or ``standalone``: what the app actually runs as."""
+    mode = server_mode_setting(config)
+    if mode == "auto":
+        return "companion" if navidrome_credentials_set(config) else "standalone"
+    return mode
+
+
+def navidrome_active(config: dict) -> bool:
+    """Should anything talk to Navidrome (rescans, syncs, scrobbles, playlist
+    source)? Only in companion mode with credentials. Standalone ignores stored
+    credentials, so switching modes never needs them cleared."""
+    return effective_server_mode(config) == "companion" and navidrome_credentials_set(config)
+
 # Settings whose UI control is locked when the matching env var is explicitly
 # set (e.g. in docker-compose). Maps env var name → config key. A locked key is
 # authoritative from the environment: settings.json cannot override it and the
@@ -412,6 +444,8 @@ def build_config() -> dict:
         "ui_global_max_login_attempts": int(os.environ.get("UI_GLOBAL_MAX_LOGIN_ATTEMPTS", "50")),
         "ui_global_lockout_seconds":  int(os.environ.get("UI_GLOBAL_LOCKOUT_SECONDS", "60")),
         "workers":                    int(os.environ.get("WORKERS", "1")),
+        # auto | companion | standalone — see effective_server_mode().
+        "server_mode":                os.environ.get("SERVER_MODE", "auto").strip().lower(),
         "navidrome_url":              os.environ.get("NAVIDROME_URL", ""),
         "navidrome_user":             os.environ.get("NAVIDROME_USER", ""),
         "navidrome_pass":             os.environ.get("NAVIDROME_PASS", ""),
@@ -425,6 +459,12 @@ def build_config() -> dict:
         # Scrobble plays from the built-in player to Navidrome (which forwards
         # to Last.fm/ListenBrainz when configured there).
         "navidrome_scrobble":         os.environ.get("NAVIDROME_SCROBBLE", "false").lower() == "true",
+        # Direct ListenBrainz scrobbling, independent of Navidrome. The token is
+        # a secret (masked in /api/settings, never logged). ``owners`` picks whose
+        # plays are submitted: "admin" (default) or "all".
+        "listenbrainz_enabled":       os.environ.get("LISTENBRAINZ_ENABLED", "false").lower() == "true",
+        "listenbrainz_token":         os.environ.get("LISTENBRAINZ_TOKEN", ""),
+        "listenbrainz_owners":        "all" if os.environ.get("LISTENBRAINZ_OWNERS", "admin").lower() == "all" else "admin",
         # Background scheduler (Phase 5): minutes between automatic sync passes for
         # playlists (Spotify+Navidrome), stars, and play counts. 0 = off (manual only).
         # Floored to 5 min when non-zero. Runs only in the long-lived watch modes.
@@ -457,7 +497,11 @@ def build_config() -> dict:
         # Expose each Run preset as a read-only "Run · <name>" playlist.
         "subsonic_run_playlists":     os.environ.get("SUBSONIC_RUN_PLAYLISTS", "true").lower() == "true",
         "index_tags":                 os.environ.get("INDEX_TAGS", "true").lower() == "true",
+        # Chromaprint fingerprints link copies of one song (step 4); needs fpcalc.
+        "fingerprint_enabled":        os.environ.get("FINGERPRINT_ENABLED", "true").lower() == "true",
         "ui_public_url":              os.environ.get("UI_PUBLIC_URL", ""),
         "path_template":              os.environ.get(
             "PATH_TEMPLATE", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"),
+        # Step 10: the largest file POST /api/v1/ingest accepts.
+        "ingest_max_mb":              int(os.environ.get("INGEST_MAX_MB", "300") or 300),
     }

@@ -28,20 +28,20 @@ describe("buildSections — sidebar groups per role", () => {
   const groups = (role: string) =>
     buildSections(role).map((s) => `${s.label}: ${s.items.map((i) => i.label).join(", ")}`);
 
-  it("admin gets Play, Library, Tagging and System in pillar order", () => {
+  it("admin gets Play, Library, Maintain and System", () => {
     expect(groups("admin")).toEqual([
-      "Play: Run, Listen",
-      "Library: Browse, Playlists, Cadences",
-      "Tagging: BPM Review, Duplicates",
-      "System: Stats, Settings, About",
+      "Play: Home, Listen",
+      "Library: Library, Playlists, Cadences",
+      "Maintain: BPM Review, Duplicates, Stats",
+      "System: Settings, About",
     ]);
   });
 
-  it("member gets no tagging or system pages", () => {
+  it("member gets no tagging or system pages, but their own Account page", () => {
     expect(groups("member")).toEqual([
-      "Play: Run, Listen",
-      "Library: Browse, Playlists, Cadences",
-      "System: About",
+      "Play: Home, Listen",
+      "Library: Library, Playlists, Cadences",
+      "System: Account, About",
     ]);
   });
 });

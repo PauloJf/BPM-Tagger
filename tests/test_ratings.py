@@ -246,7 +246,8 @@ def test_player_dislike_is_private_and_guest_is_read_only(base_config):
     db = app.extensions["state"].db
     _seed(base_config["db_path"], base_config["music_dir"], [("song", 120.0, 0, 0)])
     path = f"{base_config['music_dir']}/song.mp3"
-    db.add_player("runner", generate_password_hash("runrunrun"))
+    # Whole library: since step 5 a player only reaches tracks in its library.
+    db.add_player("runner", generate_password_hash("runrunrun"), full_access=True)
 
     player = app.test_client()
     pcsrf = _login(player, username="runner", password="runrunrun")

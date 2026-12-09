@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
 import type { NavidromePlaylist, Playlist, PlaylistSource } from "../lib/types";
 import { useTitle } from "../hooks/useTitle";
+import { useRunReadiness } from "../hooks/useRunReadiness";
 import PageHeader from "../components/PageHeader";
 import { PlaylistCover } from "../components/Artwork";
 
@@ -23,6 +24,9 @@ function SourceBadge({ source }: { source: PlaylistSource }) {
 function Chips({ p }: { p: Playlist }) {
   return (
     <div className="pl-chips">
+      {p.owner && (p.mine
+        ? <span className="chip chip--neutral">{p.shared ? "yours · shared" : "yours · private"}</span>
+        : <span className="chip chip--neutral">by {p.owner_name || "a member"}{p.shared ? "" : " · private"}</span>)}
       <span className="chip chip--have">✓ {p.have_count}</span>
       <span className="chip chip--missing">✗ {p.missing_count}</span>
       {p.new_count > 0 && <span className="chip chip--new">✦ {p.new_count} new</span>}
@@ -30,15 +34,6 @@ function Chips({ p }: { p: Playlist }) {
       <span className="chip chip--neutral">{p.track_count} total</span>
     </div>
   );
-}
-
-/** Per-preset runnable counts for the library and each playlist. One fetch
- *  serves both the cadence strip and the per-card badges. */
-interface Readiness {
-  presets: Array<{ name: string; bpm: number }>;
-  stretch_limit_pct: number;
-  library: Record<string, number>;
-  playlists: Array<{ id: number; name: string; counts: Record<string, number> }>;
 }
 
 const RUN_SOURCE_KEY = "bpm.run.source";
@@ -228,7 +223,10 @@ export default function Playlists() {
   const [addErr, setAddErr] = useState("");
   const [browsing, setBrowsing] = useState<null | "navidrome">(null);
   const [op, setOp] = useState<null | "compare" | "merge">(null);
-  const isAdmin = useAuth().role === "admin";      // members browse and play; editing is admin-only
+  const role = useAuth().role;
+  const isAdmin = role === "admin";      // the admin manages every playlist
+  // Members create and edit their own Local playlists (step 6).
+  const canCreate = isAdmin || role === "member";
 
   const playlistsQ = useQuery({
     queryKey: ["playlists"],
@@ -238,12 +236,7 @@ export default function Playlists() {
 
   // Cadence readiness — one fetch feeding both the strip above the grid and the
   // per-card badges. Failure is silent: these are extras, not the page.
-  const readinessQ = useQuery({
-    queryKey: ["run-readiness"],
-    queryFn: () => api.get<Readiness>("/api/run/readiness"),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const readinessQ = useRunReadiness();
   const readiness = readinessQ.data;
   const readinessById = new Map((readiness?.playlists ?? []).map((p) => [p.id, p.counts]));
 
@@ -331,14 +324,19 @@ export default function Playlists() {
         </div>
       )}
 
-      {isAdmin && (
+      {canCreate && (
       <div className="card" style={{ marginBottom: 18 }}>
-        <div className="section-label"><span>Add a playlist</span></div>
+        <div className="section-label">
+          <span>Add a playlist</span>
+          {!isAdmin && <span className="section-hint">private until you share it</span>}
+        </div>
+        {isAdmin && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn btn-ghost btn-md" onClick={() => setBrowsing((b) => b === "navidrome" ? null : "navidrome")}>
             {browsing === "navidrome" ? "Hide Navidrome" : "Browse Navidrome"}
           </button>
         </div>
+        )}
 
         {/* Local playlist: a name is all it takes — tracks are added later from
             the library (track pages / rows). No source, no sync. */}
@@ -451,7 +449,7 @@ export default function Playlists() {
                   )}
                 </div>
               </Link>
-              {isAdmin && (
+              {(isAdmin || p.editable) && (
               <div className="pl-card-actions">
                 <button
                   className="btn btn-bare btn-sm"
@@ -464,7 +462,7 @@ export default function Playlists() {
                 >
                   📌
                 </button>
-                {p.source === "navidrome" && (
+                {isAdmin && p.source === "navidrome" && (
                   <button className="btn btn-ghost btn-sm" disabled={sync.isPending} onClick={() => sync.mutate(p.id)}>
                     {sync.isPending && sync.variables === p.id ? "Syncing…" : "Sync"}
                   </button>

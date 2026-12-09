@@ -7,7 +7,7 @@ from typing import Optional
 
 from ..bpm.tags import get_file_hash
 from ..text import normalize_artist_name, normalize_genre, split_artist_credits, split_genres
-from .constants import TRACK_SORTS
+from .constants import MIX_BINS, TRACK_SORTS, bpm_in_window, mix_bin
 from .ratings import not_disliked_sql
 
 def _dupe_signature(paths) -> str:
@@ -65,7 +65,12 @@ class TracksMixin:
                     bpm_confidence = excluded.bpm_confidence,
                     detector       = excluded.detector,
                     analyzed_at    = excluded.analyzed_at,
-                    status         = excluded.status,
+                    -- A hidden row (a disabled folder's track, a linked copy)
+                    -- stays hidden; its real status is kept in hidden_status.
+                    status         = CASE WHEN hidden_status IS NOT NULL THEN status
+                                          ELSE excluded.status END,
+                    hidden_status  = CASE WHEN hidden_status IS NOT NULL THEN excluded.status
+                                          ELSE NULL END,
                     needs_review   = excluded.needs_review,
                     reviewed       = 0,
                     error_message  = excluded.error_message,
@@ -231,7 +236,8 @@ class TracksMixin:
     @staticmethod
     def _tracks_filter(q: str, filter: str,
                        bpm_target: Optional[float], bpm_tol: float,
-                       bpm_cadence: bool = False) -> tuple[str, list]:
+                       bpm_cadence: bool = False,
+                       folder_id: Optional[int] = None, scope=None) -> tuple[str, list]:
         """Build the shared WHERE clause + params for the library listing views
         (paged rows and the full path list). Kept in one place so Play All /
         Shuffle queue exactly the same set the table shows.
@@ -242,7 +248,8 @@ class TracksMixin:
         clauses: list[str] = []
         params: list = []
         if filter == "deleted":
-            clauses.append("status = 'deleted'")
+            # Missing files; a disabled folder's tracks are hidden, not missing.
+            clauses.append("status = 'deleted' AND hidden_status IS NULL")
         else:
             clauses.append("status != 'deleted'")
             rated_n = None
@@ -267,6 +274,13 @@ class TracksMixin:
             }.get(filter, f"{TracksMixin._ADMIN_RATING_SUBQ} >= {rated_n}" if rated_n else "")
             if fc:
                 clauses.append(fc)
+        if folder_id is not None:
+            clauses.append("folder_id = ?")
+            params.append(int(folder_id))
+        if scope is not None:                       # step 5: "My library"
+            ssql, sparams = scope.sql("tracks.id")
+            clauses.append(ssql.removeprefix(" AND "))
+            params.extend(sparams)
         if q:
             like = f"%{q}%"
             clauses.append("(file_path LIKE ? OR title LIKE ? OR artist LIKE ? OR album LIKE ?)")
@@ -292,8 +306,10 @@ class TracksMixin:
                         filter: str = "",
                         bpm_target: Optional[float] = None,
                         bpm_tol: float = 5.0, bpm_cadence: bool = False,
-                        sort: str = "") -> tuple[list[dict], int]:
-        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence)
+                        sort: str = "", folder_id: Optional[int] = None,
+                        scope=None) -> tuple[list[dict], int]:
+        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
+                                            folder_id, scope)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             total = conn.execute(
@@ -309,12 +325,14 @@ class TracksMixin:
     def get_track_paths(self, q: str = "", filter: str = "",
                         bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
                         bpm_cadence: bool = False, limit: int = 5000,
-                        sort: str = "") -> list[dict]:
+                        sort: str = "", folder_id: Optional[int] = None,
+                        scope=None) -> list[dict]:
         """Ordered (file_path, title, artist) for every track matching the current
         filter — feeds the player's Play All / Shuffle. Same ordering as the
         table (hence the shared `sort`); capped so a huge library can't build a
         pathological queue."""
-        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence)
+        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
+                                            folder_id, scope)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             rows = conn.execute(
@@ -681,6 +699,38 @@ class TracksMixin:
             """).fetchall()
         return [dict(r) for r in rows]
 
+    def list_artists_tempo(self, bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
+                           bpm_cadence: bool = False) -> list[dict]:
+        """``list_artists`` plus each artist's tempo picture, for the Artists page.
+
+        Every row gains ``mix`` (track counts per tempo bin, see MIX_* in
+        constants) and, when a ``bpm_target`` is given, ``fit``: how many of that
+        artist's tracks match the tempo filter. Tracks without a BPM count towards
+        neither. One extra pass over (artist, bpm) pairs, grouped in Python — the
+        rows are already in memory and the window rule matches the listing's."""
+        artists = self.list_artists()
+        with self._connect() as conn:
+            pairs = conn.execute(
+                "SELECT ta.norm_name AS norm_name, t.bpm AS bpm "
+                "FROM track_artists ta JOIN tracks t ON t.id = ta.track_id "
+                "WHERE t.status != 'deleted'"
+            ).fetchall()
+        mixes: dict[str, list[int]] = {}
+        fits: dict[str, int] = {}
+        for r in pairs:
+            bpm = r["bpm"]
+            if not bpm:
+                continue
+            mixes.setdefault(r["norm_name"], [0] * MIX_BINS)[mix_bin(bpm)] += 1
+            if bpm_target is not None and bpm_in_window(bpm, bpm_target, bpm_tol, bpm_cadence):
+                fits[r["norm_name"]] = fits.get(r["norm_name"], 0) + 1
+        for a in artists:
+            key = normalize_artist_name(a["name"])
+            a["mix"] = mixes.get(key, [0] * MIX_BINS)
+            if bpm_target is not None:
+                a["fit"] = fits.get(key, 0)
+        return artists
+
     def list_albums(self) -> list[dict]:
         """Album index: one row per album + album artist pair."""
         with self._connect() as conn:
@@ -695,6 +745,36 @@ class TracksMixin:
                 "ORDER BY album COLLATE NOCASE"
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def list_albums_tempo(self, bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
+                          bpm_cadence: bool = False) -> list[dict]:
+        """``list_albums`` plus, for a tempo filter, how many of each album's tracks
+        fit it: ``fit`` (all matches) and ``fit_folded`` (the ones that only match
+        at half or double time, so the page can say "1 half-time" rather than
+        counting a slow song as a direct hit). Absent without a ``bpm_target``.
+        Same window rule as the track table and the Artists page."""
+        albums = self.list_albums()
+        if bpm_target is None:
+            return albums
+        with self._connect() as conn:
+            pairs = conn.execute(
+                "SELECT album, COALESCE(album_artist, '') AS album_artist, bpm FROM tracks "
+                "WHERE status != 'deleted' AND COALESCE(album, '') != '' AND bpm IS NOT NULL AND bpm != 0"
+            ).fetchall()
+        fits: dict[tuple, int] = {}
+        folded: dict[tuple, int] = {}
+        for r in pairs:
+            if not bpm_in_window(r["bpm"], bpm_target, bpm_tol, bpm_cadence):
+                continue
+            key = (r["album"], r["album_artist"])
+            fits[key] = fits.get(key, 0) + 1
+            if not bpm_in_window(r["bpm"], bpm_target, bpm_tol, False):
+                folded[key] = folded.get(key, 0) + 1
+        for a in albums:
+            key = (a["album"], a["album_artist"])
+            a["fit"] = fits.get(key, 0)
+            a["fit_folded"] = folded.get(key, 0)
+        return albums
 
     def set_lyrics_state(self, file_path: str, status: str | None, synced: bool = False) -> None:
         """Record a track's lyrics state (embedded/fetched/not_found/instrumental)."""
@@ -794,7 +874,8 @@ class TracksMixin:
         """Number of tracks whose file is gone from the library (status='deleted')."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT COUNT(*) AS n FROM tracks WHERE status = 'deleted'"
+                "SELECT COUNT(*) AS n FROM tracks WHERE status = 'deleted' "
+                "AND hidden_status IS NULL"
             ).fetchone()
         return row["n"]
 
@@ -804,7 +885,9 @@ class TracksMixin:
         Unrecoverable: these rows track files already removed from the library, so
         nothing on disk is touched — only the stale DB records are cleared."""
         with self._connect() as conn:
-            cur = conn.execute("DELETE FROM tracks WHERE status = 'deleted'")
+            # Tracks of a disabled folder are hidden, not gone: never purged.
+            cur = conn.execute("DELETE FROM tracks WHERE status = 'deleted' "
+                               "AND hidden_status IS NULL")
             conn.commit()
             return cur.rowcount
 
@@ -820,7 +903,7 @@ class TracksMixin:
                 ON CONFLICT(file_path) DO UPDATE SET
                     file_hash = excluded.file_hash,
                     status    = 'pending'
-                WHERE locked = 0
+                WHERE locked = 0 AND hidden_status IS NULL
             """
         else:
             sql = """
@@ -829,7 +912,8 @@ class TracksMixin:
                 ON CONFLICT(file_path) DO UPDATE SET
                     file_hash = excluded.file_hash,
                     status    = 'pending'
-                WHERE locked = 0 AND (status != 'done' OR file_hash != excluded.file_hash)
+                WHERE locked = 0 AND hidden_status IS NULL
+                  AND (status != 'done' OR file_hash != excluded.file_hash)
             """
         with self._connect() as conn:
             conn.executemany(sql, entries)
@@ -851,7 +935,7 @@ class TracksMixin:
                     COUNT(CASE WHEN status='done'    THEN 1 END) AS done,
                     COUNT(CASE WHEN status='error'   THEN 1 END) AS errors,
                     COUNT(CASE WHEN status='pending' THEN 1 END) AS pending,
-                    COUNT(CASE WHEN status='deleted' THEN 1 END) AS deleted,
+                    COUNT(CASE WHEN status='deleted' AND hidden_status IS NULL THEN 1 END) AS deleted,
                     COUNT(CASE WHEN needs_review=1 AND status='done' AND locked=0 AND reviewed=0 THEN 1 END) AS needs_review,
                     COUNT(CASE WHEN reviewed=1       THEN 1 END) AS reviewed,
                     COUNT(CASE WHEN locked=1         THEN 1 END) AS locked,
@@ -976,6 +1060,9 @@ class TracksMixin:
         """Rewrite a track's descriptive tags and (if it moved) its file_path,
         stamping the post-write hash so the watcher won't re-analyze it."""
         with self._connect() as conn:
+            if new_path != old_path:
+                # Same row, same id: plays, ratings and playlist matches follow.
+                self._move_track_path(conn, old_path, new_path)
             conn.execute("""
                 UPDATE tracks SET
                     file_path=?, file_hash=?, tags_indexed_hash=?,
@@ -985,7 +1072,7 @@ class TracksMixin:
             """, (new_path, file_hash, file_hash, tags.get("title"), tags.get("artist"),
                   tags.get("album"), tags.get("album_artist"), tags.get("track_no"),
                   tags.get("disc_no"), tags.get("year"), tags.get("isrc"),
-                  tags.get("norm_title"), tags.get("norm_artist"), old_path))
+                  tags.get("norm_title"), tags.get("norm_artist"), new_path))
             self._sync_track_artists(conn, new_path, tags.get("artist"), tags.get("album_artist"))
             conn.commit()
 

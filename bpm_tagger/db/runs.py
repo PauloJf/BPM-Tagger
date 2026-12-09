@@ -211,11 +211,13 @@ class RunsMixin:
         with self._connect() as conn:
             run_id = (self._open_or_continue_run(conn, owner, run, now_dt)
                       if run is not None else None)
+            row = conn.execute("SELECT id FROM tracks WHERE file_path = ?",
+                               (file_path,)).fetchone()
             return conn.execute(
-                "INSERT INTO play_events (owner, file_path, run_id, played_at, duration_ms, "
-                "cadence, stretched) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (owner, file_path, run_id, now_dt.isoformat(), duration_ms, cadence,
-                 int(bool(stretched)))).lastrowid
+                "INSERT INTO play_events (owner, file_path, track_id, run_id, played_at, "
+                "duration_ms, cadence, stretched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner, file_path, row[0] if row else None, run_id, now_dt.isoformat(),
+                 duration_ms, cadence, int(bool(stretched)))).lastrowid
 
     def list_play_events(self, limit: int = 50, offset: int = 0,
                          owner: Optional[str] = None,
@@ -235,6 +237,56 @@ class RunsMixin:
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
+
+    # ── ListenBrainz export state (see integrations/listenbrainz.py) ─────────
+    def get_play_event(self, event_id: int) -> Optional[dict]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM play_events WHERE id = ?",
+                               (int(event_id),)).fetchone()
+        return dict(row) if row else None
+
+    def set_lb_state(self, ids: list[int], state: Optional[str]) -> None:
+        if not ids:
+            return
+        with self._connect() as conn:
+            conn.executemany("UPDATE play_events SET lb_state = ? WHERE id = ?",
+                             [(state, int(i)) for i in ids])
+
+    def list_lb_candidates(self, states: tuple, owners: Optional[str] = None,
+                           limit: int = 500) -> list[dict]:
+        """Play events (oldest first) joined with their track's tags, whose
+        ``lb_state`` is one of ``states`` (``None`` in it means NULL). ``owners``
+        is ``'admin'`` to keep only the admin's plays, or None for every owner."""
+        marks = ",".join("?" for s in states if s is not None)
+        cond = []
+        if marks:
+            cond.append(f"pe.lb_state IN ({marks})")
+        if None in states:
+            cond.append("pe.lb_state IS NULL")
+        sql = ("SELECT pe.id, pe.owner, pe.file_path, pe.played_at, pe.duration_ms, "
+               "pe.lb_state, t.title, t.artist, t.album, t.isrc "
+               "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
+               "WHERE (" + " OR ".join(cond) + ")")
+        params = [s for s in states if s is not None]
+        if owners:
+            sql += " AND pe.owner = ?"
+            params.append(owners)
+        sql += " ORDER BY pe.id LIMIT ?"
+        params.append(int(limit))
+        with self._connect() as conn:
+            return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    def count_lb(self, owners: Optional[str] = None) -> dict:
+        """{'sent', 'pending', 'unsent'} counts for the Settings readout."""
+        where, params = "", []
+        if owners:
+            where, params = " WHERE owner = ?", [owners]
+        with self._connect() as conn:
+            rows = conn.execute("SELECT lb_state, COUNT(*) FROM play_events" + where
+                                + " GROUP BY lb_state", params).fetchall()
+        by = {r[0]: r[1] for r in rows}
+        return {"sent": by.get("sent", 0), "pending": by.get("pending", 0),
+                "unsent": by.get(None, 0)}
 
     # ── Per-account cumulative counters ──────────────────────────────────────
     def get_run_stats_for_owner(self, owner: str) -> dict:
@@ -270,8 +322,9 @@ class RunsMixin:
         its own rating/dislike marks with annotate_marks."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT pe.file_path, pe.played_at, t.title, t.artist "
-                "FROM play_events pe LEFT JOIN tracks t ON t.file_path = pe.file_path "
+                "SELECT COALESCE(t.file_path, pe.file_path) AS file_path, pe.played_at, "
+                "t.title, t.artist "
+                "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
                 "WHERE pe.run_id = ? ORDER BY pe.played_at, pe.id", (run_id,)
             ).fetchall()
         return [dict(r) for r in rows]

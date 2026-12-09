@@ -52,7 +52,8 @@ class PlayersMixin:
 
     def add_player(self, username: str, password_hash: str, full_access: bool = False,
                    playlist_ids: Optional[list] = None,
-                   listen_mode: Optional[str] = None, role: str = "player") -> int:
+                   listen_mode: Optional[str] = None, role: str = "player",
+                   library_rules: Optional[list] = None) -> int:
         """Create a player user. Raises sqlite3.IntegrityError on a duplicate username
         (usernames are stored lowercased). Associates the given playlist ids.
         ``listen_mode`` None = inherit the global player_listen_mode setting."""
@@ -66,7 +67,15 @@ class PlayersMixin:
             pid = cur.lastrowid
             self._set_player_playlists(conn, pid, playlist_ids or [])
             conn.commit()
-            return pid
+        # The library (step 5): what the admin chose, else what the account
+        # would have seen before libraries existed.
+        if library_rules is None:
+            if full_access or role == "member":
+                library_rules = [{"kind": "all"}]
+            else:
+                library_rules = [{"kind": "playlist", "ref": p} for p in (playlist_ids or [])]
+        self.set_library_rules(f"player:{pid}", library_rules)
+        return pid
 
     def update_player(self, player_id: int, *, full_access: Optional[bool] = None,
                       enabled: Optional[bool] = None,
@@ -90,6 +99,10 @@ class PlayersMixin:
                 conn.execute(f"UPDATE players SET {', '.join(sets)} WHERE id = ?", vals)
             if playlist_ids is not None:
                 self._set_player_playlists(conn, player_id, playlist_ids)
+            row = conn.execute("SELECT role FROM players WHERE id = ?", (player_id,)).fetchone()
+            if row is not None and row[0] != "member":
+                self._mirror_player_rules(conn, player_id, full_access=full_access,
+                                          playlist_ids=playlist_ids)
             conn.commit()
 
     def set_player_accent(self, player_id: int, hue: Optional[int]) -> None:
@@ -118,6 +131,11 @@ class PlayersMixin:
             conn.execute("DELETE FROM player_playlists WHERE player_id = ?", (player_id,))
             conn.execute("DELETE FROM player_state WHERE owner = ?", (f"player:{player_id}",))
             conn.execute("DELETE FROM track_ratings WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM account_links WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM nd_play_counts WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM library_rules WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM library_items WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM account_settings WHERE owner = ?", (f"player:{player_id}",))
             conn.execute("DELETE FROM players WHERE id = ?", (player_id,))
             conn.commit()
 

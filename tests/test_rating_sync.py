@@ -266,10 +266,11 @@ def test_periodic_sync_skips_ratings_when_disabled(db):
 def test_periodic_sync_runs_ratings_before_stars(db, monkeypatch):
     order = []
     monkeypatch.setattr(ps.PeriodicSync, "_sync_playlists", lambda self: None)
-    monkeypatch.setattr(ps.PeriodicSync, "_sync_ratings", lambda self: order.append("ratings"))
-    monkeypatch.setattr(ps.PeriodicSync, "_sync_stars", lambda self: order.append("stars"))
-    monkeypatch.setattr(ps.PeriodicSync, "_pull_play_counts", lambda self: order.append("plays"))
-    sync = ps.PeriodicSync({}, db)
+    monkeypatch.setattr(ps.PeriodicSync, "_sync_ratings", lambda self, o: order.append("ratings"))
+    monkeypatch.setattr(ps.PeriodicSync, "_sync_stars", lambda self, o: order.append("stars"))
+    monkeypatch.setattr(ps.PeriodicSync, "_pull_play_counts", lambda self, o: order.append("plays"))
+    sync = ps.PeriodicSync({"navidrome_url": "http://nav", "navidrome_user": "u",
+                            "navidrome_pass": "p"}, db)
     sync._tick()
     assert order == ["ratings", "stars", "plays"]
 

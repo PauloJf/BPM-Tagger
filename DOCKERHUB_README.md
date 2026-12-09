@@ -7,8 +7,8 @@ Three detectors cross-validate every track — **deeprhythm** (CNN), **essentia*
 One container, three jobs:
 
 - **The BPM engine** — three-detector analysis, octave correction, tag writing, review queue, manual locks
-- **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
-- **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome
+- **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones (sized per device), run presets, stretch and volume levelling **per account** over the admin's defaults, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
+- **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user)
 
 **New in v2.21:** a read-only stats feed for dashboards (`GET /api/stats/summary`, v2.21.1), the shared `RUN_PASSWORD` guest login is deprecated (Settings converts it to a named player with the same password), and members see only the listening filters in the library.
 
@@ -83,7 +83,8 @@ docker compose up -d && docker compose logs -f
 | Variable | Default | Description |
 |---|---|---|
 | `MODE` | `watch` | Operating mode |
-| `MUSIC_DIR` | `/music` | Music directory inside the container |
+| `MUSIC_DIR` | `/music` | Music directory inside the container (the first, main music folder; mount and add more in Settings → Folders) |
+| `FINGERPRINT_ENABLED` | `true` | Chromaprint fingerprints link copies of one song (an MP3 and a FLAC) by their audio; `false` on slow hardware |
 | `WRITE_TAGS` | `true` | Write BPM to audio file metadata |
 | `PRESERVE_MTIME` | `true` | Keep each file's modified time after any write (tags, lyrics, metadata, cover art) |
 | `COMPUTE_WAVEFORMS` | `auto` | Waveform peaks for the player; `auto` = only when the web UI is on |
@@ -111,12 +112,16 @@ docker compose up -d && docker compose logs -f
 | `SYNC_INTERVAL_MINUTES` | `0` | Minutes between background sync passes (Navidrome playlists, stars, play counts). `0` = manual only; floored to 5. Watch mode only |
 | `INSTALL_PING` / `INSTALL_PING_URL` | _(ask on first run)_ | Opt-in anonymous install ping (version only; no identifier/data/cookies) |
 | `NTFY_TOPIC` | _(empty)_ | ntfy topic (leave empty to disable) |
+| `SERVER_MODE` | `auto` | `companion` (work with Navidrome), `standalone` (BPM Tagger is the music server, via the Subsonic API; Navidrome not used) or `auto` (companion when a Navidrome login is set) |
 | `NAVIDROME_URL` | _(empty)_ | Trigger Navidrome rescan after each scan |
 | `NAVIDROME_STAR_SYNC` | `false` | Two-way star sync toggle (Settings → Navidrome) |
 | `NAVIDROME_SYNC_RATINGS` | `false` | Two-way sync of the admin's 1–5 star ratings with Navidrome (Settings → Navidrome) |
 | `NAVIDROME_SCROBBLE` | `false` | Scrobble built-in-player plays to Navidrome (Settings → Navidrome) |
-| `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps; own credentials in Settings → Subsonic API |
-| `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); also in Settings → Music Grabber |
+| `LISTENBRAINZ_ENABLED` | `false` | Seeds the admin's ListenBrainz toggle: plays go straight to ListenBrainz, no Navidrome needed. Each account has its own token (Settings → Integrations → ListenBrainz, or a member's Account page) |
+| `LISTENBRAINZ_TOKEN` | _(empty)_ | Seeds the admin's ListenBrainz user token on first start (secret) |
+| `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps, browser-based ones (Feishin web) included; own credentials in Settings → Subsonic API |
+| `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); a song the library already has is added to the requester's library instead of downloaded, and a finished one joins the library of each account that asked; also in Settings → Music Grabber |
+| `INGEST_MAX_MB` | `300` | Largest file the ingest API (`POST /api/v1/ingest`, API key with the `ingest` scope from Settings → API keys) accepts; uploads go into the main folder, are analysed at once and are linked to an existing song when they are a copy |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |
@@ -133,13 +138,13 @@ Set `ENABLE_UI: "true"` and a strong `UI_PASSWORD`, then open `http://your-host:
 
 The UI password is stored as a salted hash once changed in **Settings** (never plaintext), a password change logs out all other devices, and `settings.json` is written `0600`.
 
-**Library** — sortable table with BPM, confidence and detector, live search, BPM ± tolerance filter, and filter pills (Unrated / Rated ≥ N / Starred / Disliked / Review / Locked / No ISRC / No playlist / Deleted). Tracks | Artists | Albums browse views with cover art, per-artist and per-album pages, and a shared **Play / Shuffle / Add to queue** trio everywhere. Duplicate resolution with a recoverable trash, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
+**Library** — sortable table with BPM, confidence and detector, live search, BPM ± tolerance filter, and filter pills (Unrated / Rated ≥ N / Starred / Disliked / Review / Locked / No ISRC / No playlist / Deleted). Tracks | Artists | Albums browse views with cover art, per-artist and per-album pages, and a shared **Play / Shuffle / Add to queue** trio everywhere. Duplicate resolution: copies of one song are linked automatically, and a workbench trashes the extra files (with a preview first and **Restore** after) or moves a song into the main folder, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
 
 **Ratings** — rate tracks 1–5 stars (per account: each player user has their own ratings and dislikes). Ratings weight how often a track is picked by Run, Listen shuffle/radio and similar, tunable in Settings → Ratings & picking with a live preview; a disliked track is never picked. 4★ and up counts as starred for Navidrome and Subsonic apps (`setRating` / `userRating` supported).
 
 **Run mode** — a full-screen tempo-run player that fits one phone screen: big target-BPM readout with the tempo-lock toggle and a `native · stretch × octave → result` breakdown, four named presets, source picker (whole library or a playlist), and a queue that auto-refills before the last track ends. Picks are weighted by your ratings, your disliked tracks never come up, and every song is stretched onto your cadence with pitch preserved. Save a run queue as a playlist; the **Cadence** page answers "what can I run at 165?" by the same rule.
 
-**Listen** — the regular non-cadence player: play any playlist in order or shuffled at native speed (no BPM required), with a **radio** that keeps refilling from the same playlist, or with similar tracks from your library.
+**Listen** — the regular non-cadence player: play any playlist in order or shuffled at native speed (no BPM required), with a **radio** that keeps refilling from the same playlist, or with similar tracks from your library. A **Run | Listen** switch on the page flips between the two, asking whether to rebuild or stretch your queue when you go from Listen to Run.
 
 **Player** — the persistent player bar carries a drag-to-reorder queue, waveform scrubbing, tap-tempo, keyboard shortcuts, and a reload-persistent queue that **follows your account across devices**. Pop it out as a **floating mini player** (Document Picture-in-Picture), or open the **lyrics drawer** for synced LRC lyrics that follow along — click a line to seek.
 
@@ -153,7 +158,7 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **Player mode** — a locked-down view showing only Run (and optionally Listen), enforced server-side. Sign in as a **named player** scoped to specific playlists or given the whole library (the shared `RUN_PASSWORD` guest login is deprecated). Ideal for a shared phone or a dedicated running device.
 
-**Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates, playlist editing or settings.
+**Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates or settings. Each account has its own **library** inside the shared pool (everything, chosen folders or playlists, or what they add themselves), and its own playlists, private until shared (a shared playlist shows each person only the songs in their library).
 
 **PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Prepare offline** chips download whole cadence queues in advance — so a run survives network dead zones.
 

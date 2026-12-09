@@ -20,6 +20,7 @@ import secrets
 
 import requests
 
+from ..config import navidrome_active
 from ..matching import score
 
 log = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ def _trigger_navidrome_rescan(config: dict, full: bool = False):
     url  = config.get("navidrome_url", "").rstrip("/")
     user = config.get("navidrome_user", "")
     pwd  = config.get("navidrome_pass", "")
-    if not (url and user and pwd):
+    if not (url and user and pwd) or not navidrome_active(config):
         return
     try:
         params = _sub_params(user, pwd)

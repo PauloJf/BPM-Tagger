@@ -28,11 +28,11 @@ type Counts = { added: number; already_present: number; skipped_missing: number 
  *  The popover is portaled to <body> and fixed-positioned from the trigger's rect
  *  so it never clips inside a table row or a `<Link>`, and it clamps to the
  *  viewport so it stays on-screen on narrow phones. */
-/** Playlist editing is admin-only (the server refuses it for every other role),
- *  so the menu only renders for the admin. */
+/** The admin edits every Local playlist; a member their own (step 6). Players
+ *  never edit playlists, so the menu doesn't render for them. */
 export default function AddToPlaylistMenu(props: Parameters<typeof AddToPlaylistMenuInner>[0]) {
   const { role } = useAuth();
-  return role === "admin" ? <AddToPlaylistMenuInner {...props} /> : null;
+  return role === "admin" || role === "member" ? <AddToPlaylistMenuInner {...props} /> : null;
 }
 
 function AddToPlaylistMenuInner({
@@ -64,7 +64,7 @@ function AddToPlaylistMenuInner({
     staleTime: 10_000,
   });
   const locals = (playlistsQ.data?.playlists ?? [])
-    .filter((p) => p.source === "local" && p.id !== importFrom);
+    .filter((p) => p.source === "local" && p.id !== importFrom && p.editable !== false);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["playlists"] });

@@ -28,6 +28,14 @@ describe("GrabberRequestControl", () => {
     expect(screen.getByRole("link").getAttribute("href")).toBe("https://grab.example/inbox");
   });
 
+  it("says a song the library already had was added, not downloaded", () => {
+    render(<GrabberRequestControl status={on} state={st({ status: "in_pool", active: false, request_id: null })} onRequest={() => {}} />);
+    const chip = screen.getByText(/already here/);
+    expect(chip.className).toContain("chip--have");
+    expect(chip.getAttribute("title")).toMatch(/nothing was downloaded/);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("lets a failed request be retried", () => {
     render(<GrabberRequestControl status={on} state={st({ status: "failed", active: false, error: "no match" })} onRequest={() => {}} />);
     expect(screen.getByText(/request failed/)).toBeTruthy();

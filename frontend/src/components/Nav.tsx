@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useAuth } from "../lib/auth";
+import { useAuth, useAuthOptional } from "../lib/auth";
+import { api } from "../lib/api";
 import { useScan, type ScanState } from "../hooks/useScan";
 import type { Progress } from "../lib/types";
 import { useActivity } from "../hooks/useActivity";
@@ -19,6 +20,9 @@ const IconPlaylists = () => (
 const IconReview = () => (
   <svg {...ic}><path d="M22 12h-4l-3 8L9 4l-3 8H2" /></svg>
 );
+const IconHome = () => (
+  <svg {...ic}><path d="M3 11l9-8 9 8" /><path d="M5 10v10h5v-6h4v6h5V10" /></svg>
+);
 const IconRun = () => (
   <svg {...ic}><circle cx="12" cy="14" r="7" /><path d="M12 14v-4M9 2h6M12 2v3" /></svg>
 );
@@ -34,6 +38,9 @@ const IconStats = () => (
 const IconSettings = () => (
   <svg {...ic}><path d="M5 21v-7M5 10V3M12 21v-9M12 8V3M19 21v-5M19 12V3" /><path d="M2 14h6M9 8h6M16 16h6" /></svg>
 );
+const IconAccount = () => (
+  <svg {...ic}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+);
 const IconAbout = () => (
   <svg {...ic}><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M12 12v5" /></svg>
 );
@@ -45,11 +52,14 @@ const IconHeart = () => (
 );
 
 function ThemeToggle({ mobile }: { mobile?: boolean }) {
+  const signedIn = Boolean(useAuthOptional()?.authenticated);
   const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme as Theme) || "dark");
   const toggle = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
     applyTheme(next);
     setTheme(next);
+    // Follow the account across devices (step 11); a failure keeps it local.
+    if (signedIn) void api.post("/api/account/theme", { theme: next }).catch(() => {});
   };
   const icon = theme === "dark" ? (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -82,23 +92,26 @@ const IconCadence = () => (
   <svg {...ic}><path d="M3 12h3l3-7 4 14 3-7h5" /></svg>
 );
 
-/** Grouped navigation, in the app's pillar order: playing (Run, Listen), the
- *  library (browse, playlists, cadences), the tagging engine, then app chrome.
- *  A member account gets the first two plus About — no tagging or system pages. */
+/** Grouped navigation by intent: Play (the runner's side), Library (browse and
+ *  organise), Maintain (the tagger's side) and System (app chrome). A member
+ *  account gets Play, Library and About — no tagging or system pages. */
 export function buildSections(role: string | null = "admin"): NavSection[] {
   const admin = role === "admin";
   const sections: NavSection[] = [
     {
       label: "Play",
       items: [
-        { to: "/run", label: "Run", icon: IconRun, match: ["/run"] },
-        { to: "/listen", label: "Listen", icon: IconListen, match: ["/listen"] },
+        { to: "/home", label: "Home", icon: IconHome, match: ["/home"] },
+        // One entry for the player: Run and Listen are one page with a switch, so
+        // it stays lit in both modes (Home's run cards and the PWA start page
+        // still open /run directly).
+        { to: "/listen", label: "Listen", icon: IconListen, match: ["/listen", "/run"] },
       ],
     },
     {
       label: "Library",
       items: [
-        { to: "/tracks", label: "Browse", icon: IconLibrary, match: ["/tracks", "/artists", "/albums", "/artist", "/album", "/track"] },
+        { to: "/tracks", label: "Library", icon: IconLibrary, match: ["/tracks", "/artists", "/albums", "/artist", "/album", "/track"] },
         { to: "/playlists", label: "Playlists", icon: IconPlaylists, match: ["/playlists", "/playlist", "/playlist-diff"] },
         { to: "/cadence", label: "Cadences", icon: IconCadence, match: ["/cadence"] },
       ],
@@ -106,10 +119,11 @@ export function buildSections(role: string | null = "admin"): NavSection[] {
   ];
   if (admin) {
     sections.push({
-      label: "Tagging",
+      label: "Maintain",
       items: [
         { to: "/review", label: "BPM Review", icon: IconReview, match: ["/review"], badge: "review" },
         { to: "/duplicates", label: "Duplicates", icon: IconDuplicates, match: ["/duplicates", "/compare"] },
+        { to: "/stats", label: "Stats", icon: IconStats, match: ["/stats"] },
       ],
     });
   }
@@ -117,11 +131,13 @@ export function buildSections(role: string | null = "admin"): NavSection[] {
     label: "System",
     items: admin
       ? [
-          { to: "/stats", label: "Stats", icon: IconStats, match: ["/stats"] },
           { to: "/settings", label: "Settings", icon: IconSettings, match: ["/settings"] },
           { to: "/about", label: "About", icon: IconAbout, match: ["/about"] },
         ]
-      : [{ to: "/about", label: "About", icon: IconAbout, match: ["/about"] }],
+      : [
+          { to: "/account", label: "Account", icon: IconAccount, match: ["/account"] },
+          { to: "/about", label: "About", icon: IconAbout, match: ["/about"] },
+        ],
   });
   return sections;
 }
@@ -251,7 +267,7 @@ function SidebarScan({ state, act, progress }: { state: ScanState; act: (a: "sta
   );
 }
 
-function Logo({ to = "/tracks", sub = "for navidrome" }: { to?: string; sub?: string }) {
+function Logo({ to = "/home", sub = "for navidrome" }: { to?: string; sub?: string }) {
   return (
     <NavLink to={to} className="nav-logo">
       <div className="nav-logo-tile">

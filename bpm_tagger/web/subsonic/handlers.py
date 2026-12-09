@@ -17,10 +17,12 @@ from datetime import datetime, timezone
 
 from flask import Response, g, request, send_file
 
+from ...db.subsonic import scope_key
 from ...text import normalize_artist_name
+from .. import playlist_access as access
 from ..state import _assert_in_music_dir
 from . import ids, views
-from .dirs import dir_index
+from .dirs import dir_index, library_roots, real_dir
 from . import artist_info, covers, lyrics_fetch, transcode
 from .activity import registry as activity
 from .envelope import E_GENERIC, E_MISSING_PARAM, E_NOT_AUTHORIZED, E_NOT_FOUND, SubsonicError, ok
@@ -70,11 +72,12 @@ def _song_or_404(st, who, sid: str) -> dict:
 def _songs(st, who, rows) -> list:
     """Song children, each carrying the caller's own ``userRating`` and its
     derived ``starred`` (rating >= STAR_MIN, D1/D17) — never the admin's."""
-    return [views.song(t, st.music_dir) for t in st.db.annotate_marks(rows, who.owner)]
+    roots = library_roots(st.db)
+    return [views.song(t, roots) for t in st.db.annotate_marks(rows, who.owner)]
 
 
 def _song_view(st, who, track: dict) -> dict:
-    return views.song(st.db.annotate_marks([track], who.owner)[0], st.music_dir)
+    return views.song(st.db.annotate_marks([track], who.owner)[0], library_roots(st.db))
 
 
 def _require_admin(who, message: str = "This account can't change playlists."):
@@ -90,7 +93,7 @@ class _Artists:
         self._cache: dict = {}
 
     def all(self, db, scope) -> list[dict]:
-        key = (db.db_path, None if scope is None else tuple(scope))
+        key = (db.db_path, scope_key(scope))
         with self._lock:
             hit = self._cache.get(key)
             if hit and time.monotonic() - hit[0] < 10.0:
@@ -153,6 +156,11 @@ def token_info(st, who):
 
 
 def get_music_folders(st, who):
+    # Step 5: a member whose library isn't the whole pool gets both views; every
+    # other call takes musicFolderId=2 to browse "All music".
+    if who.library_folders:
+        return ok(musicFolders={"musicFolder": [{"id": 1, "name": "My library"},
+                                                {"id": 2, "name": "All music"}]})
     return ok(musicFolders={"musicFolder": [{"id": 1, "name": "Music"}]})
 
 
@@ -305,7 +313,7 @@ def get_random_songs(st, who):
         size, _opt_int("fromYear"), _opt_int("toYear"), who.scope,
         genre=request.values.get("genre") or None, owner=who.owner,
         pool_size=min(RANDOM_POOL_MAX, size * RANDOM_POOL_FACTOR))
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     rows = sample(st.db.annotate_marks(pool, who.owner), size, weights.weight)
     return ok(randomSongs={"song": _songs(st, who, rows)})
 
@@ -404,7 +412,7 @@ def get_album_info2(st, who):
 # ── Browsing (folders) ────────────────────────────────────────────────────────
 
 def get_indexes(st, who):
-    root = dir_index.root(st.db, st.music_dir, who.scope)
+    root = dir_index.root(st.db, library_roots(st.db), who.scope)
     buckets: dict[str, list[dict]] = {}
     for rel in sorted(root.subdirs, key=views.sort_name):
         name = rel.rsplit("/", 1)[-1]
@@ -425,8 +433,9 @@ def get_music_directory(st, who):
     if did.startswith("ar-"):
         row = _artist_or_404(st, who, did)
         return ok(directory={"id": did, "name": row["name"], "child": _artist_albums(st, who, row)})
-    folder = (dir_index.root(st.db, st.music_dir, who.scope) if did == "1"
-              else dir_index.get(st.db, st.music_dir, who.scope, did))
+    roots = library_roots(st.db)
+    folder = (dir_index.root(st.db, roots, who.scope) if did == "1"
+              else dir_index.get(st.db, roots, who.scope, did))
     if folder is None:
         raise SubsonicError(E_NOT_FOUND, "Directory not found.")
     subdirs = [views.directory_child(rel, folder.rel)
@@ -451,11 +460,18 @@ RUN_PLAYLIST_MAX = 200
 _RUN_PREFIX = "pl-run-"
 
 
-def _run_presets(st) -> list:
+def _prefs(st, who) -> dict:
+    """The caller's preferences (step 11): its own run presets, stretch and
+    picking weights over the install-wide ones."""
+    from ..prefs import prefs
+    return prefs(st, getattr(who, "owner", None))
+
+
+def _run_presets(st, who=None) -> list:
     if not st.config.get("subsonic_run_playlists", True):
         return []
     from ..api.run import _presets
-    return _presets(st.config)
+    return _presets(_prefs(st, who))
 
 
 def _run_playlist_tracks(st, who, preset: dict) -> list:
@@ -464,12 +480,11 @@ def _run_playlist_tracks(st, who, preset: dict) -> list:
     for the same preset need not return the same songs or order."""
     from ..api.run import _eligible, _run_settings
     from ..weighting import sample, weights_from_config
-    octave, _limit = _run_settings(st.config)
-    cands = (st.db.get_run_candidates(None, owner=who.owner) if who.is_admin
-             else st.db.get_run_candidates_for_playlists(who.scope or [], owner=who.owner))
+    octave, _limit = _run_settings(_prefs(st, who))
+    cands = st.db.filter_visible(st.db.get_run_candidates(None, owner=who.owner), who.scope)
     cands = st.db.annotate_marks(cands, who.owner)
     found = _eligible(cands, float(preset["bpm"]), octave, RUN_NATIVE_TOLERANCE)
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     picked = sample(found, min(len(found), RUN_PLAYLIST_MAX), lambda f: weights.weight(f[0]))
     paths = [t["file_path"] for t, _f, _d in picked]
     rows = st.db.subsonic_tracks_by_paths(paths)
@@ -493,50 +508,81 @@ def _run_playlist_view(st, who, index: int, preset: dict, tracks=None) -> dict:
     }
 
 
-def _run_preset_for(st, raw: str):
+def _run_preset_for(st, raw: str, who=None):
     if not raw.startswith(_RUN_PREFIX) or not raw[len(_RUN_PREFIX):].isdigit():
         return None
     index = int(raw[len(_RUN_PREFIX):])
-    presets = _run_presets(st)
+    presets = _run_presets(st, who)
     return (index, presets[index]) if index < len(presets) else None
 
 
 def _visible_playlists(st, who) -> list:
-    return st.db.subsonic_playlist_summaries(None if who.is_admin else who.scope)
+    rows = st.db.subsonic_playlist_summaries(None if who.is_admin else who.playlists)
+    return [r for r in rows if access.can_see(r, who.owner)]
+
+
+def _entries(st, who, pid: int) -> list:
+    """A playlist's entries as this caller sees them: only tracks in their
+    library (step 6), so a shared playlist never leaks. songIndexToRemove
+    counts in this same list."""
+    return st.db.filter_visible(st.db.subsonic_playlist_entries(pid), who.scope)
 
 
 def _playlist_or_404(st, who, raw: str) -> dict:
     if raw.startswith(_RUN_PREFIX):
         # Virtual and read-only; callers that write reject it via _local_or_denied.
-        if _run_preset_for(st, raw) is None:
+        if _run_preset_for(st, raw, who) is None:
             raise SubsonicError(E_NOT_FOUND, "Playlist not found.")
         return {"id": raw, "source": "run"}
     pid = ids.parse_playlist_id(raw)
     rows = st.db.subsonic_playlist_summaries([pid]) if pid is not None else []
-    if not rows or (not who.is_admin and pid not in (who.scope or [])):
+    if not rows or (who.playlists is not None and pid not in who.playlists)             or not access.can_see(rows[0], who.owner):
         raise SubsonicError(E_NOT_FOUND, "Playlist not found.")
     return rows[0]
 
 
-def _playlist_view(st, who, row) -> dict:
-    return views.playlist(row, who.username, who.is_admin and row.get("source") == "local")
+def _playlist_view(st, who, row, names=None) -> dict:
+    o = row.get("owner")
+    if o is None:
+        from .auth import subsonic_username
+        owner_name = subsonic_username()
+    elif o == who.owner:
+        owner_name = who.username
+    else:
+        owner_name = (names if names is not None else access.owner_names(st.db)).get(o, "")
+    view = views.playlist(row, owner_name, access.can_edit(row, who.owner))
+    view["public"] = o is None or bool(row.get("shared"))
+    return view
 
 
 def _playlist_with_entries(st, who, row) -> dict:
     fresh = st.db.subsonic_playlist_summaries([row["id"]])[0]
-    return {**_playlist_view(st, who, fresh),
-            "entry": _songs(st, who, st.db.subsonic_playlist_entries(row["id"]))}
+    entries = _entries(st, who, row["id"])
+    return {**_playlist_view(st, who, fresh), "songCount": len(entries),
+            "entry": _songs(st, who, entries)}
+
+
+def _editable_or_denied(row, who) -> None:
+    _local_or_denied(row)
+    if not access.can_edit(row, who.owner):
+        raise SubsonicError(E_NOT_AUTHORIZED, "Only the playlist's owner can change it.")
+
+
+def _public_arg():
+    raw = request.values.get("public")
+    return None if raw is None else raw.lower() in ("true", "1")
 
 
 def get_playlists(st, who):
-    real = [_playlist_view(st, who, p) for p in _visible_playlists(st, who)]
-    run = [_run_playlist_view(st, who, i, p) for i, p in enumerate(_run_presets(st))]
+    names = access.owner_names(st.db)
+    real = [_playlist_view(st, who, p, names) for p in _visible_playlists(st, who)]
+    run = [_run_playlist_view(st, who, i, p) for i, p in enumerate(_run_presets(st, who))]
     return ok(playlists={"playlist": real + run})
 
 
 def get_playlist(st, who):
     raw = _req("id")
-    preset = _run_preset_for(st, raw)
+    preset = _run_preset_for(st, raw, who)
     if preset is not None:
         index, p = preset
         tracks = _run_playlist_tracks(st, who, p)
@@ -560,33 +606,36 @@ def create_playlist(st, who):
     """New Local playlist (``name``), or — per spec — replace the songs of an
     existing one (``playlistId``). Library tracks are unique within a Local
     playlist, so a repeated song id is added once."""
-    _require_admin(who)
+    # Step 6: members create and edit their own playlists too; players can't.
+    if not access.can_create("admin" if who.is_admin else who.role):
+        raise SubsonicError(E_NOT_AUTHORIZED, "This account can't change playlists.")
     song_ids = [i for i in request.values.getlist("songId") if i]
     paths = _paths_for(st, who, song_ids)
     raw_pid = request.values.get("playlistId")
     if raw_pid:
         row = _playlist_or_404(st, who, raw_pid)
-        _local_or_denied(row)
+        _editable_or_denied(row, who)
         for entry in st.db.subsonic_playlist_entries(row["id"]):
             st.db.remove_playlist_track(entry["pt_id"])
         pid = row["id"]
     else:
-        pid = st.db.add_local_playlist(_req("name").strip()[:200])
+        pid = st.db.add_local_playlist(_req("name").strip()[:200],
+                                       owner=None if who.is_admin else who.owner)
     if paths:
         st.db.add_tracks_to_local_playlist(pid, paths)
     return ok(playlist=_playlist_with_entries(st, who, {"id": pid}))
 
 
 def update_playlist(st, who):
-    _require_admin(who)
     row = _playlist_or_404(st, who, _req("playlistId"))
-    _local_or_denied(row)
+    _editable_or_denied(row, who)
     name = request.values.get("name")
     comment = request.values.get("comment")
-    if name is not None or comment is not None:
+    public = _public_arg() if row.get("owner") is not None else None
+    if name is not None or comment is not None or public is not None:
         st.db.update_playlist_meta(row["id"], name=name.strip()[:200] if name else None,
-                                   description=comment)
-    entries = st.db.subsonic_playlist_entries(row["id"])
+                                   description=comment, shared=public)
+    entries = _entries(st, who, row["id"])
     remove = set()
     for raw in request.values.getlist("songIndexToRemove"):
         if raw.isdigit() and int(raw) < len(entries):
@@ -600,9 +649,8 @@ def update_playlist(st, who):
 
 
 def delete_playlist(st, who):
-    _require_admin(who)
     row = _playlist_or_404(st, who, _req("id"))
-    _local_or_denied(row)
+    _editable_or_denied(row, who)
     st.db.delete_playlist(row["id"])
     return ok()
 
@@ -782,7 +830,7 @@ def _similar(st, who, seed: list, count: int) -> list:
     ``who`` and skipping its own dislikes (D17)."""
     from ..similar import similar_tracks
     from ..weighting import weights_from_config
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     return [t for t, _reason in similar_tracks(st.db, seed, count, who.scope,
                                                owner=who.owner, weights=weights)]
 
@@ -854,16 +902,20 @@ def _cover_candidates(st, who, cid: str) -> list:
         row = artists_index.by_id(st.db, who.scope, cid)
         return st.db.subsonic_artist_tracks(row["norm_name"], who.scope)[:8] if row else []
     if cid.startswith(_RUN_PREFIX):
-        preset = _run_preset_for(st, cid)
+        preset = _run_preset_for(st, cid, who)
         return _run_playlist_tracks(st, who, preset[1])[:8] if preset else []
     if cid.startswith("pl-"):
         row = _playlist_or_404(st, who, cid)
         return st.db.subsonic_playlist_entries(row["id"])[:8]
     if cid.startswith("dir-"):
-        folder = dir_index.get(st.db, st.music_dir, who.scope, cid)
+        roots = library_roots(st.db)
+        folder = dir_index.get(st.db, roots, who.scope, cid)
         if folder is None:
             return []
-        prefix = os.path.join(st.music_dir, *folder.rel.split("/")) if folder.rel else st.music_dir
+        prefix = real_dir(folder.rel, roots)
+        if prefix is None:   # the root: every folder
+            return [t for r, _ in roots
+                    for t in st.db.subsonic_tracks_under(os.path.join(r, ""), who.scope)][:8]
         return st.db.subsonic_tracks_under(os.path.join(prefix, ""), who.scope)[:8]
     return []
 
@@ -998,6 +1050,8 @@ def scrobble(st, who):
             track = _song_or_404(st, who, sid)
             if key:
                 activity.now_playing_report(key, track)
+            from ...integrations.listenbrainz import playing_now
+            playing_now(st.db, track, who.owner)
         return ok()
     times = request.values.getlist("time")
     for i, sid in enumerate(_song_ids()):
@@ -1011,13 +1065,15 @@ def scrobble(st, who):
         except (ValueError, OSError, OverflowError):
             played_at = None
         try:
-            st.db.record_play_event(who.owner, path, duration_ms=track.get("duration_ms"),
-                                    now=played_at)
+            event_id = st.db.record_play_event(who.owner, path, duration_ms=track.get("duration_ms"),
+                                               now=played_at)
+            from ..api.media import _submit_listenbrainz
+            _submit_listenbrainz(st, event_id, who.owner)
         except Exception as exc:  # pragma: no cover - attribution is best effort
             log.debug("Subsonic play-event attribution failed: %s", exc)
         from ..api.media import forward_scrobble
         try:
-            forward_scrobble(st, track)
+            forward_scrobble(st, track, who.owner)
         except Exception as exc:  # pragma: no cover - forwarding is best effort
             log.debug("Subsonic scrobble forward failed: %s", exc)
     return ok()
