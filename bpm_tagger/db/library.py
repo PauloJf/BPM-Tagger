@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 KINDS = ("all", "folder", "playlist")
-VIAS = ("manual", "request", "upload", "import")
+VIAS = ("manual", "request", "upload", "import", "dedup")
 ADMIN = "admin"
 
 

@@ -50,6 +50,12 @@ def create_dedup_schema(conn) -> None:
         if col not in cols:
             conn.execute(f"ALTER TABLE tracks ADD COLUMN {col} {decl}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_canonical ON tracks(canonical_id)")
+    # Step 7: every file the app moves to the trash, so it can be put back.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS trash_items ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT, track_id INTEGER,"
+        " original_path TEXT NOT NULL, trash_path TEXT NOT NULL, size INTEGER,"
+        " prev_status TEXT, reason TEXT, trashed_at TEXT NOT NULL, restored_at TEXT)")
 
 
 def _score(row: dict, main_folder: Optional[int]) -> tuple:
@@ -238,7 +244,8 @@ class DedupMixin:
             conn.execute("UPDATE track_aliases SET track_id = ? WHERE old_id = ?", (tid, s))
 
     def list_linked_copies(self, limit: int = 500) -> list[dict]:
-        """Every copy with the song it is linked to, newest link first."""
+        """Every copy (still on disk, not trashed) with the song it is linked to,
+        newest link first."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT c.id, c.file_path, c.title, c.artist, c.duration_ms, c.linked_reason, "
@@ -246,8 +253,104 @@ class DedupMixin:
                 "k.title AS canonical_title, k.artist AS canonical_artist, "
                 "k.duration_ms AS canonical_duration_ms "
                 "FROM tracks c JOIN tracks k ON k.id = c.canonical_id "
+                "WHERE c.hidden_status IS NOT NULL "
                 "ORDER BY c.linked_at DESC, c.id DESC LIMIT ?", (int(limit),)).fetchall()
         return [dict(r) for r in rows]
+
+    # -- the workbench (step 7) --------------------------------------------------
+    def cluster_of(self, track_id: int) -> list[dict]:
+        """The song a track belongs to and its live copies: the canonical row
+        first. Trashed copies (no ``hidden_status``) are left out."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT id, canonical_id FROM tracks WHERE id = ?",
+                               (int(track_id),)).fetchone()
+            if row is None:
+                return []
+            canon = row["canonical_id"] or row["id"]
+            rows = conn.execute(
+                "SELECT * FROM tracks WHERE id = ? OR (canonical_id = ? "
+                "AND hidden_status IS NOT NULL) ORDER BY canonical_id IS NOT NULL, id",
+                (canon, canon)).fetchall()
+        return [dict(r) for r in rows]
+
+    def linked_songs(self) -> list[int]:
+        """Canonical ids that have at least one live copy."""
+        with self._connect() as conn:
+            return [r[0] for r in conn.execute(
+                "SELECT DISTINCT canonical_id FROM tracks WHERE canonical_id IS NOT NULL "
+                "AND hidden_status IS NOT NULL")]
+
+    def get_track_by_id(self, track_id: int) -> Optional[dict]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM tracks WHERE id = ?", (int(track_id),)).fetchone()
+        return dict(row) if row else None
+
+    def record_trash(self, track_id: Optional[int], original: str, trash_path: str,
+                     size: int, reason: str) -> int:
+        """Note a file the app moved to the trash, and take its row out of the
+        library: a copy stays linked (old ids keep resolving to the song) but is
+        no longer a live copy."""
+        with self._connect() as conn:
+            prev = None
+            if track_id is not None:
+                r = conn.execute("SELECT status, hidden_status FROM tracks WHERE id = ?",
+                                 (int(track_id),)).fetchone()
+                if r is not None:
+                    prev = r["hidden_status"] or r["status"]
+                    conn.execute("UPDATE tracks SET status = 'deleted', hidden_status = NULL "
+                                 "WHERE id = ?", (int(track_id),))
+            cur = conn.execute(
+                "INSERT INTO trash_items (track_id, original_path, trash_path, size, "
+                "prev_status, reason, trashed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (track_id, original, trash_path, int(size or 0), prev, reason, _now()))
+            conn.commit()
+            return int(cur.lastrowid)
+
+    def list_trash_items(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT ti.*, t.title, t.artist FROM trash_items ti "
+                "LEFT JOIN tracks t ON t.id = ti.track_id "
+                "WHERE ti.restored_at IS NULL ORDER BY ti.id DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def get_trash_item(self, item_id: int) -> Optional[dict]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM trash_items WHERE id = ?", (int(item_id),)).fetchone()
+        return dict(row) if row else None
+
+    def mark_trash_restored(self, item_id: int) -> None:
+        """The file is back at its path: its row returns as it was (a linked
+        copy hidden again behind its song, anything else live)."""
+        with self._connect() as conn:
+            it = conn.execute("SELECT * FROM trash_items WHERE id = ?", (int(item_id),)).fetchone()
+            if it is None:
+                return
+            conn.execute("UPDATE trash_items SET restored_at = ? WHERE id = ?",
+                         (_now(), int(item_id)))
+            if it["track_id"] is not None:
+                prev = it["prev_status"] if it["prev_status"] not in (None, "deleted") else "done"
+                row = conn.execute("SELECT canonical_id FROM tracks WHERE id = ?",
+                                   (it["track_id"],)).fetchone()
+                if row is not None and row["canonical_id"] is not None:
+                    conn.execute("UPDATE tracks SET status = 'deleted', hidden_status = ? "
+                                 "WHERE id = ?", (prev, it["track_id"]))
+                elif row is not None:
+                    conn.execute("UPDATE tracks SET status = ?, hidden_status = NULL "
+                                 "WHERE id = ?", (prev, it["track_id"]))
+            conn.commit()
+
+    def forget_trash_items(self) -> None:
+        """Purged files can't come back: drop the ledger's open rows."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM trash_items WHERE restored_at IS NULL")
+            conn.commit()
+
+    def set_track_folder(self, track_id: int, folder_id: Optional[int]) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE tracks SET folder_id = ? WHERE id = ?",
+                         (folder_id, int(track_id)))
+            conn.commit()
 
     # ── the linking pass ─────────────────────────────────────────────────────
     def run_linking(self, use_fingerprints: bool = False) -> dict:

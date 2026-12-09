@@ -423,7 +423,11 @@ def api_track_trash():
         return jsonify(ok=False, error="Track is locked — unlock it before deleting."), 400
     try:
         if os.path.exists(file_path):
-            move_to_trash(st.config, file_path)
+            size = os.path.getsize(file_path)
+            dest = move_to_trash(st.config, file_path)
+            # Recorded so the Duplicates page can put it back (step 7).
+            st.db.record_trash(st.db.track_id_for_path(file_path), file_path, dest,
+                               size, "manual")
         st.db.mark_deleted(file_path)
     except Exception as exc:
         log.error("UI trash error: %s", exc)
@@ -592,7 +596,9 @@ def api_trash():
 def api_trash_purge():
     """Permanently empty the trash."""
     _check_csrf()
-    return jsonify(ok=True, **purge_trash(state().config))
+    res = purge_trash(state().config)
+    state().db.forget_trash_items()
+    return jsonify(ok=True, **res)
 
 
 @tracks_bp.route("/api/deleted")

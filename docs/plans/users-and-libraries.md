@@ -454,7 +454,23 @@ Each step ships alone and leaves existing installs behaving the same.
    edit playlists.
    Original scope: `playlists.owner` and `shared`, member create, edit
    and delete in the SPA and over Subsonic, and per-viewer filtering of entries.
-7. **Duplicates workbench.** Compare view (with the fingerprint similarity), Keep,
+7. **Duplicates workbench.** ✅ Built 2026-12-09 on `feature/standalone-mode`.
+   *Notes on what was built:* `web/dedup_workbench.py` (plan + do for each action,
+   so the dry run and the action share one code path) and endpoints in
+   `web/api/dedup.py`. *Keep* (`/api/dedup/keep`, optional `link` to fold in a
+   possible-duplicate group) also covers *Replace*: pick the better file. *Clean up*
+   keeps every linked song's file and trashes its copies. *Consolidate* moves the
+   song with `PATH_TEMPLATE` into the main folder through `move_track_path` (same row
+   id) and sets `folder_id`. A library holds songs and folder rules match the song's
+   own folder, so when an action changes the song's file or folder, accounts that
+   would lose it get a `library_items` row (`via='dedup'`); the dry run reports how
+   many. `trash_items` records every trashed file (also the track page's Delete) with
+   the row's previous status; *Restore* puts the file back and the row returns as it
+   was (a linked copy hides behind its song again). Purging the trash clears the
+   ledger. Locked files are never trashed. Compare shows folder, size, bitrate, role
+   and fingerprint similarity. Not done here: a *Dismissed* list and an A/B player at
+   one position (the compare page's per-column previews remain).
+   Original scope: Compare view (with the fingerprint similarity), Keep,
    Replace, Consolidate, the bulk dry-run, and trash integration.
 8. **Per-account connections (D4, D7).** `account_links`. ListenBrainz first (small:
    the owner is already on every play): per-account token, on/off, now-playing and

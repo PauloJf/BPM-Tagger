@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { dryThenDo } from "./DedupWorkbench";
 
 /** Duplicates → Linked copies (docs/plans/users-and-libraries.md, step 4).
  *  Copies of one song are linked, not deleted: the copy is hidden, its plays and
@@ -104,6 +105,18 @@ export default function LinkedCopies() {
               <button className="btn btn-ghost btn-sm" disabled={busy}
                 onClick={() => run(() => api.post("/api/dedup/unlink", { copy_id: c.id }), () => "Unlinked")}>
                 Unlink
+              </button>
+              <button className="btn btn-ghost btn-sm" disabled={busy}
+                title="Keep the song's file and move this copy to the trash (recoverable)"
+                onClick={() => run(() => dryThenDo("/api/dedup/keep", { keep: c.canonical_id },
+                  "Keep the song's file and trash its copies"), (r) => r ? "Copies trashed" : "Nothing changed")}>
+                Trash copies
+              </button>
+              <button className="btn btn-ghost btn-sm" disabled={busy}
+                title="Move the song's file into the main folder, named by the path template"
+                onClick={() => run(() => dryThenDo("/api/dedup/consolidate", { track_id: c.canonical_id },
+                  "Move the song into the main folder"), (r) => r ? "Moved" : "Nothing changed")}>
+                To main folder
               </button>
             </div>
           ))}

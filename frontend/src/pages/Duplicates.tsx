@@ -6,6 +6,7 @@ import { useTitle } from "../hooks/useTitle";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import LinkedCopies from "../components/LinkedCopies";
+import { CleanupCard, TrashCard, dryThenDo } from "../components/DedupWorkbench";
 
 interface DupGroup {
   artist: string;
@@ -34,6 +35,19 @@ export default function Duplicates() {
     }
   }
 
+  /** Keep one file and move the rest of the group to the trash (step 7). */
+  async function keepTrash(g: DupGroup, path: string) {
+    setLinkErr(null);
+    try {
+      const r = await dryThenDo("/api/dedup/keep",
+        { keep: path, link: g.tracks.map((t) => t.file_path).filter((p) => p !== path) },
+        "Keep this file and trash the others");
+      if (r) await qc.invalidateQueries({ queryKey: ["duplicates"] });
+    } catch (e) {
+      setLinkErr(e instanceof Error ? e.message : "Failed");
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -45,7 +59,9 @@ export default function Duplicates() {
         }
       />
 
+      <CleanupCard />
       <LinkedCopies />
+      <TrashCard />
       {linkErr && <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 8 }}>{linkErr}</div>}
 
       {groups.length === 0 ? (
@@ -80,6 +96,10 @@ export default function Duplicates() {
                     <button className="btn btn-ghost btn-sm" title="Keep this file as the song; link the others to it"
                       onClick={() => void keep(g, t.file_path)}>
                       Keep, link others
+                    </button>
+                    <button className="btn btn-ghost btn-sm" title="Keep this file as the song; move the others to the trash (recoverable)"
+                      onClick={() => void keepTrash(g, t.file_path)}>
+                      Keep, trash others
                     </button>
                   </div>
                 ))}
