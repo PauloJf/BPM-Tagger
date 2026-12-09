@@ -7,7 +7,7 @@ Three detectors cross-validate every track — **deeprhythm** (CNN), **essentia*
 One container, three jobs:
 
 - **The BPM engine** — three-detector analysis, octave correction, tag writing, review queue, manual locks
-- **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
+- **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones (sized per device), run presets, stretch and volume levelling **per account** over the admin's defaults, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
 - **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user)
 
 **New in v2.21:** a read-only stats feed for dashboards (`GET /api/stats/summary`, v2.21.1), the shared `RUN_PASSWORD` guest login is deprecated (Settings converts it to a named player with the same password), and members see only the listening filters in the library.

@@ -271,3 +271,57 @@ def api_account_navidrome_accounts():
     rows += [{"owner": f"player:{p['id']}", "username_here": p["username"],
               "role": p.get("role") or "player"} for p in db.list_players()]
     return jsonify(ok=True, accounts=[{**r, **_nd_view(r["owner"])} for r in rows])
+
+
+# ── preferences (step 11, D8) ────────────────────────────────────────────────
+@account_bp.route("/api/account/prefs", methods=["GET", "POST"])
+@login_required
+def api_account_prefs():
+    """An account's own preferences over the install-wide defaults. Members
+    edit theirs; the admin edits a player's (``owner``), since the kiosk has no
+    settings page. The admin's own values are the Settings page, so only a
+    theme is kept for the admin. ``{"values": {key: null}}`` goes back to the
+    default; ``can_request`` is the admin's to set."""
+    from .. import prefs as pf
+    data = _body() if request.method == "POST" else {}
+    owner, err = _owner(data)
+    if err:
+        return err
+    st = state()
+    if request.method == "POST":
+        _check_csrf()
+        admin = session.get("role") == "admin"
+        raw = data.get("values")
+        if not isinstance(raw, dict) or not raw:
+            return jsonify(ok=False, error="Send values."), 400
+        if owner == "admin" and set(raw) - {"theme"}:
+            return jsonify(ok=False, error="Your own defaults are in Settings."), 400
+        clean = {}
+        try:
+            for key, value in raw.items():
+                clean[key] = pf.clean(str(key), value, admin=admin)
+        except PermissionError as e:
+            return jsonify(ok=False, error=f"Only the admin can change {e}."), 403
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        st.db.set_account_settings(owner, clean)
+    return jsonify(ok=True, **pf.view(st, owner))
+
+
+@account_bp.route("/api/account/theme", methods=["POST"])
+@login_required
+def api_account_theme():
+    """The signed-in account's theme, so it follows the account across devices
+    (any role; the shared guest login keeps it in the browser only)."""
+    from .. import prefs as pf
+    _check_csrf()
+    owner = session_owner()
+    theme = (_body().get("theme") or None)
+    try:
+        theme = pf.clean("theme", theme, admin=False)
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    if owner == "guest":
+        return jsonify(ok=True, theme=theme, persisted=False)
+    state().db.set_account_settings(owner, {"theme": theme})
+    return jsonify(ok=True, theme=theme, persisted=True)

@@ -31,7 +31,12 @@ def _can_request(cfg: dict) -> bool:
     role = session.get("role")
     if role == "admin":
         return True
-    return role == "member" and bool(cfg.get("music_grabber_members_request", True))
+    if role != "member":
+        return False
+    # Step 11: a per-account Can request music flag; the install-wide value is
+    # the default.
+    from ..prefs import can_request
+    return can_request(state(), session_owner())
 
 
 def _who() -> str:

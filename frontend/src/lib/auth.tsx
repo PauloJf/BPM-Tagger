@@ -3,6 +3,8 @@ import { api, ApiError, setCsrfToken, setUnauthorizedHandler } from "./api";
 import type { ListenMode, Me, Role } from "./types";
 import { applyAccentHue } from "./accent";
 import { setCacheCapMb } from "./offline";
+import { deviceOr } from "./devicePrefs";
+import { applyTheme } from "./theme";
 
 interface AuthState {
   ready: boolean; // initial /api/me resolved
@@ -62,10 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Absent (older API) → keep the defaults rather than silently disabling.
     if (me.normalize_playback != null) setNormalizePlayback(me.normalize_playback);
     if (me.loudness_target_lufs != null) setLoudnessTargetLufs(me.loudness_target_lufs);
-    if (me.preload_ahead != null) setPreloadAhead(me.preload_ahead);
+    // Per-device overrides (step 11) win over the server's defaults.
+    const ahead = deviceOr("preload_ahead", me.preload_ahead);
+    if (ahead != null) setPreloadAhead(ahead);
     // The offline cache cap lives in the preload module (eviction runs there),
     // not in React state — nothing re-renders when it changes.
-    if (me.preload_cache_mb != null) setCacheCapMb(me.preload_cache_mb);
+    const cap = deviceOr("preload_cache_mb", me.preload_cache_mb);
+    if (cap != null) setCacheCapMb(cap);
+    // The theme follows the account (step 11); null = no preference yet.
+    if (me.theme === "light" || me.theme === "dark") applyTheme(me.theme);
     // Absent (older API) → "off", the safe kiosk default.
     setListenMode(me.listen_mode ?? "off");
     // Reconcile the per-account accent (set on another device) into this browser.

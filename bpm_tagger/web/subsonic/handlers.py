@@ -313,7 +313,7 @@ def get_random_songs(st, who):
         size, _opt_int("fromYear"), _opt_int("toYear"), who.scope,
         genre=request.values.get("genre") or None, owner=who.owner,
         pool_size=min(RANDOM_POOL_MAX, size * RANDOM_POOL_FACTOR))
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     rows = sample(st.db.annotate_marks(pool, who.owner), size, weights.weight)
     return ok(randomSongs={"song": _songs(st, who, rows)})
 
@@ -460,11 +460,18 @@ RUN_PLAYLIST_MAX = 200
 _RUN_PREFIX = "pl-run-"
 
 
-def _run_presets(st) -> list:
+def _prefs(st, who) -> dict:
+    """The caller's preferences (step 11): its own run presets, stretch and
+    picking weights over the install-wide ones."""
+    from ..prefs import prefs
+    return prefs(st, getattr(who, "owner", None))
+
+
+def _run_presets(st, who=None) -> list:
     if not st.config.get("subsonic_run_playlists", True):
         return []
     from ..api.run import _presets
-    return _presets(st.config)
+    return _presets(_prefs(st, who))
 
 
 def _run_playlist_tracks(st, who, preset: dict) -> list:
@@ -473,11 +480,11 @@ def _run_playlist_tracks(st, who, preset: dict) -> list:
     for the same preset need not return the same songs or order."""
     from ..api.run import _eligible, _run_settings
     from ..weighting import sample, weights_from_config
-    octave, _limit = _run_settings(st.config)
+    octave, _limit = _run_settings(_prefs(st, who))
     cands = st.db.filter_visible(st.db.get_run_candidates(None, owner=who.owner), who.scope)
     cands = st.db.annotate_marks(cands, who.owner)
     found = _eligible(cands, float(preset["bpm"]), octave, RUN_NATIVE_TOLERANCE)
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     picked = sample(found, min(len(found), RUN_PLAYLIST_MAX), lambda f: weights.weight(f[0]))
     paths = [t["file_path"] for t, _f, _d in picked]
     rows = st.db.subsonic_tracks_by_paths(paths)
@@ -501,11 +508,11 @@ def _run_playlist_view(st, who, index: int, preset: dict, tracks=None) -> dict:
     }
 
 
-def _run_preset_for(st, raw: str):
+def _run_preset_for(st, raw: str, who=None):
     if not raw.startswith(_RUN_PREFIX) or not raw[len(_RUN_PREFIX):].isdigit():
         return None
     index = int(raw[len(_RUN_PREFIX):])
-    presets = _run_presets(st)
+    presets = _run_presets(st, who)
     return (index, presets[index]) if index < len(presets) else None
 
 
@@ -524,7 +531,7 @@ def _entries(st, who, pid: int) -> list:
 def _playlist_or_404(st, who, raw: str) -> dict:
     if raw.startswith(_RUN_PREFIX):
         # Virtual and read-only; callers that write reject it via _local_or_denied.
-        if _run_preset_for(st, raw) is None:
+        if _run_preset_for(st, raw, who) is None:
             raise SubsonicError(E_NOT_FOUND, "Playlist not found.")
         return {"id": raw, "source": "run"}
     pid = ids.parse_playlist_id(raw)
@@ -569,13 +576,13 @@ def _public_arg():
 def get_playlists(st, who):
     names = access.owner_names(st.db)
     real = [_playlist_view(st, who, p, names) for p in _visible_playlists(st, who)]
-    run = [_run_playlist_view(st, who, i, p) for i, p in enumerate(_run_presets(st))]
+    run = [_run_playlist_view(st, who, i, p) for i, p in enumerate(_run_presets(st, who))]
     return ok(playlists={"playlist": real + run})
 
 
 def get_playlist(st, who):
     raw = _req("id")
-    preset = _run_preset_for(st, raw)
+    preset = _run_preset_for(st, raw, who)
     if preset is not None:
         index, p = preset
         tracks = _run_playlist_tracks(st, who, p)
@@ -823,7 +830,7 @@ def _similar(st, who, seed: list, count: int) -> list:
     ``who`` and skipping its own dislikes (D17)."""
     from ..similar import similar_tracks
     from ..weighting import weights_from_config
-    weights = weights_from_config(st.config, who.owner)
+    weights = weights_from_config(_prefs(st, who), who.owner)
     return [t for t, _reason in similar_tracks(st.db, seed, count, who.scope,
                                                owner=who.owner, weights=weights)]
 
@@ -895,7 +902,7 @@ def _cover_candidates(st, who, cid: str) -> list:
         row = artists_index.by_id(st.db, who.scope, cid)
         return st.db.subsonic_artist_tracks(row["norm_name"], who.scope)[:8] if row else []
     if cid.startswith(_RUN_PREFIX):
-        preset = _run_preset_for(st, cid)
+        preset = _run_preset_for(st, cid, who)
         return _run_playlist_tracks(st, who, preset[1])[:8] if preset else []
     if cid.startswith("pl-"):
         row = _playlist_or_404(st, who, cid)

@@ -193,6 +193,7 @@ export interface Me {
   // Per-user accent hue (0–360), persisted server-side so it follows the account
   // across devices. null = no preference → the SPA keeps its localStorage value.
   accent_hue?: number | null;
+  theme?: "light" | "dark" | null;
   // Loudness levelling, server-configured and sent to every role's player.
   normalize_playback?: boolean;
   loudness_target_lufs?: number;

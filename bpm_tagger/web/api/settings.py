@@ -56,6 +56,10 @@ def api_settings_get():
     # Players get only the run-relevant keys — never the full config (which
     # carries Navidrome hosts, paths, and masked secrets).
     if session.get("role") != "admin":
+        # The account's own run preferences over the install-wide ones (step 11).
+        from ..auth import session_owner
+        from ..prefs import prefs
+        cfg = dict(prefs(st, session_owner()))
         keys = _player_settings_keys(cfg)
         out = {k: (sorted(cfg[k]) if isinstance(cfg[k], (set, frozenset)) else cfg[k])
                for k in keys if k in cfg}

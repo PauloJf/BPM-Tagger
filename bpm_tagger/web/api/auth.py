@@ -188,8 +188,16 @@ def api_me():
         resp["accent_hue"] = st.config.get("accent_hue")
     # Loudness levelling — every role's player needs these on boot to decide
     # whether, and how far, to attenuate a track (see bpm/loudness.py).
-    resp["normalize_playback"] = bool(st.config.get("normalize_playback", True))
-    resp["loudness_target_lufs"] = float(st.config.get("loudness_target_lufs", -14))
+    # Per-account preferences (step 11): the account's own levelling and theme
+    # over the install-wide values.
+    from ..prefs import prefs as _prefs
+    from ..prefs import theme as _theme
+    from ..auth import session_owner
+    owner = session_owner() if authenticated else None
+    mine = _prefs(st, owner) if st.db is not None else st.config
+    resp["normalize_playback"] = bool(mine.get("normalize_playback", True))
+    resp["loudness_target_lufs"] = float(mine.get("loudness_target_lufs", -14))
+    resp["theme"] = _theme(st, owner) if st.db is not None else None
     # Offline preloading — every role's player needs these on boot: the
     # look-ahead depth (0 = off) and the audio-cache cap it evicts against.
     resp["preload_ahead"] = int(st.config.get("preload_ahead", 5))

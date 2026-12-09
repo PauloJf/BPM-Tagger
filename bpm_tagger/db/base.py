@@ -5,6 +5,7 @@ import os
 import shutil
 import sqlite3
 
+from .account_settings import create_account_settings_schema
 from .api_keys import create_api_keys_schema
 from .dedup import create_dedup_schema
 from .folders import create_folders_schema
@@ -172,6 +173,7 @@ class _DBBase:
         create_library_schema(conn)
         create_nd_sync_schema(conn)
         create_api_keys_schema(conn)
+        create_account_settings_schema(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.

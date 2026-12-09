@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { deviceOr } from "../lib/devicePrefs";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../lib/api";
@@ -223,7 +224,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
   const octave = runOctave(cfg);
   const stretchLimitPct = runStretchLimitPct(cfg);
   const queueSize = cfg?.run_queue_size == null ? 20 : Number(cfg.run_queue_size);
-  const preloadTracks = cfg?.run_preload_tracks == null ? 10 : Number(cfg.run_preload_tracks);
+  const preloadTracks = Number(deviceOr("run_preload_tracks", cfg?.run_preload_tracks == null ? 10 : Number(cfg.run_preload_tracks)));
 
   // ?bpm= (the Cadence page's "Open in Run" deep link) wins over the remembered
   // target for this arrival; the param is stripped straight afterwards so a

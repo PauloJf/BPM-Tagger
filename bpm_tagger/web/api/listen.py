@@ -33,6 +33,7 @@ from typing import Optional
 from flask import Blueprint, g, jsonify, request, session
 
 from ..auth import _check_csrf, login_required, session_owner
+from ..prefs import prefs
 from .. import playlist_access as access
 from ..state import state, request_scope
 from ..weighting import sample, weighted_order, weights_from_config
@@ -196,7 +197,7 @@ def api_listen_queue():
     rows = st.db.annotate_marks(raw_tracks, owner)
 
     if str(request.args.get("order", "")).lower() == "weighted":
-        weights = weights_from_config(st.config, owner)
+        weights = weights_from_config(prefs(st, owner), owner)
         rows = [r for r in weighted_order(rows, weights.weight, random.Random())
                 if not r.get("disliked")]
 
@@ -236,7 +237,7 @@ def api_listen_pick():
     owner = session_owner()
     rows = st.db.annotate_marks(raw_tracks, owner)
     pool = [r for r in rows if not r.get("disliked")]
-    weights = weights_from_config(st.config, owner)
+    weights = weights_from_config(prefs(st, owner), owner)
     rng = random.Random()
 
     picked = sample([r for r in pool if r["file_path"] not in exclude_set],

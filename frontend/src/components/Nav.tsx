@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useAuth } from "../lib/auth";
+import { useAuth, useAuthOptional } from "../lib/auth";
+import { api } from "../lib/api";
 import { useScan, type ScanState } from "../hooks/useScan";
 import type { Progress } from "../lib/types";
 import { useActivity } from "../hooks/useActivity";
@@ -51,11 +52,14 @@ const IconHeart = () => (
 );
 
 function ThemeToggle({ mobile }: { mobile?: boolean }) {
+  const signedIn = Boolean(useAuthOptional()?.authenticated);
   const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme as Theme) || "dark");
   const toggle = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
     applyTheme(next);
     setTheme(next);
+    // Follow the account across devices (step 11); a failure keeps it local.
+    if (signedIn) void api.post("/api/account/theme", { theme: next }).catch(() => {});
   };
   const icon = theme === "dark" ? (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">

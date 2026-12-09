@@ -135,6 +135,7 @@ class PlayersMixin:
             conn.execute("DELETE FROM nd_play_counts WHERE owner = ?", (f"player:{player_id}",))
             conn.execute("DELETE FROM library_rules WHERE owner = ?", (f"player:{player_id}",))
             conn.execute("DELETE FROM library_items WHERE owner = ?", (f"player:{player_id}",))
+            conn.execute("DELETE FROM account_settings WHERE owner = ?", (f"player:{player_id}",))
             conn.execute("DELETE FROM players WHERE id = ?", (player_id,))
             conn.commit()
 

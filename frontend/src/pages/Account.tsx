@@ -1,10 +1,11 @@
 import ListenBrainzLink from "../components/ListenBrainzLink";
 import NavidromeLink from "../components/NavidromeLink";
+import AccountPrefs from "../components/AccountPrefs";
 import { useTitle } from "../hooks/useTitle";
 
-/** The signed-in account's own connections. Members have no Settings page, so
- *  this is where they link their ListenBrainz profile; per-account preferences
- *  (plan step 11) will join it. */
+/** The signed-in account's own preferences and connections. Members have no
+ *  Settings page, so this is where they set their run presets, stretch, picking
+ *  and levelling (step 11) and link ListenBrainz and Navidrome. */
 export default function Account() {
   useTitle("Account");
   return (
@@ -13,6 +14,13 @@ export default function Account() {
         <span>Account</span>
       </div>
       <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 18 }}>Your account</h1>
+      <div className="settings-card card">
+        <div className="settings-card-header">
+          <h2>My preferences</h2>
+          <p>Your own run presets, stretch, picking and volume levelling. Anything you leave at the default follows the server's setting.</p>
+        </div>
+        <AccountPrefs />
+      </div>
       <div className="settings-card card">
         <div className="settings-card-header">
           <h2>ListenBrainz</h2>

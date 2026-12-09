@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AccountPrefs from "./AccountPrefs";
 import LibraryRules, { ChoiceSelect, RuleChecks, type LibraryChoice, type LibraryRule } from "./LibraryRules";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../lib/api";
@@ -217,6 +218,14 @@ function UserRow({ user, playlists, globalListenMode, onChanged }: {
             })}
           />}
           {user.role === "member" && <LibraryRules owner={`player:${user.id}`} />}
+          {/* Step 11: this account's own preferences over the defaults (a kiosk
+              player has no settings page; a member's own edits land here too). */}
+          <details>
+            <summary style={{ fontSize: 13, cursor: "pointer" }}>Preferences{user.role === "member" ? " and permissions" : ""}</summary>
+            <div style={{ marginTop: 10 }}>
+              <AccountPrefs owner={`player:${user.id}`} admin member={user.role === "member"} />
+            </div>
+          </details>
           {/* Per-user Listen mode. Unset (inherit) is the default — the global
               picker above then decides what this user gets. */}
           <div className="field-row">

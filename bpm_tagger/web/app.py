@@ -81,6 +81,8 @@ _PLAYER_ALLOWED = {
     "api_auth.api_me", "api_auth.api_login", "api_auth.api_logout",
     # Per-user accent preference (a player user persists it; the shared Guest is a no-op)
     "api_auth.api_accent",
+    # The account's theme follows it across devices (step 11)
+    "api_account.api_account_theme",
     # Cross-device queue snapshot (a player user persists it; the shared Guest is a no-op)
     "api_player_state.api_player_state_get", "api_player_state.api_player_state_put",
     # Building and playing the run queue (+ the playlist sources it can draw from)
@@ -153,6 +155,8 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own Navidrome login (step 8); the admin's is the Settings login.
     "api_account.api_account_navidrome", "api_account.api_account_navidrome_test",
     "api_account.api_account_navidrome_sync",
+    # Their own preferences (step 11); the handler keeps permissions admin-only.
+    "api_account.api_account_prefs",
     # The Library page's folder filter (names only for non-admins)
     "api_folders.api_folders",
 }

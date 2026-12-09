@@ -22,6 +22,7 @@ from ...integrations import deezer_catalog as dz
 from ...library_artists import build_library_artists
 from ...matching import library_match, normalize_artist
 from ..auth import _check_csrf, login_required
+from ..prefs import prefs
 from ..state import state, request_scope
 
 log = logging.getLogger(__name__)
@@ -170,7 +171,7 @@ def related_library():
     exclude = body.get("exclude") if request.method == "POST" else None
     exclude = [str(p) for p in (exclude or [])[:200]] if isinstance(exclude, list) else []
     owner = session_owner()
-    weights = weights_from_config(st.config, owner)
+    weights = weights_from_config(prefs(st, owner), owner)
     picked = similar_tracks(st.db, [track], count, scope, exclude, target, tolerance,
                            owner=owner, weights=weights)
     return jsonify(tracks=[{

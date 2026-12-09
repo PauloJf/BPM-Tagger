@@ -530,6 +530,22 @@ Each step ships alone and leaves existing installs behaving the same.
     admin editing a player's preferences from People, per-device overrides for the
     buffer and offline-cache keys, theme following the account, and the per-account
     *Can request music* flag. A classification test over every config key.
+    ✅ *Built* 2026-12-09 on `feature/standalone-mode`: `db/account_settings.py`,
+    `web/prefs.py` (`ACCOUNT_KEYS` with validators, `PERMISSION_KEYS`
+    = `can_request`, `DEVICE_KEYS`, `INSTALL_WIDE`; `prefs(st, owner)` returns the
+    config itself when nothing is overridden, so most requests pay nothing). Routed
+    through it: Run queue/ready/readiness, playlist cadence stats and split
+    (`playlist_ops`), Listen and radio picks, Related "similar", Subsonic random,
+    similar and Run playlists (`_run_presets(st, who)`), `/api/settings` for
+    non-admins, `/api/me` (levelling, `theme`). `/api/account/prefs` (own, or any
+    account for the admin; the admin's own are the Settings page, so only a theme
+    is kept for it) and `/api/account/theme` (every role). Deviations: the
+    per-device overrides live only in the browser (`lib/devicePrefs.ts`) and cover
+    `preload_ahead`, `preload_cache_mb` and `run_preload_tracks`; `playback_buffer`
+    is classified per device but nothing in the player reads it today. The
+    My preferences form leaves out the six rating weights and the new-songs
+    factor (the API takes them). The admin's pick-preview still shows the
+    defaults.
 
 Steps 1–3 can be built in any order. 4 needs 2. 5 needs 2 and is simpler after 4.
 6 and 9 need 5. 7 needs 4. 8 needs 2 and is independent of the rest. 11 needs

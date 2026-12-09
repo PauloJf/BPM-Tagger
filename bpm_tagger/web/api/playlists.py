@@ -13,6 +13,7 @@ from ...activity import track as track_activity
 from ...tagging import read_cover
 from .. import playlist_access as access
 from ..auth import _check_csrf, login_required, session_owner
+from ..prefs import prefs
 from ..state import _assert_in_music_dir, request_scope, state
 from .images import _image_from_request
 from .run import _presets, _run_settings, preset_counts
@@ -298,8 +299,8 @@ def playlist_stats(pid):
     pl = st.db.get_playlist(pid)
     if not pl:
         return jsonify(error="not_found"), 404
-    octave, limit = _run_settings(st.config)
-    presets = _presets(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
+    presets = _presets(prefs(st, session_owner()))
     return jsonify(
         matched=_matched_rollup(_viewer_rows(st.db.get_playlist_matched_rows(pid), "file_path")),
         presets=presets,

@@ -24,6 +24,7 @@ from flask import Blueprint, g, jsonify, request
 
 from ...config import RUN_PRESET_DEFAULTS
 from ..auth import _check_csrf, login_required, session_owner
+from ..prefs import prefs
 from .. import playlist_access as access
 from ..state import state, request_scope
 from ..weighting import sample, weights_from_config
@@ -116,7 +117,7 @@ def _presets(cfg) -> list[dict]:
 @login_required
 def api_run_queue():
     st = state()
-    cfg = st.config
+    cfg = prefs(st, session_owner())
     if request.method == "POST":
         _check_csrf()
         body = request.get_json(silent=True) or {}
@@ -308,7 +309,7 @@ def api_run_ready():
     target, err = _target_arg()
     if err:
         return err
-    octave, limit = _run_settings(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
     owner = session_owner()
 
     found = _eligible(st.db.get_run_candidates(None, owner=owner), target, octave, limit)
@@ -342,8 +343,8 @@ def api_run_readiness():
 
     Admin/guest only via the default-deny player allowlist, like /api/run/ready."""
     st = state()
-    octave, limit = _run_settings(st.config)
-    presets = _presets(st.config)
+    octave, limit = _run_settings(prefs(st, session_owner()))
+    presets = _presets(prefs(st, session_owner()))
     owner = session_owner()
 
     def counts(cands) -> dict:
