@@ -511,6 +511,20 @@ Each step ships alone and leaves existing installs behaving the same.
    Left out: a fuzzy pool match (exact normalised only, to avoid adding the
    wrong song).
 10. **Ingest API** (with Music Grabber). `POST /api/v1/ingest` and its key scope.
+    ✅ *BPM Tagger side built* 2026-12-09 on `feature/standalone-mode`: `db/api_keys.py`
+    (`api_keys` table; key shown once, SHA-256 stored, `bpt_` prefix, scopes, revoke
+    keeps the row), `web/ingest.py` (upload to `<data dir>/ingest-tmp` first, so the
+    watcher never sees a partial file; form metadata written to the tags and wins
+    over the file's; path template + `unique_path` into the main folder; then
+    `process_file(force=True)`, a tag-index update for that file and `link_copies()`
+    under one lock), `web/api/ingest.py` (`/api/v1/ingest`, CSRF-exempt, key in
+    `Authorization: Bearer`; `/api/api-keys` admin-only), the Settings card.
+    `for_owner` takes a username, `player:<id>` or `admin`, and adds with
+    `via='upload'`. Linking reuses `run_linking`, so "a copy, or the new canonical
+    if better" is the same `_score` as everywhere else. Not done here: the Music
+    Grabber side (uploading instead of writing into the folder), which belongs in
+    that repository; a content-hash check for re-uploading the very same file
+    (it becomes a `(2)` copy and is linked).
 11. **Per-account preferences (D8).** `account_settings` with its allowlist,
     `prefs(owner)` in every reader listed above, **My preferences** for members, the
     admin editing a player's preferences from People, per-device overrides for the

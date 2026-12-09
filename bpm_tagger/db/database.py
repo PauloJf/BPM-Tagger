@@ -1,6 +1,7 @@
 """The composed BPMDatabase — track index, BPM results, playlists and accounts."""
 
 from .base import _DBBase
+from .api_keys import ApiKeysMixin
 from .dedup import DedupMixin
 from .folders import FoldersMixin
 from .library import LibraryMixin
@@ -18,7 +19,7 @@ from .tracks import TracksMixin
 
 class BPMDatabase(TracksMixin, PlaylistsMixin, PlayersMixin, RunsMixin, SubsonicMixin,
                   RatingsMixin, StatsSummaryMixin, LinksMixin, IdentityMixin, FoldersMixin, DedupMixin, LibraryMixin,
-                  NdSyncMixin,
+                  NdSyncMixin, ApiKeysMixin,
                   _DBBase):
     """SQLite database (WAL). Behaviour is unchanged from the former single
     db.py module; the query surface is split into mixins by domain."""

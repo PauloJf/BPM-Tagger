@@ -403,6 +403,27 @@ Connect a [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber) to a
 | `MUSIC_GRABBER_PUBLIC_URL` | _(empty)_ | The address people open (links to its Inbox); defaults to `MUSIC_GRABBER_URL` |
 | `MUSIC_GRABBER_MEMBERS_REQUEST` | `true` | Let member accounts request tracks too (off: the admin only) |
 
+### Ingest API (optional)
+
+Other programs can upload finished files straight into the library: `POST /api/v1/ingest`, authenticated with an API key that has the `ingest` scope. Create one in **Settings → Integrations → API keys** (admin only). The key is shown once; only a fingerprint of it is stored. Each key shows when it was last used, and **Revoke** ends it at once. Send it as `Authorization: Bearer <key>`; there is no session and no CSRF token.
+
+The request is `multipart/form-data` with:
+
+- `file` (required): the audio file. Its extension must be one the scanner handles, and its size at most `INGEST_MAX_MB`.
+- `title`, `artist`, `album`, `album_artist`, `track_no`, `disc_no`, `year`, `isrc` (optional): written into the file's tags and used for its path, winning over what the file already says. A title and an artist are needed, from the form or the file.
+- `for_owner` (optional): an account's username, `player:<id>` or `admin`. The song is added to that account's library.
+
+The upload is written to a temporary file next to the database first, so the watcher never sees half a file. It then goes into the **main folder** at the path `PATH_TEMPLATE` gives it (`" (2)"` when the name is taken). It is analysed right away (BPM, tags, loudness, fingerprint) and goes through the same identity check as the rest of the library: when it is a copy of a song the library already has (same ISRC and length, or the same fingerprint), it becomes a linked copy, or the song's file if it is the better one. The answer is `201` with `{track_id, canonical_id, linked, path, bpm, status, for_owner}`; `linked` is true when it became a copy. Uploads are analysed one at a time. Errors come back as `{error, message}` (`401` bad key, `413` too large, `415` unsupported type, `400` missing file, missing title or artist, or an unknown `for_owner`).
+
+```bash
+curl -H "Authorization: Bearer $KEY" -F file=@song.flac -F title="Song" -F artist="Artist" \
+     -F for_owner=ana https://bpm.example/api/v1/ingest
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `INGEST_MAX_MB` | `300` | The largest file the ingest API accepts |
+
 ### Subsonic API (optional)
 
 | Variable | Default | Description |
@@ -634,7 +655,7 @@ Pausing and stopping both take effect between tracks, not mid-file, so the curre
 
 ### Settings (`/settings`)
 
-The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
+The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, API keys, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
 
 All settings can be changed at runtime — no container restart required. Changes are saved to `/data/settings.json` and survive restarts. Configurable from the UI:
 

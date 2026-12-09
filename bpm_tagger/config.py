@@ -502,4 +502,6 @@ def build_config() -> dict:
         "ui_public_url":              os.environ.get("UI_PUBLIC_URL", ""),
         "path_template":              os.environ.get(
             "PATH_TEMPLATE", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"),
+        # Step 10: the largest file POST /api/v1/ingest accepts.
+        "ingest_max_mb":              int(os.environ.get("INGEST_MAX_MB", "300") or 300),
     }

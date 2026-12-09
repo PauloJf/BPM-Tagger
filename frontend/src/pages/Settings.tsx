@@ -8,6 +8,7 @@ import { AdminSignInCard, LoginProtectionCard, PeopleCard, TwoFactorCard } from 
 import { IsrcCard, LibraryCard, ModeCard, ScanCard } from "../components/settings/LibraryCards";
 import { FoldersCard } from "../components/settings/FoldersCard";
 import { PlaybackCard, RatingsCard, RunCard } from "../components/settings/PlaybackCards";
+import { ApiKeysCard } from "../components/settings/ApiKeysCard";
 import { GrabberCard, ListenBrainzCard, NavidromeCard, NotificationsCard, SubsonicCard } from "../components/settings/IntegrationCards";
 import { DeletedCard, RestartCard, TrashCard, VersionCard } from "../components/settings/MaintenanceCards";
 
@@ -31,7 +32,7 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
   ] },
   { id: "integrations", label: "Integrations", sections: [
     ["sec-ntfy", "Notifications"], ["sec-navidrome", "Navidrome"], ["sec-listenbrainz", "ListenBrainz"],
-    ["sec-grabber", "Music Grabber"],
+    ["sec-grabber", "Music Grabber"], ["sec-apikeys", "API keys"],
     ["sec-subsonic", "Subsonic API"],
   ] },
   { id: "maintenance", label: "Maintenance", sections: [
@@ -113,6 +114,7 @@ export default function Settings() {
           <ListenBrainzCard />
           <RatingsCard />
           <GrabberCard />
+          <ApiKeysCard />
           <SubsonicCard />
           <PlaybackCard />
           <RunCard />
