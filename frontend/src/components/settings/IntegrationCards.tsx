@@ -301,7 +301,7 @@ export function ListenBrainzCard() {
   const [accounts, setAccounts] = useState<LbAccount[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   async function load() {
-    try { setAccounts((await api.get<{ accounts: LbAccount[] }>("/api/account/listenbrainz/accounts")).accounts); }
+    try { setAccounts((await api.get<{ accounts?: LbAccount[] }>("/api/account/listenbrainz/accounts"))?.accounts ?? []); }
     catch { /* keep last */ }
   }
   useEffect(() => { void load(); }, []);

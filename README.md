@@ -245,12 +245,29 @@ docker compose run --rm --no-deps bpm-tagger \
 
 All settings are environment variables. Every variable has a default and is documented with a comment in `docker-compose.yml`.
 
+### Several music folders
+
+Music can come from more than one folder (another disk, a NAS share). They all feed **one library**: you browse, search and run from all of them together. Add them in **Settings → Library & scanning → Folders** with the path *as the server sees it*. In Docker, mount each one first:
+
+```yaml
+    volumes:
+      - /mnt/music:/music          # MUSIC_DIR: folder 1
+      - /mnt/nas/more:/music2:ro   # then add /music2 in Settings → Folders
+```
+
+- **The main folder** is where new music goes (Music Grabber, uploads). It starts as `MUSIC_DIR`; **Make main** moves the role to another folder.
+- **Disabling a folder** hides its tracks and keeps their plays, ratings and playlist matches; enabling it brings them back with no rescan. **Forget** is final: its tracks become missing files (their plays stay in your history). Files on disk are never touched.
+- **A missing or empty folder is skipped, not deleted.** If a drive isn't mounted when a scan runs, the folder shows as *offline* and its tracks stay as they are.
+- Folders can't be inside one another. After adding one, run a scan to pick up its files; watch mode starts watching it within a minute.
+- The **Library** page gets a folder filter once there is more than one folder. Subsonic apps that browse by folder see one top-level directory per folder.
+- Moving or renaming a file inside the library keeps its plays, ratings and playlist matches.
+
 ### Core
 
 | Variable | Default | Description |
 |---|---|---|
 | `MODE` | `watch` | Operating mode (see above) |
-| `MUSIC_DIR` | `/music` | Path to the music directory inside the container |
+| `MUSIC_DIR` | `/music` | Path to the music directory inside the container. It is the first (and main) music folder; add more in **Settings → Library & scanning → Folders** (see [Several music folders](#several-music-folders)) |
 | `DB_PATH` | `/data/bpm_tagger.db` | SQLite database path inside the container |
 | `WRITE_TAGS` | `true` | Write the detected BPM back to each audio file's metadata tag |
 | `PRESERVE_MTIME` | `true` | Restore each file's modified time after any write — BPM tags, lyrics, metadata edits and cover art — so Navidrome, backups and sort-by-date aren't disturbed. Setting this in docker-compose locks the toggle in the web UI |
@@ -896,10 +913,10 @@ The web UI implements multiple layers of protection:
 - **Optional admin username** — the admin account can be *named* (**Settings → Admin sign-in**, or `UI_USERNAME`) so password managers have a user field to save; it's an identifier, not a second secret. Signing in with a blank username keeps working, so setting one can't lock you out, and it can't collide with a named player user in either direction.
 - **Admin two-factor (TOTP)** — the admin login can require a time-based authenticator code (RFC 6238) in addition to the password. Enrol under **Settings → Two-factor** (scan or type the secret, confirm one code) and save the one-time **recovery codes** shown once. The TOTP secret and recovery-code hashes are stored in `settings.json` at the same trust level as the password hash. A lost authenticator is recoverable with a recovery code, or — if those are gone too — by running the app once with `MODE=disable_2fa`. Implemented with the standard library (no added dependency). Two-factor applies to the admin only. The code field lives in the same form as the username and password (rather than replacing them), so a password manager can autofill the one-time code as part of the login.
 - **Player role is default-deny** — the shared `RUN_PASSWORD` and named **run users** (Settings → Player Access) grant a restricted *player* session that the server confines to the Run page's endpoints via an explicit allowlist. A player may play, star/dislike, and scrobble; everything else — the library, settings, downloads, tag/BPM edits, and the whole user-admin API — is refused with HTTP 403 server-side, not merely hidden in the UI. Any endpoint added later is off-limits to players until deliberately allowlisted. Changing or disabling the run password, and resetting/disabling/deleting a run user, immediately invalidates the affected player sessions.
-- **Per-user run scoping** — a named run user can be restricted to a set of playlists: the server filters the run-source list and refuses `/api/run/queue` for any playlist they aren't scoped to, as well as the whole-library/starred pools (those stay full-access only). This is a **curation** boundary, not a DRM wall — audio streaming remains gated by path-validation against `MUSIC_DIR` alone, so a scoped user who learns a path can still stream it. Scope decides what a user is *offered*, not a lock on the bytes.
+- **Per-user run scoping** — a named run user can be restricted to a set of playlists: the server filters the run-source list and refuses `/api/run/queue` for any playlist they aren't scoped to, as well as the whole-library/starred pools (those stay full-access only). This is a **curation** boundary, not a DRM wall — audio streaming remains gated by path-validation against the music folders alone, so a scoped user who learns a path can still stream it. Scope decides what a user is *offered*, not a lock on the bytes.
 - **SSRF protection** — when the image picker fetches a cover/artist image from a URL, the target host must resolve to a publicly routable address, so the fetch can't be pointed at LAN services or cloud metadata endpoints. Redirects are **not** followed, so a public URL can't bounce the fetch to a private address after the check either.
 - **Open redirect prevention** — the `?next=` parameter accepted after login is validated to ensure it points to this host only; external URLs are silently ignored.
-- **Path traversal prevention** — the Save BPM and Unlock API endpoints validate that the supplied file path resolves within `MUSIC_DIR` before touching any file or database record.
+- **Path traversal prevention** — the Save BPM and Unlock API endpoints validate that the supplied file path resolves within an enabled music folder before touching any file or database record.
 - **SameSite=Lax cookie** — session cookies are set with `SameSite=Lax` and `HttpOnly`, blocking cross-site POST forgery and JavaScript cookie theft. They're also marked `Secure` over HTTPS — automatically when `UI_PUBLIC_URL` is an `https://` origin, or via `UI_FORCE_SECURE_COOKIE` for a TLS-terminating proxy — so the cookie is never sent over plain HTTP.
 - **Security response headers** — every response includes `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, and a `Content-Security-Policy` that restricts resource loading to the same origin (except album/playlist art, which is allowed from Spotify's and Deezer's image CDNs — older Spotify playlists keep their covers).
 - **Production WSGI server** — the UI runs on [Waitress](https://docs.pylonsproject.org/projects/waitress/) rather than Flask's development server, providing proper threading, signal handling, and no debug-mode risk.

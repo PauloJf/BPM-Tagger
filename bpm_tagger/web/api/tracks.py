@@ -677,10 +677,13 @@ def api_track_tags():
         if data.get("apply_template"):
             ext = os.path.splitext(path)[1].lstrip(".")
             template = st.config.get("path_template", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")
-            candidate = unique_path(st.music_dir, render(template, tags, ext))
+            # The file stays in its own music folder (same filesystem).
+            folder = st.db.folder_of_path(path)
+            root = folder["path"] if folder else st.music_dir
+            candidate = unique_path(root, render(template, tags, ext))
             if os.path.abspath(candidate) != os.path.abspath(path):
                 os.makedirs(os.path.dirname(candidate), exist_ok=True)
-                os.replace(path, candidate)  # same filesystem (both under music_dir)
+                os.replace(path, candidate)
                 new_path = candidate
         fresh_hash = get_file_hash(new_path)
         st.db.update_track_metadata(path, new_path, tags, fresh_hash)
@@ -746,11 +749,11 @@ def _resolve_artist_dir(st, name: str) -> str | None:
         common = os.path.commonpath(dirs)
     except ValueError:  # paths on different drives
         return None
-    music_root = os.path.realpath(st.music_dir)
+    roots = [os.path.realpath(f["path"]) for f in st.db.enabled_folders()]         or [os.path.realpath(st.music_dir)]
 
     def inside_library(d: str) -> bool:
         rd = os.path.realpath(d)
-        return rd != music_root and rd.startswith(music_root + os.sep)
+        return any(rd != r and rd.startswith(r + os.sep) for r in roots)
 
     def exclusive(d: str) -> bool:
         for t in st.db.get_tracks_under(os.path.join(d, "")):
@@ -885,6 +888,12 @@ def api_track_cover_put():
         return jsonify(ok=False, error=str(exc)), 500
 
 
+def _parse_folder(args):
+    """?folder=<id> — the Library page's folder filter (step 3)."""
+    raw = str(args.get("folder", "")).strip()
+    return int(raw) if raw.isdigit() else None
+
+
 @tracks_bp.route("/api/tracks")
 @login_required
 def api_tracks():
@@ -911,7 +920,8 @@ def api_tracks():
     rows, total = st.db.get_tracks_page(q, per_page, (page - 1) * per_page,
                                         filter=filter_by,
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
-                                        bpm_cadence=cadence, sort=sort)
+                                        bpm_cadence=cadence, sort=sort,
+                                        folder_id=_parse_folder(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
     pages = max(1, (total + per_page - 1) // per_page)
     stats = st.db.get_stats()
@@ -939,5 +949,6 @@ def api_track_paths():
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
-                                 bpm_cadence=cadence, sort=_parse_sort(request.args))
+                                 bpm_cadence=cadence, sort=_parse_sort(request.args),
+                                 folder_id=_parse_folder(request.args))
     return jsonify(tracks=rows, count=len(rows))

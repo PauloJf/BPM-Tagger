@@ -37,7 +37,10 @@ def _first_artist(track: dict) -> str:
     return credits[0] if credits else (track.get("artist") or "")
 
 
-def song(track: dict, music_dir: str) -> dict:
+def song(track: dict, roots) -> dict:
+    """``roots`` is dirs.library_roots(db): the path shown is the file's place
+    in the folder view."""
+    from .dirs import virtual_rel
     path = track["file_path"]
     ext = os.path.splitext(path)[1].lower()
     try:
@@ -45,12 +48,7 @@ def song(track: dict, music_dir: str) -> dict:
     except OSError:
         size = None
     seconds = int((track.get("duration_ms") or 0) / 1000) or None
-    try:
-        rel = os.path.relpath(path, music_dir).replace(os.sep, "/")
-    except ValueError:  # different drive on Windows
-        rel = os.path.basename(path)
-    if rel.startswith(".."):
-        rel = os.path.basename(path)
+    rel = virtual_rel(path, roots) or os.path.basename(path)
     # Folder-browsing clients navigate up through `parent`, so it names the
     # containing directory; ID3 clients use albumId.
     parent = ids.dir_id(rel.rsplit("/", 1)[0] if "/" in rel else "")

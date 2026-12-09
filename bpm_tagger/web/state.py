@@ -144,9 +144,15 @@ def state() -> AppState:
     return current_app.extensions["state"]
 
 
-def _assert_in_music_dir(file_path: str) -> str:
+def _assert_in_pool(file_path: str) -> str:
+    """The real path, if it sits under an enabled music folder; else 403.
+    (Step 3 of docs/plans/users-and-libraries.md: every enabled folder is part
+    of the pool, not only MUSIC_DIR.)"""
     real = os.path.realpath(file_path)
-    music_real = os.path.realpath(state().music_dir)
-    if not (real == music_real or real.startswith(music_real + os.sep)):
+    if state().db.folder_of_path(real) is None:
         abort(403)
     return real
+
+
+# The old name, kept: the checks are the same everywhere a path comes in.
+_assert_in_music_dir = _assert_in_pool

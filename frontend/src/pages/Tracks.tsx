@@ -82,6 +82,14 @@ export default function Tracks() {
   const perPage = params.get("per_page") || "50";
   // "" (the unchanged default: newest analyzed first) → "plays" → "plays_asc" → "".
   const sort = params.get("sort") || "";
+  // Folder filter (step 3): shown only when the library has more than one folder.
+  const folder = params.get("folder") || "";
+  const foldersQ = useQuery({
+    queryKey: ["folders"],
+    queryFn: () => api.get<{ folders: { id: number; name: string; enabled?: boolean }[] }>("/api/folders"),
+    staleTime: 60_000,
+  });
+  const folderOptions = (foldersQ.data?.folders ?? []).filter((f) => f.enabled !== false);
 
   // Local search text (debounced into the URL). The tempo inputs live in TempoStrip.
   const [searchText, setSearchText] = useState(q);
@@ -183,6 +191,16 @@ export default function Tracks() {
     });
   }
 
+  function setFolder(f: string) {
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (f) p.set("folder", f);
+      else p.delete("folder");
+      p.set("page", "1");
+      return p;
+    });
+  }
+
   function setFilter(f: string) {
     setParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -201,6 +219,7 @@ export default function Tracks() {
     if (filter) sp.set("filter", filter);
     if (bpm) { sp.set("bpm", bpm); sp.set("bpm_tol", bpmTol); if (cadence) sp.set("bpm_cadence", "1"); }
     if (sort) sp.set("sort", sort);
+    if (folder) sp.set("folder", folder);
     const res = await api.get<{ tracks: { file_path: string; title: string | null; artist: string | null;
       loudness_lufs: number | null; disliked?: number | null }[] }>(
       `/api/tracks/paths?${sp.toString()}`);
@@ -430,6 +449,12 @@ export default function Tracks() {
             >
               Clear
             </button>
+          )}
+          {folderOptions.length > 1 && (
+            <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: 12 }}>
+              <option value="">All folders</option>
+              {folderOptions.map((f) => <option key={f.id} value={String(f.id)}>{f.name}</option>)}
+            </select>
           )}
           <select value={perPage} onChange={(e) => setPerPage(e.target.value)} style={{ fontSize: 12 }}>
             <option value="10">10/page</option>

@@ -396,6 +396,14 @@ Each step ships alone and leaves existing installs behaving the same.
    rename, remove, set main, overlap check), a folder filter on the Library page,
    folder-aware Subsonic `dir-` ids, Docker docs for several mounts. `MUSIC_DIR`
    becomes folder 1 (main).
+   ✅ *Built* on `feature/standalone-mode` (`db/folders.py`, `web/api/folders.py`,
+   Settings → Folders). Disabling sets the tracks' status to `deleted` and keeps the
+   old one in `tracks.hidden_status`, so every existing live filter drops them with
+   no query changes, and enabling restores them without re-analysis; purge and the
+   missing-files count skip them. `folder_id` is kept by triggers. The scanner walks
+   each enabled folder and spares offline ones; watch mode re-checks the folder list
+   every minute. Subsonic `getMusicFolders` still returns one folder; step 5 turns it
+   into "My library" / "All music".
 4. **Logical dedup with fingerprints.** `fpcalc` in both images,
    `tracks.fingerprint`, fingerprinting during analysis plus a one-off backfill
    pass, `canonical_id`, auto-linking (ISRC + duration, or a fingerprint match), the

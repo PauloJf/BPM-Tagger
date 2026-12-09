@@ -20,7 +20,7 @@ from flask import Response, g, request, send_file
 from ...text import normalize_artist_name
 from ..state import _assert_in_music_dir
 from . import ids, views
-from .dirs import dir_index
+from .dirs import dir_index, library_roots, real_dir
 from . import artist_info, covers, lyrics_fetch, transcode
 from .activity import registry as activity
 from .envelope import E_GENERIC, E_MISSING_PARAM, E_NOT_AUTHORIZED, E_NOT_FOUND, SubsonicError, ok
@@ -70,11 +70,12 @@ def _song_or_404(st, who, sid: str) -> dict:
 def _songs(st, who, rows) -> list:
     """Song children, each carrying the caller's own ``userRating`` and its
     derived ``starred`` (rating >= STAR_MIN, D1/D17) — never the admin's."""
-    return [views.song(t, st.music_dir) for t in st.db.annotate_marks(rows, who.owner)]
+    roots = library_roots(st.db)
+    return [views.song(t, roots) for t in st.db.annotate_marks(rows, who.owner)]
 
 
 def _song_view(st, who, track: dict) -> dict:
-    return views.song(st.db.annotate_marks([track], who.owner)[0], st.music_dir)
+    return views.song(st.db.annotate_marks([track], who.owner)[0], library_roots(st.db))
 
 
 def _require_admin(who, message: str = "This account can't change playlists."):
@@ -404,7 +405,7 @@ def get_album_info2(st, who):
 # ── Browsing (folders) ────────────────────────────────────────────────────────
 
 def get_indexes(st, who):
-    root = dir_index.root(st.db, st.music_dir, who.scope)
+    root = dir_index.root(st.db, library_roots(st.db), who.scope)
     buckets: dict[str, list[dict]] = {}
     for rel in sorted(root.subdirs, key=views.sort_name):
         name = rel.rsplit("/", 1)[-1]
@@ -425,8 +426,9 @@ def get_music_directory(st, who):
     if did.startswith("ar-"):
         row = _artist_or_404(st, who, did)
         return ok(directory={"id": did, "name": row["name"], "child": _artist_albums(st, who, row)})
-    folder = (dir_index.root(st.db, st.music_dir, who.scope) if did == "1"
-              else dir_index.get(st.db, st.music_dir, who.scope, did))
+    roots = library_roots(st.db)
+    folder = (dir_index.root(st.db, roots, who.scope) if did == "1"
+              else dir_index.get(st.db, roots, who.scope, did))
     if folder is None:
         raise SubsonicError(E_NOT_FOUND, "Directory not found.")
     subdirs = [views.directory_child(rel, folder.rel)
@@ -860,10 +862,14 @@ def _cover_candidates(st, who, cid: str) -> list:
         row = _playlist_or_404(st, who, cid)
         return st.db.subsonic_playlist_entries(row["id"])[:8]
     if cid.startswith("dir-"):
-        folder = dir_index.get(st.db, st.music_dir, who.scope, cid)
+        roots = library_roots(st.db)
+        folder = dir_index.get(st.db, roots, who.scope, cid)
         if folder is None:
             return []
-        prefix = os.path.join(st.music_dir, *folder.rel.split("/")) if folder.rel else st.music_dir
+        prefix = real_dir(folder.rel, roots)
+        if prefix is None:   # the root: every folder
+            return [t for r, _ in roots
+                    for t in st.db.subsonic_tracks_under(os.path.join(r, ""), who.scope)][:8]
         return st.db.subsonic_tracks_under(os.path.join(prefix, ""), who.scope)[:8]
     return []
 

@@ -83,7 +83,7 @@ docker compose up -d && docker compose logs -f
 | Variable | Default | Description |
 |---|---|---|
 | `MODE` | `watch` | Operating mode |
-| `MUSIC_DIR` | `/music` | Music directory inside the container |
+| `MUSIC_DIR` | `/music` | Music directory inside the container (the first, main music folder; mount and add more in Settings → Folders) |
 | `WRITE_TAGS` | `true` | Write BPM to audio file metadata |
 | `PRESERVE_MTIME` | `true` | Keep each file's modified time after any write (tags, lyrics, metadata, cover art) |
 | `COMPUTE_WAVEFORMS` | `auto` | Waveform peaks for the player; `auto` = only when the web UI is on |

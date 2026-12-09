@@ -47,6 +47,7 @@ class BPMTagger:
         self.config = config
         self.progress = progress or ScanProgress()
         self.db = BPMDatabase(config["db_path"])
+        self.db.ensure_main_folder(config["music_dir"])
         self.notifier: Optional["NotificationManager"] = None
         if config.get("ntfy_url") and config.get("ntfy_topic"):
             from ..notify.ntfy import NotificationManager
@@ -220,12 +221,21 @@ class BPMTagger:
 
         # Phase 1 — discovery: register every audio file as 'pending' so the
         # full library is visible in the UI immediately, before analysis begins.
+        # Every enabled folder is walked; an offline one (missing or empty root:
+        # an unmounted drive) is skipped, and its tracks are left alone below.
         entries: list[tuple[str, str]] = []
-        for root, _, files in os.walk(self.config["music_dir"]):
-            for fname in sorted(files):
-                if Path(fname).suffix.lower() in self.config["extensions"]:
-                    fp = os.path.join(root, fname)
-                    entries.append((fp, get_file_hash(fp)))
+        offline_roots: list[str] = []
+        for folder in self.db.scan_roots(self.config["music_dir"]):
+            if not folder["online"]:
+                log.warning("Folder %s (%s) is missing or empty — skipped, its tracks are kept",
+                            folder["name"], folder["path"])
+                offline_roots.append(folder["path"])
+                continue
+            for root, _, files in os.walk(folder["path"]):
+                for fname in sorted(files):
+                    if Path(fname).suffix.lower() in self.config["extensions"]:
+                        fp = os.path.join(root, fname)
+                        entries.append((fp, get_file_hash(fp)))
 
         if not force:
             # Auto-detect stale pre-tag hashes: if the majority of already-done
@@ -259,9 +269,13 @@ class BPMTagger:
         # drive that is temporarily unmounted and we don't want to lose the lock.
         discovered_paths = {fp for fp, _ in entries}
         all_tracked = self.db.get_all_file_hashes()
+        def _offline(fp: str) -> bool:
+            return any(fp.startswith(r.rstrip("/\\") + sep) for r in offline_roots
+                       for sep in ("/", "\\"))
         deleted_paths = {
             fp for fp, (_hash, status, locked) in all_tracked.items()
             if fp not in discovered_paths and not locked and status != "deleted"
+            and not _offline(fp)
         }
         if deleted_paths:
             log.info("Detected %d deleted file(s) — marking as deleted in DB", len(deleted_paths))
@@ -375,14 +389,29 @@ class BPMTagger:
 
         return {"suspicious": len(suspicious), "report_path": report_path}
 
-    def watch(self):
-        log.info("Watching %s for new/updated files...", self.config["music_dir"])
+    def _watch_roots(self, observer, handler, watched: dict) -> None:
+        """Follow the enabled, online folders: schedule new roots, drop removed
+        ones. Runs at start and every minute, so a folder added in Settings is
+        watched without a restart."""
+        want = {f["path"] for f in self.db.scan_roots(self.config["music_dir"]) if f["online"]}
+        for path in list(watched):
+            if path not in want:
+                observer.unschedule(watched.pop(path))
+                log.info("Stopped watching %s", path)
+        for path in sorted(want - set(watched)):
+            try:
+                watched[path] = observer.schedule(handler, path, recursive=True)
+                log.info("Watching %s for new/updated files...", path)
+            except OSError as exc:
+                log.warning("Cannot watch %s: %s", path, exc)
 
+    def watch(self):
         handler = WatchHandler(self)
         threading.Thread(target=handler.drain_pending, daemon=True).start()
 
         observer = Observer()
-        observer.schedule(handler, self.config["music_dir"], recursive=True)
+        watched: dict = {}
+        self._watch_roots(observer, handler, watched)
         observer.start()
 
         try:
@@ -390,6 +419,10 @@ class BPMTagger:
                 time.sleep(60)
                 if self.notifier:
                     self.notifier.flush()
+                try:
+                    self._watch_roots(observer, handler, watched)
+                except Exception as exc:  # never let a folder check stop the watcher
+                    log.warning("Folder check failed: %s", exc)
         except KeyboardInterrupt:
             pass
         log.info("Shutting down watcher...")

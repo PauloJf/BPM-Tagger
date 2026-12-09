@@ -246,7 +246,8 @@ def _link_finished(db, config: dict, row: dict) -> None:
     row at it, so it reads as *have* without waiting for the next sync."""
     if row.get("status") != "done" or not row.get("path") or not row.get("playlist_track_id"):
         return
-    root = os.path.realpath(config.get("music_dir") or "")
+    main = db.main_folder() if hasattr(db, "main_folder") else None
+    root = os.path.realpath((main or {}).get("path") or config.get("music_dir") or "")
     full = os.path.realpath(os.path.join(root, row["path"]))
     if not root or os.path.commonpath([root, full]) != root:
         return

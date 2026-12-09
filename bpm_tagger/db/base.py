@@ -5,6 +5,7 @@ import os
 import shutil
 import sqlite3
 
+from .folders import create_folders_schema
 from .identity import create_identity_schema
 from ..config import __version__
 log = logging.getLogger(__name__)
@@ -162,6 +163,7 @@ class _DBBase:
         self._create_ratings_table(conn)
         self._create_links_table(conn)
         create_identity_schema(conn)
+        create_folders_schema(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.

@@ -39,6 +39,7 @@ from .api.settings import settings_bp
 from .api.stats import stats_bp
 from .api.stats_summary import stats_summary_bp
 from .api.account import account_bp
+from .api.folders import folders_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
@@ -135,6 +136,8 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own ListenBrainz link (the handlers refuse other accounts' links)
     "api_account.api_account_listenbrainz", "api_account.api_account_listenbrainz_test",
     "api_account.api_account_listenbrainz_backfill",
+    # The Library page's folder filter (names only for non-admins)
+    "api_folders.api_folders",
 }
 
 
@@ -160,6 +163,7 @@ def create_app(config: dict) -> Flask:
 
     st = AppState()
     st.db = BPMDatabase(config["db_path"])
+    st.db.ensure_main_folder(config["music_dir"])   # folder 1 follows MUSIC_DIR
     st.music_dir = config["music_dir"]
     st.write_tags = config.get("write_tags", True)
     st.preserve_mtime = config.get("preserve_mtime", True)
@@ -261,7 +265,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp):
+               account_bp, folders_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

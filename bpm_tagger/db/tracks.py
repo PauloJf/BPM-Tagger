@@ -231,7 +231,8 @@ class TracksMixin:
     @staticmethod
     def _tracks_filter(q: str, filter: str,
                        bpm_target: Optional[float], bpm_tol: float,
-                       bpm_cadence: bool = False) -> tuple[str, list]:
+                       bpm_cadence: bool = False,
+                       folder_id: Optional[int] = None) -> tuple[str, list]:
         """Build the shared WHERE clause + params for the library listing views
         (paged rows and the full path list). Kept in one place so Play All /
         Shuffle queue exactly the same set the table shows.
@@ -242,7 +243,8 @@ class TracksMixin:
         clauses: list[str] = []
         params: list = []
         if filter == "deleted":
-            clauses.append("status = 'deleted'")
+            # Missing files; a disabled folder's tracks are hidden, not missing.
+            clauses.append("status = 'deleted' AND hidden_status IS NULL")
         else:
             clauses.append("status != 'deleted'")
             rated_n = None
@@ -267,6 +269,9 @@ class TracksMixin:
             }.get(filter, f"{TracksMixin._ADMIN_RATING_SUBQ} >= {rated_n}" if rated_n else "")
             if fc:
                 clauses.append(fc)
+        if folder_id is not None:
+            clauses.append("folder_id = ?")
+            params.append(int(folder_id))
         if q:
             like = f"%{q}%"
             clauses.append("(file_path LIKE ? OR title LIKE ? OR artist LIKE ? OR album LIKE ?)")
@@ -292,8 +297,9 @@ class TracksMixin:
                         filter: str = "",
                         bpm_target: Optional[float] = None,
                         bpm_tol: float = 5.0, bpm_cadence: bool = False,
-                        sort: str = "") -> tuple[list[dict], int]:
-        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence)
+                        sort: str = "", folder_id: Optional[int] = None) -> tuple[list[dict], int]:
+        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
+                                            folder_id)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             total = conn.execute(
@@ -309,12 +315,13 @@ class TracksMixin:
     def get_track_paths(self, q: str = "", filter: str = "",
                         bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
                         bpm_cadence: bool = False, limit: int = 5000,
-                        sort: str = "") -> list[dict]:
+                        sort: str = "", folder_id: Optional[int] = None) -> list[dict]:
         """Ordered (file_path, title, artist) for every track matching the current
         filter — feeds the player's Play All / Shuffle. Same ordering as the
         table (hence the shared `sort`); capped so a huge library can't build a
         pathological queue."""
-        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence)
+        where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
+                                            folder_id)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             rows = conn.execute(
@@ -856,7 +863,8 @@ class TracksMixin:
         """Number of tracks whose file is gone from the library (status='deleted')."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT COUNT(*) AS n FROM tracks WHERE status = 'deleted'"
+                "SELECT COUNT(*) AS n FROM tracks WHERE status = 'deleted' "
+                "AND hidden_status IS NULL"
             ).fetchone()
         return row["n"]
 
@@ -866,7 +874,9 @@ class TracksMixin:
         Unrecoverable: these rows track files already removed from the library, so
         nothing on disk is touched — only the stale DB records are cleared."""
         with self._connect() as conn:
-            cur = conn.execute("DELETE FROM tracks WHERE status = 'deleted'")
+            # Tracks of a disabled folder are hidden, not gone: never purged.
+            cur = conn.execute("DELETE FROM tracks WHERE status = 'deleted' "
+                               "AND hidden_status IS NULL")
             conn.commit()
             return cur.rowcount
 
@@ -913,7 +923,7 @@ class TracksMixin:
                     COUNT(CASE WHEN status='done'    THEN 1 END) AS done,
                     COUNT(CASE WHEN status='error'   THEN 1 END) AS errors,
                     COUNT(CASE WHEN status='pending' THEN 1 END) AS pending,
-                    COUNT(CASE WHEN status='deleted' THEN 1 END) AS deleted,
+                    COUNT(CASE WHEN status='deleted' AND hidden_status IS NULL THEN 1 END) AS deleted,
                     COUNT(CASE WHEN needs_review=1 AND status='done' AND locked=0 AND reviewed=0 THEN 1 END) AS needs_review,
                     COUNT(CASE WHEN reviewed=1       THEN 1 END) AS reviewed,
                     COUNT(CASE WHEN locked=1         THEN 1 END) AS locked,

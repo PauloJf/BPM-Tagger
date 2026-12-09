@@ -31,7 +31,8 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function adopt(l: LbLink) {
+  function adopt(l: LbLink | undefined) {
+    if (!l || !l.counts) return;
     setLink(l);
     setEnabled(l.enabled);
     setToken(l.has_token ? MASK : "");

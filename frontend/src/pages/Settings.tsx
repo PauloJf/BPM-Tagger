@@ -6,6 +6,7 @@ import { useSettings } from "../components/settings/shared";
 import { AppearanceCard, ArtworkCard, LyricsCard } from "../components/settings/GeneralCards";
 import { AdminSignInCard, LoginProtectionCard, PeopleCard, TwoFactorCard } from "../components/settings/PeopleCards";
 import { IsrcCard, LibraryCard, ModeCard, ScanCard } from "../components/settings/LibraryCards";
+import { FoldersCard } from "../components/settings/FoldersCard";
 import { PlaybackCard, RatingsCard, RunCard } from "../components/settings/PlaybackCards";
 import { GrabberCard, ListenBrainzCard, NavidromeCard, NotificationsCard, SubsonicCard } from "../components/settings/IntegrationCards";
 import { DeletedCard, RestartCard, TrashCard, VersionCard } from "../components/settings/MaintenanceCards";
@@ -23,7 +24,7 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
     ["sec-login-protection", "Login protection"], ["sec-run-access", "People & player access"],
   ] },
   { id: "library", label: "Library & scanning", sections: [
-    ["sec-library", "Library"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
+    ["sec-library", "Library"], ["sec-folders", "Folders"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
   ] },
   { id: "playback", label: "Playback & Run", sections: [
     ["sec-ratings", "Ratings & picking"], ["sec-playback", "Playback"], ["sec-run", "Run Mode"],
@@ -100,6 +101,7 @@ export default function Settings() {
           <style>{`.settings-body > .settings-card:not(${activeIds.map((i) => "#" + i).join(", ")}) { display: none; }`}</style>
           <AppearanceCard />
           <LibraryCard />
+          <FoldersCard />
           <AdminSignInCard />
           <TwoFactorCard />
           <LoginProtectionCard />
