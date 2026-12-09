@@ -945,6 +945,11 @@ def api_tracks():
         mine = st.db.visible_among(request_scope(), [r["file_path"] for r in rows])
         for r in rows:
             r["in_library"] = r["file_path"] in mine
+        # Step 8: play counts pulled from their own Navidrome user, when linked.
+        counts = st.db.owner_play_counts(session_owner(), [r["file_path"] for r in rows])
+        for r in rows:
+            if r["file_path"] in counts:
+                r["play_count"] = counts[r["file_path"]]
     pages = max(1, (total + per_page - 1) // per_page)
     stats = st.db.get_stats()
     return jsonify(tracks=rows, total=total, page=page, pages=pages, per_page=per_page,

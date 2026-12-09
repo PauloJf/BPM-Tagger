@@ -6,6 +6,7 @@ from .folders import FoldersMixin
 from .library import LibraryMixin
 from .identity import IdentityMixin
 from .links import LinksMixin
+from .nd_sync import NdSyncMixin
 from .players import PlayersMixin
 from .playlists import PlaylistsMixin
 from .ratings import RatingsMixin
@@ -17,6 +18,7 @@ from .tracks import TracksMixin
 
 class BPMDatabase(TracksMixin, PlaylistsMixin, PlayersMixin, RunsMixin, SubsonicMixin,
                   RatingsMixin, StatsSummaryMixin, LinksMixin, IdentityMixin, FoldersMixin, DedupMixin, LibraryMixin,
+                  NdSyncMixin,
                   _DBBase):
     """SQLite database (WAL). Behaviour is unchanged from the former single
     db.py module; the query surface is split into mixins by domain."""

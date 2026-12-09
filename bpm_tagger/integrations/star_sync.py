@@ -108,17 +108,19 @@ def _match_remote_to_local(rows: list[dict], remote_songs: list[dict], db) -> di
     return matched
 
 
-def sync_stars(db, config: dict) -> dict:
+def sync_stars(db, config: dict, owner: str = "admin") -> dict:
     """One full reconciliation pass. Returns a counts dict for the UI toast:
     ``{ok, checked, pushed, pulled, conflicts, unmatched_remote, failed}`` or
     ``{ok: False, error}`` when the remote can't be reached at all."""
-    url = str(config.get("navidrome_url", "")).rstrip("/")
-    user = str(config.get("navidrome_user", ""))
-    pwd = str(config.get("navidrome_pass", ""))
-    if not (url and user and pwd):
-        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."}
+    # Step 8 (D4): each account syncs with its own Navidrome user.
+    from .navidrome_accounts import creds
+    login = creds(db, config, owner)
+    if login is None:
+        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."
+                if owner == "admin" else "This account has no Navidrome login linked."}
     if not navidrome_active(config):
         return {"ok": False, "error": "Standalone mode: Navidrome is not used. Switch Server mode to Companion to sync."}
+    url, user, pwd = login
     policy = str(config.get("navidrome_star_policy", "star_wins"))
     if policy not in POLICIES:
         policy = "star_wins"
@@ -131,7 +133,7 @@ def sync_stars(db, config: dict) -> dict:
     except Exception as exc:
         return {"ok": False, "error": f"Could not fetch Navidrome starred songs: {exc}"}
 
-    rows = db.all_tracks_for_star_sync()
+    rows = db.star_rows_for_sync(owner)
     matched = _match_remote_to_local(rows, remote_songs, db)
     matched_ids = {s["id"] for s in matched.values()}
     counts = {"ok": True, "checked": len(rows), "pushed": 0, "pulled": 0,
@@ -163,7 +165,7 @@ def sync_stars(db, config: dict) -> dict:
                 continue  # baseline untouched → retried next run
             song = song or {"id": sid}
 
-        db.set_star_synced(row["file_path"], final, nd_song_id=(song or {}).get("id"))
+        db.set_owner_star_synced(owner, row["file_path"], final, nd_song_id=(song or {}).get("id"))
         if action == "push":
             counts["pushed"] += 1
         elif action == "pull":

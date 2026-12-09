@@ -50,25 +50,29 @@ def api_scrobble():
     event_id = _record_play_event(st, body, path)
     _submit_listenbrainz(st, event_id, session_owner())
 
-    forwarded, error = forward_scrobble(st, track)
+    forwarded, error = forward_scrobble(st, track, session_owner())
     if error:
         return jsonify(ok=True, forwarded=False, forward_error=error)
     return jsonify(ok=True, forwarded=forwarded)
 
 
-def forward_scrobble(st, track: dict) -> tuple[bool, str | None]:
-    """Best-effort forward of one play to Navidrome, when NAVIDROME_SCROBBLE and
-    its credentials are set. Returns ``(forwarded, error)``; not configured is
-    ``(False, None)``. Shared by the built-in player and the Subsonic API."""
+def forward_scrobble(st, track: dict, owner: str = "admin") -> tuple[bool, str | None]:
+    """Best-effort forward of one play to Navidrome, when NAVIDROME_SCROBBLE is
+    on and the playing account has a Navidrome login (step 8: the admin's is
+    the Settings login, anyone else links their own). Returns ``(forwarded,
+    error)``; not configured is ``(False, None)``. Shared by the built-in
+    player and the Subsonic API."""
     cfg = st.config
-    url = str(cfg.get("navidrome_url", "")).rstrip("/")
-    user = str(cfg.get("navidrome_user", ""))
-    pwd = str(cfg.get("navidrome_pass", ""))
-    if not (cfg.get("navidrome_scrobble") and url and user and pwd):
+    if not cfg.get("navidrome_scrobble"):
         return False, None
     from ...config import navidrome_active
     if not navidrome_active(cfg):
         return False, None
+    from ...integrations.navidrome_accounts import creds
+    login = creds(st.db, cfg, owner)
+    if login is None:
+        return False, None
+    url, user, pwd = login
 
     from ...integrations.navidrome import resolve_id, scrobble
     path = track["file_path"]

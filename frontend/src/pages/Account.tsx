@@ -1,4 +1,5 @@
 import ListenBrainzLink from "../components/ListenBrainzLink";
+import NavidromeLink from "../components/NavidromeLink";
 import { useTitle } from "../hooks/useTitle";
 
 /** The signed-in account's own connections. Members have no Settings page, so
@@ -18,6 +19,13 @@ export default function Account() {
           <p>Send your plays to your own ListenBrainz profile. Every play counted by the built-in player or a Subsonic app is sent as it happens; if ListenBrainz is unreachable it is retried later.</p>
         </div>
         <ListenBrainzLink />
+      </div>
+      <div className="settings-card card">
+        <div className="settings-card-header">
+          <h2>Navidrome</h2>
+          <p>Link your own Navidrome user: your stars, ratings and play counts sync with it, and your plays are scrobbled there.</p>
+        </div>
+        <NavidromeLink />
       </div>
     </>
   );

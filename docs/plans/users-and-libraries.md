@@ -480,7 +480,21 @@ Each step ships alone and leaves existing installs behaving the same.
    (once, `app_counters` marker `lb_links_migrated`), `/api/account/listenbrainz`
    (own link; the admin may pass `owner`), `/accounts` overview for the admin, a
    members' `/account` page, and the Settings card listing every account.
-   Then Navidrome: per-account star baselines and play counts, per-account scrobbles,
+   ✅ *Navidrome half built* 2026-12-09 on `feature/standalone-mode`:
+   `integrations/navidrome_accounts.py` (`creds(owner)`, `linked_owners`, `scrub`),
+   `db/nd_sync.py` (`track_ratings.star_base`, `nd_play_counts`, per-owner readers
+   and writers). `sync_stars` / `sync_ratings` / `pull_play_counts` take an `owner`;
+   the admin's path still uses `tracks.starred_base` / `tracks.play_count`. Another
+   account's star is its rating ≥ 4, so a pulled star moves its rating.
+   `PeriodicSync` syncs playlists once, then each linked account in turn and records
+   its `last_error`. `forward_scrobble` uses the playing account's login. One
+   deviation: the admin's settings were **not** copied into an `account_links` row.
+   The admin's link *is* the Settings login (it also drives rescans and playlist
+   syncs), so there is one place to edit it and nothing to migrate. Errors are
+   scrubbed of query strings (the Subsonic token and salt) before they are stored
+   or returned. Member Library rows show their pulled counts; other readers still
+   use `tracks.play_count`.
+   Original scope: per-account star baselines and play counts, per-account scrobbles,
    `PeriodicSync` looping over links, migration of the admin's settings into the
    admin's link. Profile page section "Connections".
 9. **Grabber flow per user.** Check the pool before requesting, and add finished

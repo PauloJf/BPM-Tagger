@@ -4,6 +4,7 @@ import { Toggle } from "../Toggle";
 import MusicGrabberSettings from "../MusicGrabberSettings";
 import SubsonicSettings from "../SubsonicSettings";
 import ListenBrainzLink from "../ListenBrainzLink";
+import NavidromeLink, { type NdLink } from "../NavidromeLink";
 import { api } from "../../lib/api";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, useTestConn, type Saved } from "./shared";
 
@@ -238,7 +239,7 @@ export function NavidromeCard() {
               <Toggle on={nav.starSync} onChange={(v) => setNav({ ...nav, starSync: v })} label="Enable star sync" />
             </div>
             <div className="field-row">
-              {fieldLabel("Two-way rating sync", "Reconcile the admin's 1-5 star ratings with Navidrome's own rating in both directions. Admin ratings only — player ratings never sync. Manual for now: save, then use Sync ratings now.")}
+              {fieldLabel("Two-way rating sync", "Reconcile 1-5 star ratings with Navidrome's own rating in both directions: yours with the login above, and every other account's with its own linked Navidrome user. Manual for now: save, then use Sync ratings now.")}
               <Toggle on={nav.ratingSync} onChange={(v) => setNav({ ...nav, ratingSync: v })} label="Enable rating sync" />
             </div>
             <div className="field-row">
@@ -286,8 +287,57 @@ export function NavidromeCard() {
           </div>
         </form>
         )}
+        {cfg?.server_mode !== "standalone" && <NavidromeAccounts />}
       </div>
     </>
+  );
+}
+
+type NdAccount = NdLink & { username_here: string; role: string };
+
+/** Step 8 (D4): every other account's own Navidrome login. Members link theirs
+ *  on their Account page; the admin sets a kiosk player's here. */
+function NavidromeAccounts() {
+  const [accounts, setAccounts] = useState<NdAccount[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  async function load() {
+    try { setAccounts((await api.get<{ accounts?: NdAccount[] }>("/api/account/navidrome/accounts"))?.accounts ?? []); }
+    catch { /* keep last */ }
+  }
+  useEffect(() => { void load(); }, []);
+  const others = accounts.filter((a) => a.owner !== "admin");
+  if (others.length === 0) return null;
+  return (
+    <div style={{ borderTop: "1px solid var(--border)", marginTop: 14, paddingTop: 12 }}>
+      <div className="section-label" style={{ marginBottom: 8 }}><span>Other accounts</span></div>
+      <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+        The login above is yours. Each account can link its own Navidrome user, so its stars, ratings and play counts
+        sync with that user and its plays are scrobbled there. Members link theirs on their Account page.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {others.map((a) => (
+          <div key={a.owner} data-testid={`nd-account-${a.username_here}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+              <strong style={{ fontWeight: 600 }}>{a.username_here}</strong>
+              <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
+              <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_password ? "var(--ok-fg)" : "var(--muted)" }}>
+                {a.last_error ? a.last_error : a.enabled && a.has_password ? `On · as ${a.username}` : a.has_password ? "Off" : "Not linked"}
+              </span>
+              {a.role === "player" && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
+                  {editing === a.owner ? "Close" : "Set login"}
+                </button>
+              )}
+            </div>
+            {editing === a.owner && (
+              <div style={{ marginTop: 8, paddingLeft: 12, borderLeft: "2px solid var(--border)" }}>
+                <NavidromeLink owner={a.owner} onChange={load} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

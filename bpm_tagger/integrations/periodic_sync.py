@@ -53,11 +53,25 @@ class PeriodicSync(threading.Thread):
                 log.exception("PeriodicSync tick failed: %s", exc)
 
     def _tick(self):
+        from .navidrome_accounts import linked_owners
         with track_activity("sync", "Syncing with Navidrome"):
             self._sync_playlists()
-            self._sync_ratings()
-            self._sync_stars()
-            self._pull_play_counts()
+            # Step 8 (D4): each linked account syncs with its own Navidrome user,
+            # one at a time; a failing link never blocks the others.
+            for owner in linked_owners(self.db, self.config):
+                if self._stop.is_set():
+                    return
+                self._sync_account(owner)
+
+    def _sync_account(self, owner: str):
+        errors = []
+        for job in (self._sync_ratings, self._sync_stars, self._pull_play_counts):
+            err = job(owner)
+            if err:
+                errors.append(err)
+        if owner != "admin":
+            from .navidrome_accounts import scrub
+            self.db.note_link_result(owner, "navidrome", scrub("; ".join(errors)) or None)
 
     def _sync_playlists(self):
         from .navidrome_playlists import navidrome_configured, sync_navidrome_playlist
@@ -72,33 +86,31 @@ class PeriodicSync(threading.Thread):
             except Exception as exc:
                 log.warning("PeriodicSync: playlist '%s' sync failed: %s", pl.get("name"), exc)
 
-    def _sync_ratings(self):
+    def _run(self, name: str, fn, owner: str):
+        from .navidrome_accounts import creds
+        if creds(self.db, self.config, owner) is None:
+            return None
+        try:
+            res = fn(self.db, self.config, owner)
+        except Exception as exc:
+            log.warning("PeriodicSync: %s for %s failed: %s", name, owner, exc)
+            return f"{name}: {exc}"
+        if isinstance(res, dict) and not res.get("ok", True):
+            return f"{name}: {res.get('error')}"
+        return None
+
+    def _sync_ratings(self, owner: str = "admin"):
         if not self.config.get("navidrome_sync_ratings"):
-            return
-        from .navidrome_playlists import navidrome_configured
-        if not navidrome_configured(self.config):
-            return
-        try:
-            from .rating_sync import sync_ratings
-            sync_ratings(self.db, self.config)
-        except Exception as exc:
-            log.warning("PeriodicSync: rating sync failed: %s", exc)
+            return None
+        from .rating_sync import sync_ratings
+        return self._run("ratings", sync_ratings, owner)
 
-    def _sync_stars(self):
+    def _sync_stars(self, owner: str = "admin"):
         if not self.config.get("navidrome_star_sync"):
-            return
-        try:
-            from .star_sync import sync_stars
-            sync_stars(self.db, self.config)
-        except Exception as exc:
-            log.warning("PeriodicSync: star sync failed: %s", exc)
+            return None
+        from .star_sync import sync_stars
+        return self._run("stars", sync_stars, owner)
 
-    def _pull_play_counts(self):
-        from .navidrome_playlists import navidrome_configured
-        if not navidrome_configured(self.config):
-            return
-        try:
-            from .play_sync import pull_play_counts
-            pull_play_counts(self.db, self.config)
-        except Exception as exc:
-            log.warning("PeriodicSync: play-count pull failed: %s", exc)
+    def _pull_play_counts(self, owner: str = "admin"):
+        from .play_sync import pull_play_counts
+        return self._run("play counts", pull_play_counts, owner)

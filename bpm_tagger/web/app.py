@@ -147,6 +147,9 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own ListenBrainz link (the handlers refuse other accounts' links)
     "api_account.api_account_listenbrainz", "api_account.api_account_listenbrainz_test",
     "api_account.api_account_listenbrainz_backfill",
+    # Their own Navidrome login (step 8); the admin's is the Settings login.
+    "api_account.api_account_navidrome", "api_account.api_account_navidrome_test",
+    "api_account.api_account_navidrome_sync",
     # The Library page's folder filter (names only for non-admins)
     "api_folders.api_folders",
 }

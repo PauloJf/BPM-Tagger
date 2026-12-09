@@ -1066,7 +1066,7 @@ def scrobble(st, who):
             log.debug("Subsonic play-event attribution failed: %s", exc)
         from ..api.media import forward_scrobble
         try:
-            forward_scrobble(st, track)
+            forward_scrobble(st, track, who.owner)
         except Exception as exc:  # pragma: no cover - forwarding is best effort
             log.debug("Subsonic scrobble forward failed: %s", exc)
     return ok()

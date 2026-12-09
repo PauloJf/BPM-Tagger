@@ -10,7 +10,7 @@ value, and it never leaves the server: callers only ever expose ``has_secret``.
 from datetime import datetime, timezone
 from typing import Optional
 
-SERVICES = ("listenbrainz",)
+SERVICES = ("listenbrainz", "navidrome")
 
 
 def _now() -> str:

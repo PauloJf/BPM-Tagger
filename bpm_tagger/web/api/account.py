@@ -129,3 +129,145 @@ def api_account_listenbrainz_accounts():
                     "last_error": link.get("last_error"),
                     "counts": db.count_lb(r["owner"])})
     return jsonify(ok=True, accounts=out)
+
+
+# ── Navidrome (step 8, D4) ────────────────────────────────────────────────────
+# The admin's Navidrome login is the one in Settings → Integrations (it also
+# drives rescans and playlist syncs); every other account links its own user.
+
+def _nd_view(owner: str) -> dict:
+    st = state()
+    from ...config import navidrome_active
+    from ...integrations.navidrome_accounts import server_url
+    base = {"owner": owner, "server": bool(server_url(st.config)),
+            "active": navidrome_active(st.config),
+            "star_sync": bool(st.config.get("navidrome_star_sync")),
+            "rating_sync": bool(st.config.get("navidrome_sync_ratings")),
+            "scrobble": bool(st.config.get("navidrome_scrobble"))}
+    if owner == "admin":
+        return {**base, "settings_login": True,
+                "username": str(st.config.get("navidrome_user") or ""),
+                "enabled": bool(st.config.get("navidrome_user") and st.config.get("navidrome_pass")),
+                "has_password": bool(st.config.get("navidrome_pass")),
+                "last_error": None, "last_sync_at": None}
+    link = st.db.get_link(owner, "navidrome") or {}
+    return {**base, "settings_login": False,
+            "username": str(link.get("username") or ""),
+            "enabled": bool(link.get("enabled")),
+            "has_password": bool(str(link.get("secret") or "")),
+            "last_error": link.get("last_error"), "last_sync_at": link.get("last_sync_at"),
+            "plays_pulled": st.db.nd_play_total(owner)}
+
+
+@account_bp.route("/api/account/navidrome", methods=["GET", "POST"])
+@login_required
+def api_account_navidrome():
+    data = _body() if request.method == "POST" else {}
+    owner, err = _owner(data)
+    if err:
+        return err
+    if request.method == "POST":
+        _check_csrf()
+        if owner == "admin":
+            return jsonify(ok=False, error="The admin's Navidrome login is set in "
+                                           "Settings → Integrations."), 400
+        pwd = str(data.get("password") or "")
+        secret = None
+        if pwd and pwd != _MASK:
+            secret = pwd
+        elif data.get("clear_password"):
+            secret = ""
+        username = data.get("username")
+        enabled = data.get("enabled")
+        state().db.set_link(owner, "navidrome",
+                            enabled=None if enabled is None else bool(enabled), secret=secret,
+                            username=None if username is None else str(username).strip()[:200])
+    return jsonify(ok=True, **_nd_view(owner))
+
+
+@account_bp.route("/api/account/navidrome/test", methods=["POST"])
+@login_required
+def api_account_navidrome_test():
+    """Check a login against the Navidrome server (the stored password when the
+    form still shows it masked)."""
+    _check_csrf()
+    data = _body()
+    owner, err = _owner(data)
+    if err:
+        return err
+    from ...integrations.navidrome_accounts import check_login, creds, server_url
+    url = server_url(state().config)
+    if not url:
+        return jsonify(ok=False, error="No Navidrome server is configured."), 400
+    user = str(data.get("username") or "").strip()
+    pwd = str(data.get("password") or "")
+    if not user or not pwd or pwd == _MASK:
+        login = creds(state().db, state().config, owner)
+        if owner != "admin" and login is None:
+            link = state().db.get_link(owner, "navidrome") or {}
+            login = (url, str(link.get("username") or ""), str(link.get("secret") or ""))
+        if login is None or not (login[1] and login[2]):
+            return jsonify(ok=False, error="Enter a username and password first."), 400
+        _url, user_s, pwd_s = login
+        user = user or user_s
+        pwd = pwd_s if (not pwd or pwd == _MASK) else pwd
+    error = check_login(url, user, pwd)
+    return jsonify(ok=error is None, message=f"Connected as {user}." if error is None else None,
+                   error=error)
+
+
+@account_bp.route("/api/account/navidrome/sync", methods=["POST"])
+@login_required
+def api_account_navidrome_sync():
+    """Sync this account with its Navidrome user now: ratings and stars when
+    those syncs are on, and play counts."""
+    _check_csrf()
+    data = _body()
+    owner, err = _owner(data)
+    if err:
+        return err
+    st = state()
+    from ...config import navidrome_active
+    from ...integrations.navidrome_accounts import creds
+    if not navidrome_active(st.config):
+        return jsonify(ok=False, error="Navidrome is not used (standalone mode)."), 400
+    if creds(st.db, st.config, owner) is None:
+        return jsonify(ok=False, error="Link a Navidrome login and turn it on first."), 400
+    from ...integrations.play_sync import pull_play_counts
+    from ...integrations.rating_sync import sync_ratings
+    from ...integrations.star_sync import sync_stars
+    results, errors = {}, []
+    jobs = [("plays", pull_play_counts, True),
+            ("ratings", sync_ratings, st.config.get("navidrome_sync_ratings")),
+            ("stars", sync_stars, st.config.get("navidrome_star_sync"))]
+    for name, fn, on in jobs:
+        if not on:
+            continue
+        try:
+            res = fn(st.db, st.config, owner)
+        except Exception as exc:
+            res = {"ok": False, "error": str(exc)}
+        results[name] = res
+        if not res.get("ok", True):
+            errors.append(f"{name}: {res.get('error')}")
+    from ...integrations.navidrome_accounts import scrub
+    error = scrub("; ".join(errors)) or None
+    for res in results.values():
+        if isinstance(res, dict) and res.get("error"):
+            res["error"] = scrub(res["error"])
+    if owner != "admin":
+        st.db.note_link_result(owner, "navidrome", error)
+    return jsonify(ok=not errors, results=results, error=error, **_nd_view(owner))
+
+
+@account_bp.route("/api/account/navidrome/accounts")
+@login_required
+def api_account_navidrome_accounts():
+    """Admin: every account's Navidrome link, for the Settings overview."""
+    if session.get("role") != "admin":
+        return jsonify(ok=False, error="Forbidden."), 403
+    db = state().db
+    rows = [{"owner": "admin", "username_here": admin_username() or "admin", "role": "admin"}]
+    rows += [{"owner": f"player:{p['id']}", "username_here": p["username"],
+              "role": p.get("role") or "player"} for p in db.list_players()]
+    return jsonify(ok=True, accounts=[{**r, **_nd_view(r["owner"])} for r in rows])

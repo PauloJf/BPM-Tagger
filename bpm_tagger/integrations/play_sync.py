@@ -18,17 +18,19 @@ from .star_sync import _match_remote_to_local
 log = logging.getLogger(__name__)
 
 
-def pull_play_counts(db, config: dict) -> dict:
+def pull_play_counts(db, config: dict, owner: str = "admin") -> dict:
     """One full pull. Returns a counts dict for the UI toast:
     ``{ok, remote_songs, matched, updated, unmatched_remote}`` or
     ``{ok: False, error}`` when the remote can't be reached."""
-    url = str(config.get("navidrome_url", "")).rstrip("/")
-    user = str(config.get("navidrome_user", ""))
-    pwd = str(config.get("navidrome_pass", ""))
-    if not (url and user and pwd):
-        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."}
+    # Step 8 (D4): each account syncs with its own Navidrome user.
+    from .navidrome_accounts import creds
+    login = creds(db, config, owner)
+    if login is None:
+        return {"ok": False, "error": "Navidrome URL, username and password must be configured first."
+                if owner == "admin" else "This account has no Navidrome login linked."}
     if not navidrome_active(config):
         return {"ok": False, "error": "Standalone mode: Navidrome is not used. Switch Server mode to Companion to sync."}
+    url, user, pwd = login
 
     try:
         remote_songs = list(iter_all_songs(url, user, pwd))
@@ -44,7 +46,7 @@ def pull_play_counts(db, config: dict) -> dict:
                         int(song.get("playCount") or 0),
                         song.get("played") or None,   # OpenSubsonic last-played timestamp
                         song.get("id") or None))
-    updated = db.set_play_counts(updates)
+    updated = db.set_owner_play_counts(owner, updates)
 
     matched_ids = {s.get("id") for s in matched.values()}
     counts = {"ok": True, "remote_songs": len(remote_songs),
