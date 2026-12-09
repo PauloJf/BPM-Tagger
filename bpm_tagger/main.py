@@ -8,7 +8,7 @@ import time
 
 from .bpm.pipeline import ScanProgress
 from .bpm.tags import write_bpm_tag
-from .config import build_config, load_settings_override, settings_file_path
+from .config import build_config, effective_server_mode, load_settings_override, settings_file_path
 from .scan.scanner import BPMTagger
 
 log = logging.getLogger(__name__)
@@ -69,6 +69,13 @@ def main():
     if config.get("subsonic_enabled") and not config["enable_ui"]:
         log.warning("SUBSONIC_ENABLED=true has no effect: the Subsonic API rides the web "
                     "server, so it also needs ENABLE_UI=true.")
+
+    server_mode = effective_server_mode(config)
+    log.info("Server mode: %s%s", server_mode,
+             "" if server_mode == "companion" else " (Navidrome not used)")
+    if server_mode == "standalone" and config["enable_ui"] and not config.get("subsonic_enabled"):
+        log.info("Standalone mode with the Subsonic API off: only the web UI can play music. "
+                 "Enable it (Settings → Integrations, or SUBSONIC_ENABLED=true) for Subsonic apps.")
 
     if config["enable_ui"]:
         from .web.app import start as web_start

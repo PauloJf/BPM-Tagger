@@ -1,149 +1,404 @@
-# Plan: Libraries, user permissions and per-account 2FA
+# Plan: Song pool, user libraries, duplicates, and running without Navidrome
 
 > Current status of all plans is tracked in [STATUS.md](STATUS.md).
 
-Status: **Proposal** (2026-10-26). Nothing built.
+Status: **Proposal, rev. 2** (2026-12-09), open questions decided (see
+[Decisions](#decisions-2026-12-09)). Nothing built. Rev. 1 (2026-10-26) made
+each folder an access boundary ("a member sees only their folders"). Rev. 2 drops
+that: **folders feed one shared pool, and each account has its own library drawn
+from the pool.** The roles and 2FA steps of rev. 1 are kept, unchanged, under
+[Later: accounts](#later-accounts).
 
-## Where we are
+## Why
 
-- **One music folder.** `MUSIC_DIR` is a single root: `scan/scanner.py` walks it
-  (`os.walk`) and the watcher schedules it; `web/state._assert_in_music_dir` is the
-  one path check; about 20 files reference it.
-- **Accounts.** The admin lives in `settings.json` (username, password hash, and
-  the only TOTP secret plus recovery hashes). Named player users live in the
-  `players` table (`username`, `password_hash`, `full_access`, `enabled`,
-  `accent_hue`, `listen_mode`). A shared Guest login (`RUN_PASSWORD`) has no row.
-- **Scope is by playlist.** A non-full-access player sees only the tracks of the
-  playlists in `player_playlists` (`get_run_candidates_for_playlists`, …). The
-  phase-5 plan calls this "an organizational boundary, not a security one":
-  `_PLAYER_ALLOWED` in `web/app.py` is a default-deny allowlist of *endpoints*,
-  not a filter on *data*.
-- **The flaw in playlist scope.** A new file is invisible to a scoped player until
-  someone adds it to one of their playlists.
+1. **Navidrome optional.** BPM Tagger works alongside Navidrome when one is
+   configured. On a small box it can *replace* it, so you don't run two servers that
+   index the same files. Navidrome is chosen at configuration time, not as a runtime
+   failover: a client points at one server.
+2. **One pool, many libraries.** Music arrives from several folders. Each song is
+   stored, analysed and tagged once. Each account sees its own library with its own
+   stars, ratings and plays.
+3. **Duplicates handled in two layers.** *Logical* dedup is automatic: copies of
+   one song act as one song. *Physical* cleanup is a separate, optional tool: see
+   the candidates, compare them, keep the best file, and have every library point
+   to it.
+4. **One place for new music.** One folder is the *main* folder. Music Grabber
+   writes there today by dropping files. Later it uploads through an API, and the
+   upload goes into the requesting user's library.
 
-## Goals and non-goals
+## Where we are (2026-12)
 
-**Goals**
-1. **Libraries:** several music folders, each assignable to accounts, so a member
-   sees only their folders and the admin sees everything.
-2. **Sharing without copies:** two accounts can have the same song with one file
-   on disk and one track row.
-3. **Real permissions:** roles, a hard (server-enforced) data boundary, 2FA on
-   every account, self-service password change.
-
-**Non-goals:** no symlink/hardlink tricks and no moving of files behind the
-user's back; no change to ratings, plays, journal or queue state (already
-per-account); no Subsonic changes (its fate is open, see questions).
+- **One folder.** `MUSIC_DIR` is a single root: `scan/scanner.py` walks it with
+  `os.walk`, the watcher schedules it, `web/state._assert_in_music_dir` is the path
+  check, and about 20 files reference it. Subsonic `dir-` ids hash paths relative
+  to it.
+- **Navidrome is already optional at runtime.** `hooks.library_changed`, every
+  `PeriodicSync` job and the playlist source check `navidrome_configured()` and
+  do nothing without credentials. With Navidrome unconfigured and
+  `SUBSONIC_ENABLED=true`, BPM Tagger already serves Subsonic clients alone, for
+  a single user.
+- **Per-account state exists.** `track_ratings(owner, track_id)` (stars are
+  rating ≥ 4), `play_events(owner, …)`, `runs`, `run_stats_owner`, `player_state`,
+  `subsonic_play_queue`, `subsonic_credentials`. The `owner` key is
+  `'admin' | 'player:<id>'`.
+- **Scope is by playlist.** A non-full-access player sees the tracks of their
+  `player_playlists`. Every `db/subsonic.py` query takes `scope` (a list of
+  playlist ids, or `None`), via `scope_sql()`. A new file is invisible to a scoped
+  player until someone adds it to a playlist.
+- **Duplicates.** `db.get_duplicates()` groups tracks by normalised artist + title
+  **or** ISRC (union-find). "Not a duplicate" stores a group signature in
+  `dismissed_dupes`. Resolving a group means trashing a file (`trash.py` moves it to
+  `<data>/trash`, outside the music folder).
+- **Identity gaps.** `tracks` is one row per file (`file_path UNIQUE`).
+  `play_events.file_path` and `playlist_tracks.matched_file_path` refer to tracks by
+  **path**, not id. `file_hash` is `size:mtime`, which can't identify copies.
+  Subsonic song ids are `tr-<tracks.id>`.
+- **Grabber link.** `integrations/music_grabber.py` sends requests (attributed to an
+  account through `who`) and links a finished file, a path relative to
+  `music_dir`, to its playlist row.
 
 ## Concepts
 
-**Library.** A named root folder (`libraries(id, name, path)`). Roots must be
-disjoint: no root inside another, compared after `realpath`; rejected at save time.
-A file's *home library* is the root its path sits under, stored as
-`tracks.library_id` so scoping is an indexed lookup. `MUSIC_DIR` becomes the first
-library ("Music") on upgrade, so a single-folder install is unchanged.
+### Folders and the pool
 
-**Membership (sharing).** `track_libraries(track_id, library_id)` holds *extra*
-grants ("also visible in Kids"). A track is visible to an account when its home
-library or any extra library is one of the account's libraries. The admin sees one
-row per track, with a badge listing its libraries. Cleanup is in Python (no FKs in
-this codebase), like `player_playlists`.
+```
+music_folders(id, name, path, is_main, enabled, created_at)
+tracks.folder_id   -- the folder the file sits under (indexed)
+```
 
-**Account scope.** An account has a set of libraries (none assigned = all, so
-today's accounts keep working) and an optional playlist set that **narrows** it
-(`visible = libraries ∩ playlists`). Existing scoped players keep exactly today's
-behaviour: all libraries plus their playlists. Libraries are the security
-boundary; the playlist set is a convenience filter.
+- Folders are **sources only, never access boundaries.** Roots must be disjoint
+  (none inside another, compared after `realpath`). That's checked when saving.
+- **Exactly one main folder.** Grabbed and uploaded files, and the optional
+  "consolidate" action, write there using the existing `path_template.py`. When
+  upgrading, `MUSIC_DIR` becomes folder 1, main, named "Music", so a single-folder
+  install keeps working unchanged.
+- **Disabling or removing a folder hides it and keeps its history (D6).** Its
+  tracks leave the pool, because pool queries join enabled folders, but their rows,
+  plays, ratings and library entries stay as they are. Re-enabling the folder
+  brings everything back. *Forget folder* is a separate, confirmed action: it marks
+  the tracks `deleted` and drops their library items. Files are never touched.
+- **An offline mount is not a deletion.** If a folder's root is missing or empty at
+  scan time (an unmounted drive, a NAS that is down), the scanner marks the folder
+  *offline* and skips it, instead of marking thousands of tracks deleted. It comes
+  back on its own when the root reappears.
+- **The pool** is every live, *canonical* track in every enabled folder (see
+  below). The admin and any account with the "all" rule see the whole pool.
 
-**Roles.** Three presets, no free-form ACL:
+### Song identity and logical dedup
 
-| Role | Can |
+One row per file stays, since BPM, tags, waveform and loudness are all per file.
+Copies of the same song are linked rather than collapsed:
+
+```
+tracks.canonical_id   -- NULL = this row is the song; else the row it is a copy of
+track_aliases(old_id PRIMARY KEY, new_id, reason, created_at)
+```
+
+- **Pool queries show canonical rows only** (`canonical_id IS NULL`). A copy stays
+  in the database (so the scanner doesn't rediscover it) but is never listed,
+  picked, counted or streamed in its own right.
+- **Everything per account refers to the canonical id:** library items, ratings,
+  plays, playlist matches and queues. Linking a copy *moves* its references to the
+  canonical row (see [Repointing](#repointing)).
+- **Automatic linking needs strong evidence.** Either the same ISRC with durations
+  within 2 s, or matching Chromaprint fingerprints (D3). Artist + title alone is
+  never enough: remixes, live versions and radio edits share it. Weak matches go to
+  the [Duplicates](#physical-cleanup-the-duplicates-workbench) review list, as today.
+- **Fingerprints (D3).** Each file is fingerprinted with `fpcalc` (first 120 s), and
+  the result is stored as `tracks.fingerprint` plus `fingerprint_hash`, the file hash
+  it was computed from. This happens during analysis: the audio is already being
+  decoded for BPM, so it costs little, and existing libraries get a one-off
+  background pass with progress on the activity feed. The same recording encoded
+  differently yields *similar* fingerprints, not identical ones. So fingerprints
+  only *confirm* candidate pairs: pairs from the existing artist + title / ISRC
+  grouping, or with durations within 2 s and the same first fingerprint block. A pair
+  is linked when the bit-error rate over the overlapping part is under a threshold
+  (tuned on real copies, starting around 0.15). That avoids comparing every pair in
+  the library. Same fingerprint with durations that differ a lot (a radio edit or an
+  extended mix) → review, never auto-link.
+- **Choosing the canonical copy.** The best copy wins: lossless before lossy, then
+  higher bitrate, then a locked or reviewed BPM, then the main folder, then fuller
+  tags. It can be overridden by hand.
+- **`track_aliases`** keeps old ids working. A `tr-<old>` that a Subsonic client or
+  the iOS app cached still resolves, a queue snapshot holding an old track still
+  plays, and a merge can be undone.
+
+### User libraries
+
+An account's library is **rules plus exceptions**, computed in SQL:
+
+```
+library_rules(owner, kind, ref)     -- kind: all | folder | playlist ; ref = folder/playlist id
+library_items(owner, track_id, state, added_at, via)
+                                    -- state: added | removed ; via: manual | request | upload | import
+PRIMARY KEY (owner, track_id) on library_items
+```
+
+`visible(owner) = (rules ∪ added items) − removed items`, canonical tracks only.
+
+| Today's account | Becomes |
 |---|---|
-| **admin** | everything: tagging, settings, users, libraries, delete |
-| **member** | browse, play (Run and Listen), rate, own queue and journal, inside their libraries |
-| **kiosk** | play only: no ratings, no saved queue; replaces the shared Guest login |
+| admin | rule `all` |
+| member, or a full-access player | rule `all` |
+| playlist-scoped player | one `playlist` rule for each of their `player_playlists` |
+| new account | **the admin chooses on the create form (D2):** *Everything* (`all`), *Empty*, or *Specific folders/playlists* (`folder` / `playlist` rules) |
 
-`listen_mode` (off / on / default / only) stays as a per-account option for now.
+**Who edits a library (D1):**
 
-**Two-factor.** TOTP secret and recovery-code hashes move per account (columns on
-the account table). The two-step login that exists for the admin
-(`api/auth.py`, `web/totp.py`) is generalised. A setting chooses the policy:
-*optional* (default), *required for admin*, *required for everyone*. The admin can
-reset an account's 2FA.
+| Role | Sees the pool? | Edits own library |
+|---|---|---|
+| admin | yes, always | edits every account's rules and items |
+| member | yes: a **Pool** view (Library page filter "All music" vs "My library") | yes: "Add to my library" / "Remove" on any track, album or selection |
+| player (kiosk) | no | no: only what the admin assigns |
 
-## Enforcement
+The rules themselves (all / folder / playlist) are admin-only. A member's own edits
+are always `library_items`.
 
-One scope object per request, from the session: `visible_libraries(owner)` →
-`None` (all) or a list of ids.
+This keeps every existing account exactly as it is, removes the "new file is
+invisible" problem (use a `folder` or `all` rule), and allows a hand-curated
+library ("Add to my library" / "Remove from my library" on any pool track).
+A `removed` item stops a rule from bringing a song back.
 
-- **Queries.** Every track-returning query takes it: whole-library queries
-  (`get_run_candidates(None)`, `get_listen_library`, the Library table, search,
-  artists and albums, related and similar, stats leaderboards). The Subsonic
-  `scope` parameter (if the API stays) is the same hook.
-- **Paths.** `_assert_in_music_dir(path)` becomes `_assert_in_library(path)`: the
-  path must be under *some* root, and for non-admins the track must be visible.
-  Covers audio streaming, images, lyrics, loudness, waveform.
-- **Playlists** stay admin-owned and global; their entries are filtered by the
-  viewer's scope, so counts differ per viewer.
-- **Safety net.** A parametrised test over every endpoint in `_PLAYER_ALLOWED`:
-  an account limited to library A cannot read, stream or list a track from
-  library B. A new endpoint without a scope check fails it.
+- **Scope object.** One `LibraryScope` per request, built from the session,
+  replaces the playlist-id list everywhere it's passed today: the `scope_sql()` hook
+  in `db/subsonic.py`, the Run and Listen queue builders, Library, search, artists,
+  albums, Related and Similar, stats. It renders as one `EXISTS (…)` clause. Should
+  a large pool make it slow, the visible set can later be cached in a table.
+- **Paths.** `_assert_in_music_dir` becomes `_assert_in_pool(path)`: the path must
+  be under an enabled folder, and for non-admin accounts the track must be visible
+  to them. This covers audio, images, lyrics, loudness and waveform.
+- **Shared tags.** Tag edits change the file, and the file is shared. That's
+  intended. Per-user tag overrides are a non-goal.
+- **Playlists (D5).** A new `playlists.owner` column: `NULL` = admin/global, as today,
+  or `player:<id>` for a member's own playlist. Also `playlists.shared`: 0 = private
+  (the default for member playlists), 1 = visible to other accounts. Members create,
+  edit and delete only their own local playlists. Navidrome-source playlists stay
+  admin/global. Every viewer sees a playlist's entries filtered by their own scope,
+  so a shared playlist never leaks tracks outside the viewer's library. Subsonic
+  `createPlaylist` / `updatePlaylist` / `deletePlaylist` open up to members for their
+  own playlists, and `public` maps to `shared`. A `playlist` library rule may point
+  only at a global or shared playlist.
 
-## Duplicates across libraries
+### Repointing
 
-Two separate files for the same song (found by the existing normalised
-artist+title/ISRC match) in different libraries stay separate tracks. The
-Duplicates page resolves a cross-library pair as *keep one file, soft-delete the
-other (trash), add both libraries to the survivor*, which converts two copies into
-one shared track. Within one library it behaves as it does today.
+Any merge (logical link, canonical swap or physical delete) runs one routine,
+`identity.repoint(old_id, new_id)`, in one transaction:
+
+| Table | Action |
+|---|---|
+| `library_items` | move; on conflict keep the earliest `added_at` |
+| `track_ratings` | move; on conflict per account keep the **higher** rating, and `disliked` if either copy was disliked |
+| `play_events` | rewrite `track_id` (new column, see step 2) |
+| `playlist_tracks.matched_file_path` | rewrite to the new path |
+| `subsonic_play_queue`, `player_state` | left alone; resolved through `track_aliases` when read |
+| `grabber_requests.path` | rewrite |
+| `track_aliases` | insert `old → new`; existing aliases that point at `old` are re-pointed to `new` |
+
+### Physical cleanup: the Duplicates workbench
+
+An extension of today's Duplicates page. Nothing happens to files without an
+explicit action.
+
+- **Lists:** *Linked copies* (auto or manual, each wasting disk), *Possible
+  duplicates* (weak matches, as today), *Dismissed*.
+- **Compare:** side by side: format, bitrate, size, duration, folder, BPM per
+  detector, tags, waveform, and an A/B player at one position.
+- **Actions per group:**
+  - *Same song*: link without touching files (logical only).
+  - *Keep this one*: make it canonical, repoint, trash the others (`trash.py`; still
+    recoverable until purged).
+  - *Replace*: a better file appears (e.g. FLAC for an MP3). It becomes canonical,
+    every library picks it up through repointing, and the old one goes to the trash.
+  - *Consolidate*: move the kept file into the main folder using the path template.
+    The app updates `file_path` and `folder_id` in place, so ratings, plays and BPM
+    are kept. This answers rev. 1's "moved files" question for moves the app makes.
+  - *Not a duplicate*: dismiss, as today.
+- **Bulk:** "keep the best copy in every linked group", with a dry-run summary
+  first (files, bytes freed, libraries affected).
+
+### Navidrome modes
+
+One setting, `server_mode`:
+
+- **`companion`**: Navidrome configured. Rescan hook and Navidrome playlists as
+  today. **Sync is per account (D4):** each account can link its own Navidrome
+  login, and its stars, ratings and play counts sync with that Navidrome user. The
+  admin's existing settings become the admin account's link. Navidrome isn't told
+  about BPM Tagger's per-user libraries. Sync only touches tracks both sides know
+  (matched by `nd_song_id`, which is the same for every Navidrome user).
+
+  What per-account sync needs, since today it is single-user by design:
+  - `navidrome_links(owner PRIMARY KEY, username, password, enabled, last_sync_at,
+    last_error)`. The password is stored readable, because Subsonic token auth needs
+    it, like `subsonic_credentials.password`. It is masked in the UI and never sent to
+    a browser. Members link their own account in their profile; the admin can link
+    anyone's.
+  - **Per-account baselines.** The star baseline moves from `tracks.starred_base`
+    (global) to the per-account `track_ratings` row, which already has `rating_base`.
+    The admin's existing baselines are copied over once.
+  - **Per-account play counts.** Pulled counts go to
+    `nd_play_counts(owner, track_id, play_count, last_played)`, not
+    `tracks.play_count`. That column stays as the admin's value for existing readers,
+    the same pattern as the `tracks.starred` projection.
+  - `PeriodicSync` loops over enabled links, one account at a time, with per-account
+    errors on the Settings page. A failing link never blocks the others.
+  - Scrobbles go to the playing account's own Navidrome user (as ListenBrainz does
+    today).
+- **`standalone`**: no Navidrome. Requires the Subsonic API, turns the sync jobs
+  off and hides their settings. Play counts shown to an account come from their own
+  `play_events` (`tracks.play_count` remains the companion-mode pull).
+
+`auto` (the default) picks `companion` when Navidrome credentials are set, and
+otherwise `standalone`. It's a config mode, not a health check.
+
+**Gaps to close for standalone** (checked against what Navidrome clients actually
+call):
+- `getMusicFolders` returns one fixed folder. It should return **"My library"**
+  (the account's scope) and, for accounts with the `all` rule, **"All music"**, and
+  honour `musicFolderId` on list, search and random calls. These are *views*, not
+  disk folders, so clients see libraries rather than mount points.
+- `getUser` and `getUsers`: report the real folder list and roles.
+- Folder browsing (`getIndexes` / `getMusicDirectory`, `dir-` ids): one top-level
+  directory per pool folder, with ids hashed from `folder_id` + relative path.
+- Not planned: podcasts, internet radio, shares, jukebox, video.
+
+### Getting music in: the main folder and the ingest API
+
+- **Now (file drop):** Music Grabber writes into the main folder, and the watcher
+  picks the file up. When a finished `grabber_requests` row is linked, the track is
+  added to the requesting account's library (`via = 'request'`).
+- **Ask the pool first:** before sending a request to the grabber, look the song up
+  in the pool (ISRC, then normalised artist + title). If it's already there, just
+  add it to the requester's library. Nothing is downloaded.
+- **Later (upload):** `POST /api/v1/ingest` with an API key scoped `ingest`. It takes
+  a multipart file, optional metadata and an optional `for_owner`. It writes into the
+  main folder using the path template and analyses the file right away (BPM, tags,
+  loudness). It runs the identity check: a strong match becomes a copy of the existing
+  song, or the new canonical if it's better. Then it adds the track to the requester's
+  library and returns `{track_id, canonical_id, linked}`. This needs a matching change
+  in Music Grabber.
+
+## Core vs optional
+
+- **Core** (`scan/`, `db/`, root modules): `music_folders`, the multi-root scanner and
+  watcher, `folder_id`, `canonical_id`, `track_aliases`, auto-linking by ISRC +
+  duration, `repoint`. Single-user installs benefit from all of it, and none of it
+  imports `web/` or `integrations/`.
+- **Fingerprinting** is core identity, but the core doesn't require it: `fpcalc` is
+  installed in both Docker images (the `libchromaprint-tools` package, about 1 MB) and
+  called by subprocess, with no Python dependency. When it's missing (a bare local
+  install, the core-only CI job), linking falls back to ISRC + duration, and the
+  tests that need it are skipped. A `FINGERPRINT_ENABLED` toggle, on by default in
+  Docker, allows turning it off on slow hardware.
+- **Optional** (`web/`, `integrations/`): libraries and scope, the Duplicates
+  workbench, the ingest API, `server_mode`, Subsonic folder views, member playlists,
+  and per-account Navidrome links.
+- `tests/test_core_isolation.py` stays green, and new core tests get
+  `pytest.mark.core`.
 
 ## Steps
 
-Each ships alone.
+Each step ships alone and leaves existing installs behaving the same.
 
-1. **Libraries in the core** *(smallest, admin-visible only).* `libraries` table,
-   `tracks.library_id` + backfill, multi-root scanner and watcher,
-   `_assert_in_library`, Settings → Libraries (add / rename / remove, with the
-   overlap check), a library filter on the Library page. Docker docs for several
-   mounts. No account changes. Core-isolation test stays green (libraries live in
-   `scan/` and `db/`, scoping in `web/`).
-2. **Library scope for accounts.** Assign libraries to a player user; enforcement
-   as above; the isolation test. Playlist assignment becomes the narrowing filter.
-3. **Sharing.** `track_libraries`, a *Share to library* action on a track or a
-   selection, the admin badge, the cross-library Duplicates resolution.
-4. **Roles.** member / kiosk presets; migrate `RUN_PASSWORD` to a kiosk account
-   (same hash, named "guest") instead of a rowless login.
-5. **Per-account 2FA** and the policy setting; self-service password change; a
-   session list with revoke.
-6. **Admin into the account table** *(optional, later).* Removes the special case
-   in `settings.json`.
+1. **Standalone mode, explicit.** ✅ Built 2026-12-09 on `feature/standalone-mode`.
+   `server_mode` (auto / companion / standalone) with `config.navidrome_active()` as
+   the one gate (rescan hook, manual and background syncs, scrobble forwarding,
+   Navidrome playlist source). Settings show the mode and hide the Navidrome settings
+   in standalone, and the README documents running without Navidrome. *Correction to
+   rev. 2:* play counts needed no change. `tracks.play_count` is already bumped
+   locally on every play (web player and Subsonic scrobble), so it works without
+   Navidrome. Per-account counts from `play_events` belong to step 5.
+2. **Identity groundwork (core).** Add `play_events.track_id` (filled from
+   `file_path`, written on every new play) and make readers use it. Add
+   `track_aliases` and resolve through it on `tr-` lookups and queue loads. App-made
+   moves update rows in place. No visible change.
+3. **Multiple folders (core).** `music_folders`, `tracks.folder_id` (filled in),
+   multi-root scanner and watcher, `_assert_in_pool`, Settings → Folders (add,
+   rename, remove, set main, overlap check), a folder filter on the Library page,
+   folder-aware Subsonic `dir-` ids, Docker docs for several mounts. `MUSIC_DIR`
+   becomes folder 1 (main).
+4. **Logical dedup with fingerprints.** `fpcalc` in both images,
+   `tracks.fingerprint`, fingerprinting during analysis plus a one-off backfill
+   pass, `canonical_id`, auto-linking (ISRC + duration, or a fingerprint match), the
+   canonical-choice rule, `repoint`, pool queries filtering out copies. The first
+   linking pass runs only after the backfill finishes. It ends with a summary on
+   the Duplicates page so you can review what was linked, and any link can be undone.
+5. **User libraries.** `library_rules`, `library_items`, `LibraryScope` everywhere
+   (web and Subsonic), migration of existing accounts, the member Pool view with
+   "Add to / Remove from my library" (D1), the admin rule editor and the
+   create-account library choice (D2), an endpoint-wide leak test (an account cannot
+   list, stream or read a track outside its scope), and Subsonic "My library" /
+   "All music" folders.
+6. **Member playlists (D5).** `playlists.owner` and `shared`, member create, edit
+   and delete in the SPA and over Subsonic, and per-viewer filtering of entries.
+7. **Duplicates workbench.** Compare view (with the fingerprint similarity), Keep,
+   Replace, Consolidate, the bulk dry-run, and trash integration.
+8. **Per-account Navidrome sync (D4).** `navidrome_links`, per-account star baselines
+   and play counts, per-account scrobbles, `PeriodicSync` looping over links,
+   migration of the admin's settings into the admin's link.
+9. **Grabber flow per user.** Check the pool before requesting, and add finished
+   requests to the requester's library.
+10. **Ingest API** (with Music Grabber). `POST /api/v1/ingest` and its key scope.
+
+Steps 1–3 can be built in any order. 4 needs 2. 5 needs 2 and is simpler after 4.
+6 and 9 need 5. 7 needs 4. 8 needs 2 and is independent of the rest.
+
+## Later: accounts
+
+Unchanged from rev. 1, and separate from this plan: role presets (admin / member /
+kiosk; migrate the shared `RUN_PASSWORD` guest to a kiosk account), per-account TOTP
+with a policy setting (optional / required for admin / required for all),
+self-service password change, a session list with revoke, and eventually moving the
+admin into the account table.
 
 ## Verification
 
-Backend: `pytest -q`, `ruff check bpm_tagger/ tests/`, and the isolation test.
-Frontend: typecheck, `npm test`, build. Manual: two accounts with disjoint
-libraries on a copy of a real database, checking Library, Run, Listen, search,
-stats, direct audio URLs and the Related panel for leaks. User-facing steps update
-`README.md` and `DOCKERHUB_README.md` with the commit.
+Backend: `pytest -q`, `ruff check bpm_tagger/ tests/`, the core-isolation test, and
+the core-only CI job. Frontend: typecheck, `npm test`, build. Per step, on a copy of
+a real database:
+
+- **Steps 2–4:** the counts of ratings, plays and playlist matches before and after
+  match exactly, and a cached `tr-<old>` still streams.
+- **Step 3:** a single-folder install is unchanged.
+- **Step 5:** with two accounts and disjoint libraries, check Library, Run, Listen,
+  search, stats, Related, direct audio URLs and Subsonic (Symfonium, Feishin, the
+  iOS app) for leaks.
+- **Step 6:** a dry run matches what the action actually does, and every trashed
+  file is recoverable.
+
+User-facing steps update `README.md`, `DOCKERHUB_README.md` and `CHANGELOG.md` in
+the same commit. Step 1 also changes the positioning in `CLAUDE.md` (from "companion,
+never a replacement" to "companion or standalone").
 
 ## Risks
 
-- **Leaks.** The risk is an endpoint that returns track data without a scope.
-  Mitigation: the single scope object and the endpoint-wide test.
-- **Breadth.** `MUSIC_DIR` is used in about 20 files; step 1 touches the scanner,
-  trash, path templates, image and lyrics handlers.
-- **Existing installs.** Migration must leave a single-folder install and every
-  existing player user behaving identically.
+- **Wrong auto-links.** These merge plays and ratings across different recordings.
+  Mitigation: strong evidence only, aliases make it reversible ("unlink" restores
+  the copy and moves back the references made since), and the first-pass summary.
+- **Leaks.** An endpoint returns track data without a scope. Mitigation: one scope
+  object and the endpoint-wide test. A new endpoint in `_PLAYER_ALLOWED` without a
+  scope check fails it.
+- **Breadth.** `MUSIC_DIR` appears in about 20 files, and scope reaches every
+  track query.
+- **Speed.** The scope is an `EXISTS` subquery on every query. It needs measuring
+  on a 50k-track pool, with a materialised visible set held in reserve.
+- **Fingerprint backfill.** One decode of 120 s per file across the whole library:
+  hours on a big library on a small CPU. It runs in the background, throttled, can be
+  resumed, and is skipped for files whose `fingerprint_hash` still matches. The
+  threshold needs tuning on real copies before auto-linking goes on.
+- **Stored Navidrome passwords.** Per-account links keep readable passwords in the
+  database (Subsonic token auth requires it). The DB file's permissions matter more,
+  and the README should say so.
+- **Positioning.** Standalone mode makes BPM Tagger a full music server, with all
+  the support that brings. The README should say plainly what isn't covered.
 
-## Open questions
+## Decisions (2026-12-09)
 
-- **Moved files.** The key is `file_path`; a move across libraries looks like a
-  new track. `file_hash` is `size:mtime`, which a move preserves, so rename
-  detection may be cheap, but it is unverified. Needed so ratings and plays
-  survive "move to library".
-- **Admin in the account table:** step 6 now, or leave it?
-- **Members and playlists:** may a member create their own local playlists (today
-  playlist writes are admin-only)?
-- **Subsonic:** if it stays, library scope must reach `db/subsonic.py`.
-- **2FA policy default:** optional, as proposed?
-- **Guest migration:** auto-create the kiosk account from `RUN_PASSWORD`, or ask?
+| # | Question | Decision |
+|---|---|---|
+| D1 | Who adds to a library? | **Members** browse the whole pool and add or remove songs in their own library. **Players** (kiosk) never see the pool, only what the admin assigns. The admin edits anyone's rules and items. |
+| D2 | A new account's library | **The admin picks when creating the account:** *everything* (`all` rule), *empty*, or *specific folders/playlists*. No silent default. |
+| D3 | Fingerprinting | **From the start.** Chromaprint (`fpcalc`) is a strong auto-link signal in step 4, not a late extra. |
+| D4 | Navidrome sync with several users | **Per account.** Each account can hold its own Navidrome login. Stars, ratings and play counts sync between that account and its Navidrome user. |
+| D5 | Member playlists | **Yes, private by default.** Members own their local playlists and can share them. Admin playlists stay global. |
+| D6 | Removed or disabled folder | **Keep history, hide tracks.** Rows, plays, ratings and library entries stay, and re-enabling the folder brings everything back. A separate *Forget folder* action purges. |

@@ -22,6 +22,7 @@ silently dropped — same contract as the star sync.
 
 import logging
 
+from ..config import navidrome_active
 from .navidrome import iter_all_songs, resolve_id, set_rating
 from .star_sync import _match_remote_to_local
 
@@ -59,6 +60,8 @@ def sync_ratings(db, config: dict) -> dict:
     pwd = str(config.get("navidrome_pass", ""))
     if not (url and user and pwd):
         return {"ok": False, "error": "Navidrome URL, username and password must be configured first."}
+    if not navidrome_active(config):
+        return {"ok": False, "error": "Standalone mode: Navidrome is not used. Switch Server mode to Companion to sync."}
 
     try:
         remote_songs = list(iter_all_songs(url, user, pwd))

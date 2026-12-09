@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Toggle } from "../Toggle";
 import MusicGrabberSettings from "../MusicGrabberSettings";
 import SubsonicSettings from "../SubsonicSettings";
@@ -58,6 +59,59 @@ export function NotificationsCard() {
         </form>
       </div>
     </>
+  );
+}
+
+type ServerMode = "auto" | "companion" | "standalone";
+const SERVER_MODES: [ServerMode, string][] = [["auto", "Auto"], ["companion", "With Navidrome"], ["standalone", "Standalone"]];
+
+/** Companion (Navidrome is the server, this app syncs with it) vs standalone
+ *  (this app is the server, via the Subsonic API). Saves on click. */
+function ServerModeRow({ cfg }: { cfg: Record<string, unknown> }) {
+  const qc = useQueryClient();
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mode = (String(cfg.server_mode ?? "auto") as ServerMode);
+  const effective = String(cfg.server_mode_effective ?? "standalone");
+  const subsonicOn = Boolean(cfg.subsonic_enabled);
+  async function choose(next: ServerMode) {
+    if (next === mode) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await api.post("/api/settings/server-mode", { server_mode: next });
+      await qc.invalidateQueries({ queryKey: ["settings"] });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="field-row">
+      {fieldLabel("Server mode", "Auto uses Navidrome when its URL, username and password are filled in, and runs standalone otherwise. Standalone ignores any saved Navidrome login.")}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div className="segmented" role="radiogroup" aria-label="Server mode">
+          {SERVER_MODES.map(([v, lbl]) => (
+            <button key={v} type="button" role="radio" aria-checked={mode === v} disabled={busy}
+                    className={"segmented-btn" + (mode === v ? " active" : "")} onClick={() => void choose(v)}>
+              {lbl}
+            </button>
+          ))}
+        </div>
+        <span data-testid="server-mode-effective" style={{ fontSize: 12, color: "var(--muted)" }}>
+          {effective === "companion"
+            ? "Running with Navidrome: it serves your apps; BPM Tagger tags, rescans and syncs with it."
+            : "Running standalone: BPM Tagger is your music server. Navidrome is not used."}
+        </span>
+        {effective === "standalone" && !subsonicOn && (
+          <span style={{ fontSize: 12, color: "var(--warn-fg)" }}>
+            Turn on the Subsonic API (below) so music apps can connect.
+          </span>
+        )}
+        {err && <span style={{ fontSize: 12, color: "var(--err-fg)" }}>{err}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -154,8 +208,14 @@ export function NavidromeCard() {
       <div id="sec-navidrome" className="settings-card card">
         <div className="settings-card-header">
           <h2>Navidrome Integration</h2>
-          <p>Trigger a library rescan after every scan pass, keep stars in sync both ways, scrobble plays, and pull play counts.</p>
+          <p>Use BPM Tagger alongside Navidrome (rescans after every scan pass, star and rating sync, scrobbles, play counts), or on its own as your music server.</p>
         </div>
+        {cfg && <div className="settings-fields" style={{ marginBottom: 12 }}><ServerModeRow cfg={cfg} /></div>}
+        {cfg?.server_mode === "standalone" ? (
+          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+            Navidrome settings are hidden in standalone mode. Your saved Navidrome login is kept; switch to <em>With Navidrome</em> or <em>Auto</em> to use it again.
+          </p>
+        ) : (
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/navidrome", { navidrome_url: nav.url, navidrome_user: nav.user, navidrome_pass: nav.pass, navidrome_star_sync: nav.starSync, navidrome_scrobble: nav.scrobble, navidrome_sync_ratings: nav.ratingSync }, setNavSaved); }}>
           <div className="settings-fields">
             <div className="field-row">
@@ -224,6 +284,7 @@ export function NavidromeCard() {
             </div>
           </div>
         </form>
+        )}
       </div>
     </>
   );

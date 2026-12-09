@@ -111,6 +111,7 @@ docker compose up -d && docker compose logs -f
 | `SYNC_INTERVAL_MINUTES` | `0` | Minutes between background sync passes (Navidrome playlists, stars, play counts). `0` = manual only; floored to 5. Watch mode only |
 | `INSTALL_PING` / `INSTALL_PING_URL` | _(ask on first run)_ | Opt-in anonymous install ping (version only; no identifier/data/cookies) |
 | `NTFY_TOPIC` | _(empty)_ | ntfy topic (leave empty to disable) |
+| `SERVER_MODE` | `auto` | `companion` (work with Navidrome), `standalone` (BPM Tagger is the music server, via the Subsonic API; Navidrome not used) or `auto` (companion when a Navidrome login is set) |
 | `NAVIDROME_URL` | _(empty)_ | Trigger Navidrome rescan after each scan |
 | `NAVIDROME_STAR_SYNC` | `false` | Two-way star sync toggle (Settings → Navidrome) |
 | `NAVIDROME_SYNC_RATINGS` | `false` | Two-way sync of the admin's 1–5 star ratings with Navidrome (Settings → Navidrome) |
@@ -118,7 +119,7 @@ docker compose up -d && docker compose logs -f
 | `LISTENBRAINZ_ENABLED` | `false` | Submit plays straight to ListenBrainz, no Navidrome needed (Settings → Integrations → ListenBrainz) |
 | `LISTENBRAINZ_TOKEN` | _(empty)_ | Your ListenBrainz user token (secret) |
 | `LISTENBRAINZ_OWNERS` | `admin` | `admin` = only the admin's plays, `all` = player accounts and guest too |
-| `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps; own credentials in Settings → Subsonic API |
+| `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps, browser-based ones (Feishin web) included; own credentials in Settings → Subsonic API |
 | `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); also in Settings → Music Grabber |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |

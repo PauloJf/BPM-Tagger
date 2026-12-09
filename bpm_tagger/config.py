@@ -63,6 +63,38 @@ def waveforms_enabled(config: dict) -> bool:
         return False
     return bool(config.get("enable_ui"))
 
+
+# Navidrome companion vs standalone (docs/plans/users-and-libraries.md, step 1).
+# ``auto`` picks companion when Navidrome credentials are set, standalone
+# otherwise. It is a configuration choice, not a health check: a Navidrome that
+# is down in companion mode stays companion (its jobs just fail and retry).
+SERVER_MODES = ("auto", "companion", "standalone")
+
+
+def server_mode_setting(config: dict) -> str:
+    raw = str(config.get("server_mode", "auto")).strip().lower()
+    return raw if raw in SERVER_MODES else "auto"
+
+
+def navidrome_credentials_set(config: dict) -> bool:
+    return all(str(config.get(k, "")).strip()
+               for k in ("navidrome_url", "navidrome_user", "navidrome_pass"))
+
+
+def effective_server_mode(config: dict) -> str:
+    """``companion`` or ``standalone``: what the app actually runs as."""
+    mode = server_mode_setting(config)
+    if mode == "auto":
+        return "companion" if navidrome_credentials_set(config) else "standalone"
+    return mode
+
+
+def navidrome_active(config: dict) -> bool:
+    """Should anything talk to Navidrome (rescans, syncs, scrobbles, playlist
+    source)? Only in companion mode with credentials. Standalone ignores stored
+    credentials, so switching modes never needs them cleared."""
+    return effective_server_mode(config) == "companion" and navidrome_credentials_set(config)
+
 # Settings whose UI control is locked when the matching env var is explicitly
 # set (e.g. in docker-compose). Maps env var name → config key. A locked key is
 # authoritative from the environment: settings.json cannot override it and the
@@ -412,6 +444,8 @@ def build_config() -> dict:
         "ui_global_max_login_attempts": int(os.environ.get("UI_GLOBAL_MAX_LOGIN_ATTEMPTS", "50")),
         "ui_global_lockout_seconds":  int(os.environ.get("UI_GLOBAL_LOCKOUT_SECONDS", "60")),
         "workers":                    int(os.environ.get("WORKERS", "1")),
+        # auto | companion | standalone — see effective_server_mode().
+        "server_mode":                os.environ.get("SERVER_MODE", "auto").strip().lower(),
         "navidrome_url":              os.environ.get("NAVIDROME_URL", ""),
         "navidrome_user":             os.environ.get("NAVIDROME_USER", ""),
         "navidrome_pass":             os.environ.get("NAVIDROME_PASS", ""),

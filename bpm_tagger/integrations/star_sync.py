@@ -29,6 +29,7 @@ fight the rating sync's own pushes over the same field).
 
 import logging
 
+from ..config import navidrome_active
 from ..matching import library_match
 from .navidrome import _norm_path, _paths_match, _to_match_dict, get_starred, resolve_id, set_star
 
@@ -116,6 +117,8 @@ def sync_stars(db, config: dict) -> dict:
     pwd = str(config.get("navidrome_pass", ""))
     if not (url and user and pwd):
         return {"ok": False, "error": "Navidrome URL, username and password must be configured first."}
+    if not navidrome_active(config):
+        return {"ok": False, "error": "Standalone mode: Navidrome is not used. Switch Server mode to Companion to sync."}
     policy = str(config.get("navidrome_star_policy", "star_wins"))
     if policy not in POLICIES:
         policy = "star_wins"

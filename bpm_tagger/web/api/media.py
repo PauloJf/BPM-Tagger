@@ -66,6 +66,9 @@ def forward_scrobble(st, track: dict) -> tuple[bool, str | None]:
     pwd = str(cfg.get("navidrome_pass", ""))
     if not (cfg.get("navidrome_scrobble") and url and user and pwd):
         return False, None
+    from ...config import navidrome_active
+    if not navidrome_active(cfg):
+        return False, None
 
     from ...integrations.navidrome import resolve_id, scrobble
     path = track["file_path"]

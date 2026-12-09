@@ -10,7 +10,7 @@ def library_changed(config: dict, full: bool = False) -> None:
     """Files under MUSIC_DIR changed (tags written). Tell any configured
     downstream server to rescan; ``full`` asks it to re-read every file.
     A no-op when nothing is configured."""
-    if (config.get("navidrome_url") and config.get("navidrome_user")
-            and config.get("navidrome_pass")):
+    from .config import navidrome_active
+    if navidrome_active(config):
         from .integrations.navidrome import _trigger_navidrome_rescan
         _trigger_navidrome_rescan(config, full=full)

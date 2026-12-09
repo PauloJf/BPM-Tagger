@@ -23,7 +23,9 @@ def _creds(config: dict) -> tuple[str, str, str]:
 
 
 def navidrome_configured(config: dict) -> bool:
-    return all(_creds(config))
+    """Credentials set *and* companion mode (standalone ignores Navidrome)."""
+    from ..config import navidrome_active
+    return navidrome_active(config)
 
 
 def list_navidrome_playlists(config: dict) -> list[dict]:

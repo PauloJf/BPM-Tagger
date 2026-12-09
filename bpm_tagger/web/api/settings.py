@@ -10,7 +10,9 @@ import requests
 from flask import Blueprint, current_app, jsonify, request, session
 
 from ...activity import track as track_activity
-from ...config import WAVEFORM_MODES, __version__, env_locked_keys, save_settings
+from ...config import (SERVER_MODES, WAVEFORM_MODES, __version__, effective_server_mode,
+                       env_locked_keys, navidrome_credentials_set, save_settings,
+                       server_mode_setting)
 from ...integrations.navidrome import ping_navidrome
 from ...notify.ntfy import NotificationManager
 from ..auth import _check_csrf, login_required, password_stamp, verify_ui_password
@@ -74,6 +76,10 @@ def api_settings_get():
     out["pick_use_ratings"] = bool(cfg.get("pick_use_ratings", True))
     out["pick_weights"] = list(parse_weights(cfg.get("pick_weights")))
     out["pick_new_factor"] = parse_new_factor(cfg.get("pick_new_factor"))
+    # What the app actually runs as (auto resolves here), for the Navidrome card.
+    out["server_mode"] = server_mode_setting(cfg)
+    out["server_mode_effective"] = effective_server_mode(cfg)
+    out["navidrome_credentials_set"] = navidrome_credentials_set(cfg)
     return jsonify(settings=out, version=__version__, env_locked=env_locked_keys())
 
 
@@ -193,6 +199,26 @@ def api_settings_navidrome():
         st.tagger.config.update(updates)
     save_settings(st.settings_path, updates)
     return jsonify(ok=True)
+
+
+@settings_bp.route("/api/settings/server-mode", methods=["POST"])
+@login_required
+def api_settings_server_mode():
+    """Admin-only: companion (use Navidrome) / standalone (BPM Tagger is the
+    server) / auto. Takes effect immediately for rescans, manual syncs and
+    scrobbles; the background scheduler checks it on every pass."""
+    _check_csrf()
+    if session.get("role") != "admin":
+        return jsonify(ok=False, error="Forbidden."), 403
+    st = state()
+    mode = str(_json_body().get("server_mode", "")).strip().lower()
+    if mode not in SERVER_MODES:
+        return jsonify(ok=False, error="Server mode must be auto, companion or standalone."), 400
+    st.config["server_mode"] = mode
+    if st.tagger is not None:
+        st.tagger.config["server_mode"] = mode
+    save_settings(st.settings_path, {"server_mode": mode})
+    return jsonify(ok=True, server_mode=mode, server_mode_effective=effective_server_mode(st.config))
 
 
 @settings_bp.route("/api/settings/listenbrainz", methods=["POST"])
