@@ -7,7 +7,10 @@ syncs, no scrobble forwarding, no Navidrome playlist source.
 
 import pytest
 
-import bpm_tagger.integrations.navidrome as nav
+try:  # needs rapidfuzz; the core-only CI job runs only the core test here
+    import bpm_tagger.integrations.navidrome as nav
+except ImportError:
+    nav = None
 from bpm_tagger import hooks
 from bpm_tagger.config import effective_server_mode, navidrome_active
 

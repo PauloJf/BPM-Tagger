@@ -4,7 +4,10 @@ import os
 import sqlite3
 
 import pytest
-from test_subsonic import env  # noqa: F401  (pytest fixture)
+try:  # the Subsonic test needs Flask; the core-only CI job has none
+    from test_subsonic import env  # noqa: F401  (pytest fixture)
+except ImportError:
+    pass
 
 from bpm_tagger.db import BPMDatabase
 

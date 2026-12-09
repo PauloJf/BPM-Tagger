@@ -34,6 +34,17 @@ if not _optional_layers_installed():
                       if "pytest.mark.core" not in p.read_text(encoding="utf-8")]
 
 
+def pytest_collection_modifyitems(config, items):
+    """`no_core` takes one test back out of a module marked core as a whole
+    (it needs an optional layer), so `-m core` never selects it."""
+    if "core" not in (config.getoption("markexpr") or ""):
+        return
+    out = [i for i in items if i.get_closest_marker("no_core")]
+    if out:
+        config.hook.pytest_deselected(items=out)
+        items[:] = [i for i in items if not i.get_closest_marker("no_core")]
+
+
 @pytest.fixture
 def base_config(tmp_path):
     """A minimal config dict sufficient to boot the web app in tests."""
