@@ -298,21 +298,31 @@ export default function PlaylistDetail() {
   const canSync = pl?.source === "navidrome";
   // Rename is Local-only (sync owns a mirror's name); the description is ours on
   // any source. Both are admin-only, like the rest of playlist management.
-  const canRename = role === "admin" && isLocal && !!pl;
-  const canEditDescription = role === "admin" && !!pl;
+  // Step 6: a member edits their own Local playlists; the admin edits any.
+  const canEdit = role === "admin" || (!!pl?.editable && isLocal);
+  const canRename = canEdit && isLocal && !!pl;
+  const canEditDescription = canEdit && !!pl;
   const description = pl?.description || "";
   // Local playlists have no image_url — their art comes from the cover endpoint
   // (a custom pick, else an auto-collage of their own tracks), which 404s into
   // the ♪ placeholder when there's neither.
-  const canSetCover = role === "admin" && isLocal;
+  const canSetCover = canEdit && isLocal;
   // Reordering is only meaningful over the untouched playlist order: a sorted,
   // searched or duplicates-only view is a projection, and dropping a row into
   // it has no single obvious meaning. So the drag handles and ↑/↓ appear only
   // on the plain All tab of a local playlist, where the rows on screen ARE the
   // playlist. (The endpoint takes the complete order, which is exactly what
   // `tracks` is in that state.)
-  const canReorder = role === "admin" && isLocal && tab === ""
+  const canReorder = canEdit && isLocal && tab === ""
     && sortKey === "position" && !search.trim() && !dupsOnly;
+
+  const share = useMutation({
+    mutationFn: (shared: boolean) => api.patch(`/api/playlists/${id}`, { shared }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["playlist-tracks", id] });
+      void qc.invalidateQueries({ queryKey: ["playlists"] });
+    },
+  });
 
   const reorder = useMutation({
     mutationFn: (order: number[]) => api.post(`/api/playlists/${id}/reorder`, { order }),
@@ -384,6 +394,13 @@ export default function PlaylistDetail() {
         )}
         {(pl?.have_count ?? 0) > 0 && (
           <a className="btn btn-ghost btn-sm" href={`/api/playlists/${id}/export.m3u`}>Export .m3u</a>
+        )}
+        {pl?.mine && (
+          <button className="btn btn-ghost btn-sm" disabled={share.isPending}
+            title={pl.shared ? "Only you will see it" : "Other accounts will see it (each only the songs in their own library)"}
+            onClick={() => share.mutate(!pl.shared)}>
+            {pl.shared ? "Make private" : "Share"}
+          </button>
         )}
         {grabber?.can_request && unrequested.length > 0 && (
           <button className="btn btn-soft btn-sm" disabled={requestM.isPending}
@@ -610,7 +627,7 @@ export default function PlaylistDetail() {
                       {meta.join(" · ")}
                     </span>
                   )}
-                  {role === "admin" && (inLib || isLocal) && (
+                  {((role === "admin" && (inLib || isLocal)) || (canEdit && isLocal)) && (
                     <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
                       {/* Touch and keyboard equivalent of the drag handle — HTML5
                           drag doesn't exist on a phone, and this is the testable

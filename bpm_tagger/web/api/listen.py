@@ -33,6 +33,7 @@ from typing import Optional
 from flask import Blueprint, g, jsonify, request, session
 
 from ..auth import _check_csrf, login_required, session_owner
+from .. import playlist_access as access
 from ..state import state, request_scope
 from ..weighting import sample, weighted_order, weights_from_config
 from .run import _run_scope
@@ -117,13 +118,15 @@ def _source_tracks(st, raw):
         except (ValueError, TypeError):
             return None, (jsonify(
                 error="playlist must be a playlist id, \"mine\" or \"library\""), 400)
-        if not st.db.get_playlist(playlist_id):
+        pl = st.db.get_playlist(playlist_id)
+        if not pl or not access.can_see(pl, session_owner()):
             return None, (jsonify(error="playlist not found"), 404)
         if not full and playlist_id not in allowed:
             return None, (jsonify(error="forbidden"), 403)
 
     if pooled:
-        ids = sorted(allowed) if not full else [p["id"] for p in st.db.list_playlists()]
+        ids = sorted(allowed) if not full else [p["id"] for p in st.db.list_playlists()
+                                                if access.can_see(p, session_owner())]
     else:
         ids = [playlist_id]
 
@@ -146,6 +149,8 @@ def _source_tracks(st, raw):
                 "duration_ms": r.get("local_duration_ms") or r.get("duration_ms"),
                 "loudness_lufs": r.get("local_loudness_lufs"),
             })
+    # Step 6: a shared playlist never plays tracks outside the viewer's library.
+    tracks = st.db.filter_visible(tracks, request_scope())
     return ("mine" if pooled else playlist_id, tracks), None
 
 

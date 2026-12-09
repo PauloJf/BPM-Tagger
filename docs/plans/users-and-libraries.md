@@ -439,7 +439,20 @@ Each step ships alone and leaves existing installs behaving the same.
    create-account library choice (D2), an endpoint-wide leak test (an account cannot
    list, stream or read a track outside its scope), and Subsonic "My library" /
    "All music" folders.
-6. **Member playlists (D5).** `playlists.owner` and `shared`, member create, edit
+6. **Member playlists (D5).** ✅ Built 2026-12-09 on `feature/standalone-mode`.
+   *Notes on what was built:* `web/playlist_access.py` holds the rules
+   (`can_see`, `can_edit`, `can_create`, `annotate`). `playlists.owner` is NULL for
+   the admin's (global) playlists, else the owner key; `shared` makes a member's
+   playlist visible to everyone. A `before_request` guard on the playlists
+   blueprint 404s a playlist the session can't see and 403s writes by anyone but
+   the owner (the admin passes). Entries are filtered by the viewer's library in
+   the track list, stats, `.m3u` export, Run, Listen and Subsonic, so sharing never
+   leaks a song outside someone's library; Subsonic's `songIndexToRemove` counts in
+   that filtered list. Members create Local playlists only (no Navidrome mirrors).
+   A library rule can't target someone's private playlist (400). Subsonic
+   `public` maps to `shared`; `owner` is the account name. Players still can't
+   edit playlists.
+   Original scope: `playlists.owner` and `shared`, member create, edit
    and delete in the SPA and over Subsonic, and per-viewer filtering of entries.
 7. **Duplicates workbench.** Compare view (with the fingerprint similarity), Keep,
    Replace, Consolidate, the bulk dry-run, and trash integration.

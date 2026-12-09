@@ -24,6 +24,7 @@ from flask import Blueprint, g, jsonify, request
 
 from ...config import RUN_PRESET_DEFAULTS
 from ..auth import _check_csrf, login_required, session_owner
+from .. import playlist_access as access
 from ..state import state, request_scope
 from ..weighting import sample, weights_from_config
 
@@ -146,7 +147,8 @@ def api_run_queue():
             playlist_id = int(playlist_raw)
         except (ValueError, TypeError):
             return jsonify(error="playlist must be a playlist id"), 400
-        if not st.db.get_playlist(playlist_id):
+        pl = st.db.get_playlist(playlist_id)
+        if not pl or not access.can_see(pl, session_owner()):
             return jsonify(error="playlist not found"), 404
 
     # Per-user scope (Phase 5): a restricted player may only run its own playlists —
@@ -218,7 +220,8 @@ def api_run_queue():
         the set of file paths that came from the playlist itself."""
         if playlist_id is None:
             return _pick(_library_pool(exclude_paths), count), set(), False
-        pl_found = _matches(st.db.get_run_candidates(playlist_id), exclude_paths)
+        pl_found = _matches(st.db.filter_visible(st.db.get_run_candidates(playlist_id),
+                                                 request_scope()), exclude_paths)
         pl_paths = {t["file_path"] for t, _f, _d in pl_found}
         pl = _pick(pl_found, count)
         if len(pl) >= count:
@@ -397,7 +400,8 @@ def api_run_playlists():
     admin Playlists page."""
     db = state().db
     full, _allowed = _run_scope()
-    playlists = db.list_playlists() if full else db.list_playlists_for_player(g.player["id"])
+    playlists = ([p for p in db.list_playlists() if access.can_see(p, session_owner())]
+                 if full else db.list_playlists_for_player(g.player["id"]))
     owner = session_owner()
     out = [{
         "id": p["id"],

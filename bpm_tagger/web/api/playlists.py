@@ -7,12 +7,13 @@ import logging
 import os
 import re
 
-from flask import Blueprint, Response, abort, jsonify, request, send_file
+from flask import Blueprint, Response, abort, jsonify, request, send_file, session
 
 from ...activity import track as track_activity
 from ...tagging import read_cover
-from ..auth import _check_csrf, login_required
-from ..state import _assert_in_music_dir, state
+from .. import playlist_access as access
+from ..auth import _check_csrf, login_required, session_owner
+from ..state import _assert_in_music_dir, request_scope, state
 from .images import _image_from_request
 from .run import _presets, _run_settings, preset_counts
 
@@ -31,10 +32,70 @@ _BPM_BUCKET = 5
 _TOP_PLAYED = 3
 
 
+# ── who may see / edit (step 6, D5) ──────────────────────────────────────────
+# Endpoints that change a playlist: the owner (or the admin) only. Every other
+# endpoint with a <pid> needs the playlist to be visible to the session.
+_WRITE = {"patch_playlist", "delete_playlist", "add_local_track", "import_into_local",
+          "reorder_local_playlist", "remove_local_track", "set_playlist_cover",
+          "delete_playlist_cover", "sync_playlist"}
+
+
+def _allowed_playlists():
+    """A playlist-scoped kiosk player's playlist ids, else None."""
+    # Read from the session: this runs before login_required sets g.player.
+    pid = session.get("player_id")
+    if session.get("role") != "player" or pid is None:
+        return None
+    p = state().db.get_player(pid)
+    if p is None or p.get("full_access"):
+        return None
+    return sorted(state().db.playlist_ids_for_player(pid))
+
+
+@playlists_bp.before_request
+def _playlist_access_guard():
+    if session.get("role") == "admin":
+        return None
+    pid = (request.view_args or {}).get("pid")
+    if pid is None:
+        return None
+    pl = state().db.get_playlist(pid)
+    if pl is None:
+        return None                       # the handler answers 404
+    owner = session_owner()
+    if not access.can_see(pl, owner, _allowed_playlists()):
+        return jsonify(error="not_found"), 404
+    if (request.endpoint or "").split(".")[-1] in _WRITE and not access.can_edit(pl, owner):
+        return jsonify(error="Only the playlist's owner can change it."), 403
+    return None
+
+
+def _annotated(pl):
+    """``mine`` / ``editable`` / ``owner_name`` / ``shared`` for this session."""
+    if not pl:
+        return pl
+    return access.annotate(pl, session_owner(), access.owner_names(state().db))
+
+
+def _viewer_rows(rows: list[dict], key: str) -> list[dict]:
+    """Drop entries outside the viewer's library (a shared playlist never leaks
+    tracks): rows without a library file (missing) stay."""
+    scope = request_scope()
+    if scope is None:
+        return rows
+    mine = state().db.visible_among(scope, [r[key] for r in rows if r.get(key)])
+    return [r for r in rows if not r.get(key) or r[key] in mine]
+
+
 @playlists_bp.route("/api/playlists", methods=["GET"])
 @login_required
 def list_playlists():
-    return jsonify(playlists=state().db.list_playlists())
+    db = state().db
+    owner = session_owner()
+    names = access.owner_names(db)
+    allowed = _allowed_playlists() if session.get("role") != "admin" else None
+    return jsonify(playlists=[access.annotate(p, owner, names) for p in db.list_playlists()
+                              if access.can_see(p, owner, allowed)])
 
 
 @playlists_bp.route("/api/playlists", methods=["POST"])
@@ -43,6 +104,10 @@ def add_playlist():
     _check_csrf()
     data = request.get_json(force=True, silent=True) or {}
     source = str(data.get("source") or "local").lower()
+    if session.get("role") != "admin":
+        # Members create their own Local playlists (private until shared).
+        if session.get("role") != "member" or source != "local":
+            return jsonify(error="Forbidden."), 403
     if source == "navidrome":
         return _add_navidrome_playlist(data)
     if source == "local":
@@ -57,7 +122,9 @@ def _add_local_playlist(data):
     if not name:
         return jsonify(error="A playlist name is required."), 400
     db = state().db
-    row_id = db.add_local_playlist(name)
+    owner = session_owner()
+    row_id = db.add_local_playlist(name, owner=None if owner == "admin" else owner,
+                                   shared=bool(data.get("shared")))
     return jsonify(ok=True, playlist=db.get_playlist(row_id))
 
 
@@ -135,12 +202,16 @@ def patch_playlist(pid):
         meta["description"] = description
     if "pinned" in data:
         meta["pinned"] = bool(data["pinned"])
+    if "shared" in data:
+        if pl.get("owner") is None:
+            return jsonify(error="Global playlists are visible to everyone already."), 400
+        meta["shared"] = bool(data["shared"])
 
     if "enabled" in data:
         db.set_playlist_enabled(pid, bool(data["enabled"]))
     if meta:
         db.update_playlist_meta(pid, **meta)
-    return jsonify(ok=True, playlist=db.get_playlist(pid, with_counts=True))
+    return jsonify(ok=True, playlist=_annotated(db.get_playlist(pid, with_counts=True)))
 
 
 @playlists_bp.route("/api/playlists/<int:pid>", methods=["DELETE"])
@@ -160,14 +231,14 @@ def playlist_tracks(pid):
     status = request.args.get("status", "")
     if status not in ("", "have", "missing", "queued", "removed"):
         status = ""
-    tracks = db.get_playlist_tracks(pid, status)
+    tracks = _viewer_rows(db.get_playlist_tracks(pid, status), "local_file_path")
     if not status:
         # Full detail view acknowledges the "new" badges.
         db.mark_playlist_seen(pid)
     # Enrich with coverage counts here (get_playlist alone omits them) so the detail
     # page's chips, tab list, and have-dependent header actions render. Read after
     # mark_playlist_seen so new_count reflects the just-cleared badges.
-    return jsonify(playlist=db.get_playlist(pid, with_counts=True), tracks=tracks)
+    return jsonify(playlist=_annotated(db.get_playlist(pid, with_counts=True)), tracks=tracks)
 
 
 def _matched_rollup(rows: list[dict]) -> dict:
@@ -230,9 +301,10 @@ def playlist_stats(pid):
     octave, limit = _run_settings(st.config)
     presets = _presets(st.config)
     return jsonify(
-        matched=_matched_rollup(st.db.get_playlist_matched_rows(pid)),
+        matched=_matched_rollup(_viewer_rows(st.db.get_playlist_matched_rows(pid), "file_path")),
         presets=presets,
-        runnable=preset_counts(st.db.get_run_candidates(pid), presets, octave, limit),
+        runnable=preset_counts(_viewer_rows(st.db.get_run_candidates(pid), "file_path"),
+                               presets, octave, limit),
         stretch_limit_pct=limit * 100,
         octave_fold=octave,
         source=pl.get("source") or "spotify",
@@ -305,7 +377,8 @@ def import_into_local(pid):
         return jsonify(error="A source playlist id is required."), 400
     if src_id == pid:
         return jsonify(error="Can't import a playlist into itself."), 400
-    if not db.get_playlist(src_id):
+    src = db.get_playlist(src_id)
+    if not src or not access.can_see(src, session_owner(), _allowed_playlists()):
         return jsonify(error="source_not_found"), 404
     counts = db.import_playlist_tracks(pid, src_id)
     return jsonify(ok=True, counts=counts, playlist=db.get_playlist(pid))
@@ -366,7 +439,7 @@ def export_m3u(pid):
     if not pl:
         return jsonify(error="not_found"), 404
     lines = ["#EXTM3U"]
-    for r in db.get_playlist_track_rows(pid):
+    for r in _viewer_rows(db.get_playlist_track_rows(pid), "matched_file_path"):
         if r.get("matched_file_path"):
             dur = int((r.get("duration_ms") or 0) / 1000)
             lines.append(f"#EXTINF:{dur},{r.get('artist', '')} - {r.get('title', '')}")

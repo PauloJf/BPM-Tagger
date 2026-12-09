@@ -321,6 +321,13 @@ export interface Playlist {
   new_count: number;
   removed_count: number;
   indexed_count: number;
+  /** Step 6 (member playlists): null = global; else the owning account. */
+  owner?: string | null;
+  shared?: boolean;
+  /** For the viewer: their own playlist / they may change it / who owns it. */
+  mine?: boolean;
+  editable?: boolean;
+  owner_name?: string | null;
 }
 
 export interface NavidromePlaylist {

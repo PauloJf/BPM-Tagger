@@ -128,6 +128,13 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_playlists.list_playlists", "api_playlists.playlist_tracks",
     "api_playlists.playlist_stats", "api_playlists.get_playlist_cover",
     "api_playlists.export_m3u",
+    # Their own Local playlists (step 6): create, edit, share, delete. The
+    # playlist guard refuses anyone else's.
+    "api_playlists.add_playlist", "api_playlists.patch_playlist",
+    "api_playlists.delete_playlist", "api_playlists.add_local_track",
+    "api_playlists.import_into_local", "api_playlists.reorder_local_playlist",
+    "api_playlists.remove_local_track", "api_playlists.set_playlist_cover",
+    "api_playlists.delete_playlist_cover",
     "api_related.related_artists", "api_related.related_tracks",
     "api_related.related_description", "api_related.deezer_artist",
     "api_related.deezer_album", "api_related.deezer_resolve",

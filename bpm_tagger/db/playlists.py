@@ -38,15 +38,17 @@ class PlaylistsMixin:
                                (navidrome_id,)).fetchone()
             return row["id"] if row else None
 
-    def add_local_playlist(self, name: str, image_url: str = "") -> int:
+    def add_local_playlist(self, name: str, image_url: str = "", owner: Optional[str] = None,
+                           shared: bool = False) -> int:
         """Create an empty Local playlist (source='local', no external id). Tracks are
         added by the user via add_track_to_local_playlist(); Local playlists never sync,
         so membership changes there are explicit adds/removes, not diff tombstones."""
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO playlists (source, name, image_url, track_count, enabled, created_at) "
-                "VALUES ('local', ?, ?, 0, 1, ?)", (name, image_url, now))
+                "INSERT INTO playlists (source, name, image_url, track_count, enabled, created_at, "
+                "owner, shared) VALUES ('local', ?, ?, 0, 1, ?, ?, ?)",
+                (name, image_url, now, owner, int(bool(shared))))
             conn.commit()
             return cur.lastrowid
 
@@ -70,7 +72,8 @@ class PlaylistsMixin:
 
     def update_playlist_meta(self, playlist_id: int, *, name: Optional[str] = None,
                              description: Optional[str] = None,
-                             pinned: Optional[bool] = None) -> None:
+                             pinned: Optional[bool] = None,
+                             shared: Optional[bool] = None) -> None:
         """Update the user-authored playlist fields, skipping the ones left None.
 
         Only `name` is owned by a synced source (mark_playlist_synced /
@@ -85,6 +88,8 @@ class PlaylistsMixin:
             sets.append("description = ?"); vals.append(description)
         if pinned is not None:
             sets.append("pinned = ?"); vals.append(int(pinned))
+        if shared is not None:
+            sets.append("shared = ?"); vals.append(int(shared))
         if not sets:
             return
         vals.append(playlist_id)

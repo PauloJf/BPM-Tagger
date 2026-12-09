@@ -162,6 +162,11 @@ def create_player():
                             library_rules=rules)
     except sqlite3.IntegrityError:
         return jsonify(error="That username is already taken."), 409
+    except ValueError as exc:            # a library rule the account can't have
+        created = db.get_player_by_username(username.strip().lower())
+        if created:
+            db.delete_player(created["id"])
+        return jsonify(error=str(exc)), 400
     user = db.get_player(pid)
     user["playlist_ids"] = sorted(db.playlist_ids_for_player(pid))
     user.pop("password_hash", None)

@@ -43,6 +43,12 @@ def create_library_schema(conn) -> None:
         added_at TEXT, via TEXT NOT NULL DEFAULT 'manual',
         PRIMARY KEY (owner, track_id))""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_library_items_track ON library_items(track_id)")
+    # Member playlists (step 6, D5): owner NULL = global; shared 0 = private.
+    pcols = {r[1] for r in conn.execute("PRAGMA table_info(playlists)")}
+    if pcols and "owner" not in pcols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN owner TEXT")
+    if pcols and "shared" not in pcols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN shared INTEGER NOT NULL DEFAULT 0")
     if not existed:
         _migrate_accounts(conn)
 
@@ -175,7 +181,8 @@ class LibraryMixin:
 
     # ── editing ──────────────────────────────────────────────────────────────
     def set_library_rules(self, owner: str, rules: list[dict]) -> None:
-        """Replace an account's rules. ``rules``: [{kind, ref}]; ``all`` ignores ref."""
+        """Replace an account's rules. ``rules``: [{kind, ref}]; ``all`` ignores ref.
+        A ``playlist`` rule may only point at a global or shared playlist (D5)."""
         clean = set()
         for r in rules:
             kind = str(r.get("kind") or "")
@@ -183,6 +190,14 @@ class LibraryMixin:
                 raise ValueError(f"Unknown rule kind: {kind!r}")
             clean.add((kind, 0 if kind == "all" else int(r.get("ref") or 0)))
         with self._connect() as conn:
+            for kind, ref in clean:
+                if kind != "playlist":
+                    continue
+                row = conn.execute("SELECT owner, shared FROM playlists WHERE id = ?",
+                                   (ref,)).fetchone()
+                if row is not None and row[0] is not None and not row[1]:
+                    raise ValueError("A library can't be built on someone's private playlist.")
+
             conn.execute("DELETE FROM library_rules WHERE owner = ?", (owner,))
             now = _now()
             conn.executemany("INSERT INTO library_rules VALUES (?, ?, ?, ?)",

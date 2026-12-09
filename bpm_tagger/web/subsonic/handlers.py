@@ -19,6 +19,7 @@ from flask import Response, g, request, send_file
 
 from ...db.subsonic import scope_key
 from ...text import normalize_artist_name
+from .. import playlist_access as access
 from ..state import _assert_in_music_dir
 from . import ids, views
 from .dirs import dir_index, library_roots, real_dir
@@ -509,7 +510,15 @@ def _run_preset_for(st, raw: str):
 
 
 def _visible_playlists(st, who) -> list:
-    return st.db.subsonic_playlist_summaries(None if who.is_admin else who.playlists)
+    rows = st.db.subsonic_playlist_summaries(None if who.is_admin else who.playlists)
+    return [r for r in rows if access.can_see(r, who.owner)]
+
+
+def _entries(st, who, pid: int) -> list:
+    """A playlist's entries as this caller sees them: only tracks in their
+    library (step 6), so a shared playlist never leaks. songIndexToRemove
+    counts in this same list."""
+    return st.db.filter_visible(st.db.subsonic_playlist_entries(pid), who.scope)
 
 
 def _playlist_or_404(st, who, raw: str) -> dict:
@@ -520,23 +529,46 @@ def _playlist_or_404(st, who, raw: str) -> dict:
         return {"id": raw, "source": "run"}
     pid = ids.parse_playlist_id(raw)
     rows = st.db.subsonic_playlist_summaries([pid]) if pid is not None else []
-    if not rows or (who.playlists is not None and pid not in who.playlists):
+    if not rows or (who.playlists is not None and pid not in who.playlists)             or not access.can_see(rows[0], who.owner):
         raise SubsonicError(E_NOT_FOUND, "Playlist not found.")
     return rows[0]
 
 
-def _playlist_view(st, who, row) -> dict:
-    return views.playlist(row, who.username, who.is_admin and row.get("source") == "local")
+def _playlist_view(st, who, row, names=None) -> dict:
+    o = row.get("owner")
+    if o is None:
+        from .auth import subsonic_username
+        owner_name = subsonic_username()
+    elif o == who.owner:
+        owner_name = who.username
+    else:
+        owner_name = (names if names is not None else access.owner_names(st.db)).get(o, "")
+    view = views.playlist(row, owner_name, access.can_edit(row, who.owner))
+    view["public"] = o is None or bool(row.get("shared"))
+    return view
 
 
 def _playlist_with_entries(st, who, row) -> dict:
     fresh = st.db.subsonic_playlist_summaries([row["id"]])[0]
-    return {**_playlist_view(st, who, fresh),
-            "entry": _songs(st, who, st.db.subsonic_playlist_entries(row["id"]))}
+    entries = _entries(st, who, row["id"])
+    return {**_playlist_view(st, who, fresh), "songCount": len(entries),
+            "entry": _songs(st, who, entries)}
+
+
+def _editable_or_denied(row, who) -> None:
+    _local_or_denied(row)
+    if not access.can_edit(row, who.owner):
+        raise SubsonicError(E_NOT_AUTHORIZED, "Only the playlist's owner can change it.")
+
+
+def _public_arg():
+    raw = request.values.get("public")
+    return None if raw is None else raw.lower() in ("true", "1")
 
 
 def get_playlists(st, who):
-    real = [_playlist_view(st, who, p) for p in _visible_playlists(st, who)]
+    names = access.owner_names(st.db)
+    real = [_playlist_view(st, who, p, names) for p in _visible_playlists(st, who)]
     run = [_run_playlist_view(st, who, i, p) for i, p in enumerate(_run_presets(st))]
     return ok(playlists={"playlist": real + run})
 
@@ -567,33 +599,36 @@ def create_playlist(st, who):
     """New Local playlist (``name``), or — per spec — replace the songs of an
     existing one (``playlistId``). Library tracks are unique within a Local
     playlist, so a repeated song id is added once."""
-    _require_admin(who)
+    # Step 6: members create and edit their own playlists too; players can't.
+    if not access.can_create("admin" if who.is_admin else who.role):
+        raise SubsonicError(E_NOT_AUTHORIZED, "This account can't change playlists.")
     song_ids = [i for i in request.values.getlist("songId") if i]
     paths = _paths_for(st, who, song_ids)
     raw_pid = request.values.get("playlistId")
     if raw_pid:
         row = _playlist_or_404(st, who, raw_pid)
-        _local_or_denied(row)
+        _editable_or_denied(row, who)
         for entry in st.db.subsonic_playlist_entries(row["id"]):
             st.db.remove_playlist_track(entry["pt_id"])
         pid = row["id"]
     else:
-        pid = st.db.add_local_playlist(_req("name").strip()[:200])
+        pid = st.db.add_local_playlist(_req("name").strip()[:200],
+                                       owner=None if who.is_admin else who.owner)
     if paths:
         st.db.add_tracks_to_local_playlist(pid, paths)
     return ok(playlist=_playlist_with_entries(st, who, {"id": pid}))
 
 
 def update_playlist(st, who):
-    _require_admin(who)
     row = _playlist_or_404(st, who, _req("playlistId"))
-    _local_or_denied(row)
+    _editable_or_denied(row, who)
     name = request.values.get("name")
     comment = request.values.get("comment")
-    if name is not None or comment is not None:
+    public = _public_arg() if row.get("owner") is not None else None
+    if name is not None or comment is not None or public is not None:
         st.db.update_playlist_meta(row["id"], name=name.strip()[:200] if name else None,
-                                   description=comment)
-    entries = st.db.subsonic_playlist_entries(row["id"])
+                                   description=comment, shared=public)
+    entries = _entries(st, who, row["id"])
     remove = set()
     for raw in request.values.getlist("songIndexToRemove"):
         if raw.isdigit() and int(raw) < len(entries):
@@ -607,9 +642,8 @@ def update_playlist(st, who):
 
 
 def delete_playlist(st, who):
-    _require_admin(who)
     row = _playlist_or_404(st, who, _req("id"))
-    _local_or_denied(row)
+    _editable_or_denied(row, who)
     st.db.delete_playlist(row["id"])
     return ok()
 
