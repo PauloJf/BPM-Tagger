@@ -19,7 +19,7 @@ WINDOWS = ("week", "month", "year", "all")
 # Played length: what the player reported, else the track's own length, else nothing.
 _PLAYED_MS = "COALESCE(pe.duration_ms, t.duration_ms, 0)"
 _ARTIST = "COALESCE(NULLIF(t.norm_artist, ''), NULLIF(LOWER(t.artist), ''))"
-_PLAYS_FROM = "FROM play_events pe LEFT JOIN tracks t ON t.file_path = pe.file_path"
+_PLAYS_FROM = "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id"
 
 
 def window_starts(now: Optional[datetime] = None, tz=STATS_TZ) -> dict:
@@ -107,7 +107,8 @@ class StatsSummaryMixin:
                 f"{' AND ' if where else 'WHERE '}{_ARTIST} IS NOT NULL "
                 f"GROUP BY {_ARTIST} ORDER BY plays DESC, SUM({_PLAYED_MS}) DESC, name LIMIT 1", params).fetchone()
             track = conn.execute(
-                f"SELECT pe.file_path AS path, MIN(t.title) AS title, MIN(t.artist) AS artist, COUNT(*) AS plays "
-                f"{_PLAYS_FROM} {where} GROUP BY pe.file_path "
-                f"ORDER BY plays DESC, SUM({_PLAYED_MS}) DESC, pe.file_path LIMIT 1", params).fetchone()
+                f"SELECT MIN(COALESCE(t.file_path, pe.file_path)) AS path, MIN(t.title) AS title, "
+                f"MIN(t.artist) AS artist, COUNT(*) AS plays "
+                f"{_PLAYS_FROM} {where} GROUP BY COALESCE(pe.track_id, pe.file_path) "
+                f"ORDER BY plays DESC, SUM({_PLAYED_MS}) DESC, path LIMIT 1", params).fetchone()
         return {"artist": dict(artist) if artist else None, "track": dict(track) if track else None}

@@ -45,11 +45,18 @@ class WatchHandler(FileSystemEventHandler):
             with self._lock:
                 self._pending.pop(event.src_path, None)
                 self._pending[event.dest_path] = time.monotonic() + 10
-            # The source path no longer exists — mark it deleted
-            if Path(event.src_path).suffix.lower() in self._tagger.config["extensions"]:
-                self._tagger.db.mark_deleted(event.src_path)
-                log.info("File moved — old path marked as deleted: %s",
-                         Path(event.src_path).name)
+            exts = self._tagger.config["extensions"]
+            if Path(event.src_path).suffix.lower() not in exts:
+                return
+            # A rename or move inside the watched tree keeps the track's id, so
+            # its plays, ratings and playlist matches follow the file.
+            if Path(event.dest_path).suffix.lower() in exts and \
+                    self._tagger.db.move_track_path(event.src_path, event.dest_path):
+                log.info("File moved — track follows it: %s", Path(event.dest_path).name)
+                return
+            self._tagger.db.mark_deleted(event.src_path)
+            log.info("File moved — old path marked as deleted: %s",
+                     Path(event.src_path).name)
 
     def _process_batch(self, ready: list) -> bool:
         """Analyse the files that came due. Reports them to ScanProgress as a read-only

@@ -166,7 +166,9 @@ class RatingsMixin:
         for the admin, whose "played" is the global tracks.play_count."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT file_path FROM play_events WHERE owner = ?", (owner,)).fetchall()
+                "SELECT DISTINCT COALESCE(t.file_path, pe.file_path) AS file_path "
+                "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
+                "WHERE pe.owner = ?", (owner,)).fetchall()
         return {r["file_path"] for r in rows}
 
     def annotate_marks(self, rows: Iterable[dict], owner: str) -> list[dict]:
@@ -228,7 +230,7 @@ class RatingsMixin:
             params = (owner,)
         else:
             where = (unrated + " AND NOT EXISTS (SELECT 1 FROM play_events pe "
-                     "WHERE pe.owner = ? AND pe.file_path = t.file_path)")
+                     "WHERE pe.owner = ? AND pe.track_id = t.id)")
             params = (owner, owner)
         with self._connect() as conn:
             return conn.execute(

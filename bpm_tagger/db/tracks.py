@@ -1038,6 +1038,9 @@ class TracksMixin:
         """Rewrite a track's descriptive tags and (if it moved) its file_path,
         stamping the post-write hash so the watcher won't re-analyze it."""
         with self._connect() as conn:
+            if new_path != old_path:
+                # Same row, same id: plays, ratings and playlist matches follow.
+                self._move_track_path(conn, old_path, new_path)
             conn.execute("""
                 UPDATE tracks SET
                     file_path=?, file_hash=?, tags_indexed_hash=?,
@@ -1047,7 +1050,7 @@ class TracksMixin:
             """, (new_path, file_hash, file_hash, tags.get("title"), tags.get("artist"),
                   tags.get("album"), tags.get("album_artist"), tags.get("track_no"),
                   tags.get("disc_no"), tags.get("year"), tags.get("isrc"),
-                  tags.get("norm_title"), tags.get("norm_artist"), old_path))
+                  tags.get("norm_title"), tags.get("norm_artist"), new_path))
             self._sync_track_artists(conn, new_path, tags.get("artist"), tags.get("album_artist"))
             conn.commit()
 

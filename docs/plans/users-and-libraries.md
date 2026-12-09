@@ -384,6 +384,13 @@ Each step ships alone and leaves existing installs behaving the same.
    `file_path`, written on every new play) and make readers use it. Add
    `track_aliases` and resolve through it on `tr-` lookups and queue loads. App-made
    moves update rows in place. No visible change.
+   ✅ *Built* on `feature/standalone-mode` (`db/identity.py`): `play_events.track_id`
+   (backfilled, filled on insert by a trigger, indexed) with every reader joining on
+   it; `track_aliases` kept flat, followed by `get_track_by_id` and
+   `subsonic_tracks_by_ids` (so saved play queues and `tr-` ids survive);
+   `move_track_path` used by the tag-edit rename and by the watcher's move events
+   (a file moved inside the library keeps its id, plays, ratings and playlist
+   matches instead of becoming a new track).
 3. **Multiple folders (core).** `music_folders`, `tracks.folder_id` (filled in),
    multi-root scanner and watcher, `_assert_in_pool`, Settings → Folders (add,
    rename, remove, set main, overlap check), a folder filter on the Library page,

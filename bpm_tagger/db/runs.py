@@ -211,11 +211,13 @@ class RunsMixin:
         with self._connect() as conn:
             run_id = (self._open_or_continue_run(conn, owner, run, now_dt)
                       if run is not None else None)
+            row = conn.execute("SELECT id FROM tracks WHERE file_path = ?",
+                               (file_path,)).fetchone()
             return conn.execute(
-                "INSERT INTO play_events (owner, file_path, run_id, played_at, duration_ms, "
-                "cadence, stretched) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (owner, file_path, run_id, now_dt.isoformat(), duration_ms, cadence,
-                 int(bool(stretched)))).lastrowid
+                "INSERT INTO play_events (owner, file_path, track_id, run_id, played_at, "
+                "duration_ms, cadence, stretched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner, file_path, row[0] if row else None, run_id, now_dt.isoformat(),
+                 duration_ms, cadence, int(bool(stretched)))).lastrowid
 
     def list_play_events(self, limit: int = 50, offset: int = 0,
                          owner: Optional[str] = None,
@@ -263,7 +265,7 @@ class RunsMixin:
             cond.append("pe.lb_state IS NULL")
         sql = ("SELECT pe.id, pe.owner, pe.file_path, pe.played_at, pe.duration_ms, "
                "pe.lb_state, t.title, t.artist, t.album, t.isrc "
-               "FROM play_events pe LEFT JOIN tracks t ON t.file_path = pe.file_path "
+               "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
                "WHERE (" + " OR ".join(cond) + ")")
         params = [s for s in states if s is not None]
         if owners:
@@ -320,8 +322,9 @@ class RunsMixin:
         its own rating/dislike marks with annotate_marks."""
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT pe.file_path, pe.played_at, t.title, t.artist "
-                "FROM play_events pe LEFT JOIN tracks t ON t.file_path = pe.file_path "
+                "SELECT COALESCE(t.file_path, pe.file_path) AS file_path, pe.played_at, "
+                "t.title, t.artist "
+                "FROM play_events pe LEFT JOIN tracks t ON t.id = pe.track_id "
                 "WHERE pe.run_id = ? ORDER BY pe.played_at, pe.id", (run_id,)
             ).fetchall()
         return [dict(r) for r in rows]
