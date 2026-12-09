@@ -17,9 +17,10 @@ ARG WITH_DEEPRHYTHM=false
 # Bake the build-time flag into the image so the app can read it at runtime
 ENV WITH_DEEPRHYTHM=${WITH_DEEPRHYTHM}
 
-# System deps for librosa / soundfile / essentia
+# System deps for librosa / soundfile / essentia; fpcalc (Chromaprint) for fingerprints
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ffmpeg \
+        libchromaprint-tools \
         libsndfile1 \
         libgomp1 \
         libsamplerate0 \

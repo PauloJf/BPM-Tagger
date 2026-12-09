@@ -39,6 +39,7 @@ from .api.settings import settings_bp
 from .api.stats import stats_bp
 from .api.stats_summary import stats_summary_bp
 from .api.account import account_bp
+from .api.dedup import dedup_bp
 from .api.folders import folders_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
@@ -265,7 +266,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp):
+               account_bp, folders_bp, dedup_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

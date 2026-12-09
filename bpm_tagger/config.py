@@ -497,6 +497,8 @@ def build_config() -> dict:
         # Expose each Run preset as a read-only "Run · <name>" playlist.
         "subsonic_run_playlists":     os.environ.get("SUBSONIC_RUN_PLAYLISTS", "true").lower() == "true",
         "index_tags":                 os.environ.get("INDEX_TAGS", "true").lower() == "true",
+        # Chromaprint fingerprints link copies of one song (step 4); needs fpcalc.
+        "fingerprint_enabled":        os.environ.get("FINGERPRINT_ENABLED", "true").lower() == "true",
         "ui_public_url":              os.environ.get("UI_PUBLIC_URL", ""),
         "path_template":              os.environ.get(
             "PATH_TEMPLATE", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"),

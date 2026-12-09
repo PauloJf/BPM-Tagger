@@ -65,7 +65,12 @@ class TracksMixin:
                     bpm_confidence = excluded.bpm_confidence,
                     detector       = excluded.detector,
                     analyzed_at    = excluded.analyzed_at,
-                    status         = excluded.status,
+                    -- A hidden row (a disabled folder's track, a linked copy)
+                    -- stays hidden; its real status is kept in hidden_status.
+                    status         = CASE WHEN hidden_status IS NOT NULL THEN status
+                                          ELSE excluded.status END,
+                    hidden_status  = CASE WHEN hidden_status IS NOT NULL THEN excluded.status
+                                          ELSE NULL END,
                     needs_review   = excluded.needs_review,
                     reviewed       = 0,
                     error_message  = excluded.error_message,
@@ -892,7 +897,7 @@ class TracksMixin:
                 ON CONFLICT(file_path) DO UPDATE SET
                     file_hash = excluded.file_hash,
                     status    = 'pending'
-                WHERE locked = 0
+                WHERE locked = 0 AND hidden_status IS NULL
             """
         else:
             sql = """
@@ -901,7 +906,8 @@ class TracksMixin:
                 ON CONFLICT(file_path) DO UPDATE SET
                     file_hash = excluded.file_hash,
                     status    = 'pending'
-                WHERE locked = 0 AND (status != 'done' OR file_hash != excluded.file_hash)
+                WHERE locked = 0 AND hidden_status IS NULL
+                  AND (status != 'done' OR file_hash != excluded.file_hash)
             """
         with self._connect() as conn:
             conn.executemany(sql, entries)

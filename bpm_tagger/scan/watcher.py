@@ -102,6 +102,9 @@ class WatchHandler(FileSystemEventHandler):
                 else:
                     # Queue just drained — trigger Navidrome if files were tagged
                     if any_tagged and not self._pending:
+                        # New files: index their tags, then link any copies.
+                        self._tagger.index_tags()
+                        self._tagger.link_copies()
                         now_t = time.monotonic()
                         if now_t - last_navidrome > 60:
                             hooks.library_changed(self._tagger.config)

@@ -404,7 +404,17 @@ Each step ships alone and leaves existing installs behaving the same.
    each enabled folder and spares offline ones; watch mode re-checks the folder list
    every minute. Subsonic `getMusicFolders` still returns one folder; step 5 turns it
    into "My library" / "All music".
-4. **Logical dedup with fingerprints.** `fpcalc` in both images,
+4. **Logical dedup with fingerprints.** ✅ Built 2026-12-09 on `feature/standalone-mode`.
+   *Notes on what was built:* a copy is hidden the same way as a disabled folder's
+   tracks (`status = 'deleted'`, real status in `hidden_status`), so every existing
+   live filter drops copies with no query changes and a scan leaves them alone; a
+   folder re-enabled keeps its linked copies hidden. Raw fingerprints (`fpcalc -raw`)
+   are compared by bit-error rate at the best offset within ±8 frames; the threshold
+   is 0.15 and still needs tuning on real copies. A song whose file goes missing hands
+   over to its best remaining copy at the next pass. `repoint` covers ratings, plays,
+   playlist matches, `grabber_requests.path` and aliases; `library_items` joins in
+   with step 5. A hand-picked song is pinned (`canonical_pinned`).
+   Original scope: `fpcalc` in both images,
    `tracks.fingerprint`, fingerprinting during analysis plus a one-off backfill
    pass, `canonical_id`, auto-linking (ISRC + duration, or a fingerprint match), the
    canonical-choice rule, `repoint`, pool queries filtering out copies. The first

@@ -262,6 +262,15 @@ Music can come from more than one folder (another disk, a NAS share). They all f
 - The **Library** page gets a folder filter once there is more than one folder. Subsonic apps that browse by folder see one top-level directory per folder.
 - Moving or renaming a file inside the library keeps its plays, ratings and playlist matches.
 
+### Copies of the same song
+
+With several folders (or one untidy one) the same song often exists twice: an MP3 and a FLAC, or the same album ripped twice. BPM Tagger **links** such copies instead of listing both. The best file becomes the song (lossless first, then bitrate, then a locked or reviewed BPM, then the main folder, then fuller tags), and the others are hidden behind it. Their plays and ratings move to the song (per account, the higher rating wins), and playlist entries follow. Nothing is deleted from disk.
+
+- **Linking needs strong evidence**: the same ISRC with lengths within 2 s, or the same audio by [Chromaprint](https://acoustid.org/chromaprint) fingerprint with lengths within 2 s. The same artist and title alone is never enough, since remixes, live versions and radio edits share it.
+- **Fingerprints** are taken during analysis (the first 2 minutes of each file). After upgrading, existing libraries get a one-off background pass, shown in the activity feed; audio matches join in once it finishes. Both Docker images include `fpcalc`. Without it (a bare local install), linking uses the ISRC only. `FINGERPRINT_ENABLED=false` turns fingerprinting off on slow hardware.
+- **Duplicates → Linked copies** lists every link. **Unlink** undoes one, and **Use this copy** makes a copy the song instead (a choice made by hand sticks). In a duplicate group, **Keep, link others** links the rest of the group to the file you pick.
+- Linking runs after every scan, in watch mode after new files settle, and on demand with **Link copies now**.
+
 ### Core
 
 | Variable | Default | Description |
@@ -434,6 +443,7 @@ Album lists come from a precomputed album index that's kept up to date while the
 | `SYNC_INTERVAL_MINUTES` | `0` | Minutes between automatic background sync passes for **Navidrome playlists, two-way star sync, and play-count pulls**. `0` = off (use the manual buttons). Floored to 5 when set. Runs only in watch mode; each job self-gates on its own toggle/credentials. Also settable in **Settings → Navidrome → Background sync**. |
 | `UI_PUBLIC_URL` | _(empty)_ | Public base URL of this UI. An `https://` value marks the session cookie `Secure`, and it is the base of the links in ntfy notifications. |
 | `INDEX_TAGS` | `true` | Read file tags into the DB for library matching, the Subsonic API and the Related panel. Leave on. |
+| `FINGERPRINT_ENABLED` | `true` | Take a Chromaprint fingerprint of each file (needs `fpcalc`, included in both images) so copies of one song can be linked by their audio. See [Copies of the same song](#copies-of-the-same-song). |
 | `PATH_TEMPLATE` | `{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}` | Layout used when editing a track's tags renames its file. |
 
 #### Stats feed for dashboards

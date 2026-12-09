@@ -206,8 +206,10 @@ class FoldersMixin:
         with self._connect() as conn:
             conn.execute("UPDATE music_folders SET enabled = ? WHERE id = ?", (int(bool(enabled)), fid))
             if enabled:
+                # Linked copies (step 4) stay hidden: they are hidden as copies.
                 conn.execute("UPDATE tracks SET status = hidden_status, hidden_status = NULL "
-                             "WHERE folder_id = ? AND hidden_status IS NOT NULL", (fid,))
+                             "WHERE folder_id = ? AND hidden_status IS NOT NULL "
+                             "AND canonical_id IS NULL", (fid,))
             else:
                 conn.execute("UPDATE tracks SET hidden_status = status, status = 'deleted' "
                              "WHERE folder_id = ? AND hidden_status IS NULL "

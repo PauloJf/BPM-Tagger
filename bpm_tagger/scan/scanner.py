@@ -124,6 +124,7 @@ class BPMTagger:
 
             if self.notifier:
                 self.notifier.add(file_path, bpm)
+            self._fingerprint(file_path, file_hash)
 
             self.progress.finish_file(file_path, bpm)
             return {"status": "tagged", **result}
@@ -293,7 +294,64 @@ class BPMTagger:
         # A forced pass rewrote every tag behind an unchanged mtime.
         self._finish_scan(counts, "Scan", full_rescan=force)
         self.index_tags()
+        if not self._stop_event.is_set():
+            self.fingerprint_pending()
+            self.link_copies()
         return counts
+
+    # ── song identity (step 4 of docs/plans/users-and-libraries.md) ──────────
+    def _fingerprint(self, file_path: str, file_hash: str) -> bool:
+        from ..bpm import fingerprint as fpmod
+        if not fpmod.enabled(self.config):
+            return False
+        try:
+            res = fpmod.fingerprint_file(file_path)
+            self.db.set_fingerprint(file_path, res[0] if res else None, file_hash)
+            return res is not None
+        except Exception as exc:  # a fingerprint is never worth failing a scan
+            log.warning("Fingerprint failed for %s: %s", Path(file_path).name, exc)
+            return False
+
+    def fingerprint_pending(self) -> int:
+        """Fingerprint every analysed file that has none yet (or changed since):
+        the one-off pass after upgrading, then only new files. Stops with the
+        scan; picks up where it left off."""
+        from ..bpm import fingerprint as fpmod
+        if not fpmod.enabled(self.config):
+            return 0
+        from .. import activity
+        done = 0
+        with activity.track("fingerprints", "Fingerprinting the library"):
+            while not self._stop_event.is_set():
+                batch = self.db.tracks_needing_fingerprint(50)
+                if not batch:
+                    break
+                for row in batch:
+                    if self._stop_event.is_set():
+                        break
+                    self._pause_event.wait()
+                    if not self._fingerprint(row["file_path"], row["file_hash"]):
+                        # unreadable: remember the hash so it isn't retried every pass
+                        self.db.set_fingerprint(row["file_path"], None, row["file_hash"])
+                    done += 1
+        if done:
+            log.info("Fingerprints: %d file(s) done", done)
+        return done
+
+    def link_copies(self) -> dict:
+        """Link copies of one song. Fingerprints join in once every file has one
+        (the first full pass runs after the backfill)."""
+        from ..bpm import fingerprint as fpmod
+        use_fp = fpmod.enabled(self.config) and self.db.fingerprint_counts()["left"] == 0
+        try:
+            res = self.db.run_linking(use_fingerprints=use_fp)
+        except Exception as exc:
+            log.warning("Linking copies failed: %s", exc)
+            return {"linked": 0, "groups": 0, "review": 0, "healed": 0}
+        if res["linked"] or res["healed"]:
+            log.info("Copies: %d linked into their song, %d song(s) moved to a remaining copy",
+                     res["linked"], res["healed"])
+        return res
 
     def index_tags(self) -> int:
         """Read mutagen metadata into the DB for rows whose tags are unread or
@@ -405,9 +463,20 @@ class BPMTagger:
             except OSError as exc:
                 log.warning("Cannot watch %s: %s", path, exc)
 
+    def _identity_backfill(self):
+        try:
+            self.index_tags()
+            self.fingerprint_pending()
+            self.link_copies()
+        except Exception as exc:
+            log.warning("Identity backfill stopped: %s", exc)
+
     def watch(self):
         handler = WatchHandler(self)
         threading.Thread(target=handler.drain_pending, daemon=True).start()
+        # The one-off fingerprint pass for existing libraries, in the background.
+        threading.Thread(target=self._identity_backfill, name="identity-backfill",
+                         daemon=True).start()
 
         observer = Observer()
         watched: dict = {}

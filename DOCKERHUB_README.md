@@ -84,6 +84,7 @@ docker compose up -d && docker compose logs -f
 |---|---|---|
 | `MODE` | `watch` | Operating mode |
 | `MUSIC_DIR` | `/music` | Music directory inside the container (the first, main music folder; mount and add more in Settings → Folders) |
+| `FINGERPRINT_ENABLED` | `true` | Chromaprint fingerprints link copies of one song (an MP3 and a FLAC) by their audio; `false` on slow hardware |
 | `WRITE_TAGS` | `true` | Write BPM to audio file metadata |
 | `PRESERVE_MTIME` | `true` | Keep each file's modified time after any write (tags, lyrics, metadata, cover art) |
 | `COMPUTE_WAVEFORMS` | `auto` | Waveform peaks for the player; `auto` = only when the web UI is on |

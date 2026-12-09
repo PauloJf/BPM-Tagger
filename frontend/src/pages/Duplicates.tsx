@@ -1,9 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useTitle } from "../hooks/useTitle";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
+import LinkedCopies from "../components/LinkedCopies";
 
 interface DupGroup {
   artist: string;
@@ -17,6 +19,20 @@ export default function Duplicates() {
   const navigate = useNavigate();
   const dupQ = useQuery({ queryKey: ["duplicates"], queryFn: () => api.get<{ groups: DupGroup[] }>("/api/duplicates") });
   const groups = dupQ.data?.groups ?? [];
+  const qc = useQueryClient();
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+
+  /** Keep one file as the song; the rest of the group become its linked copies. */
+  async function keep(g: DupGroup, path: string) {
+    setLinkErr(null);
+    try {
+      await api.post("/api/dedup/link", { keep: path, paths: g.tracks.map((t) => t.file_path) });
+      await qc.invalidateQueries({ queryKey: ["duplicates"] });
+      window.dispatchEvent(new Event("dedup-changed"));
+    } catch (e) {
+      setLinkErr(e instanceof Error ? e.message : "Linking failed");
+    }
+  }
 
   return (
     <>
@@ -28,6 +44,9 @@ export default function Duplicates() {
             : "Likely copies of the same recording — same normalized artist + title, or a shared ISRC."
         }
       />
+
+      <LinkedCopies />
+      {linkErr && <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 8 }}>{linkErr}</div>}
 
       {groups.length === 0 ? (
         <EmptyState message={dupQ.isLoading ? "Loading…" : "No duplicates found."} />
@@ -54,8 +73,14 @@ export default function Duplicates() {
                   </button>
                 </div>
                 {g.tracks.map((t) => (
-                  <div key={t.file_path} style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {t.file_path}{t.bpm ? ` · ${t.bpm.toFixed(1)} BPM` : ""}{t.isrc ? ` · ${t.isrc}` : ""}{t.managed ? " · managed" : ""}
+                  <div key={t.file_path} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {t.file_path}{t.bpm ? ` · ${t.bpm.toFixed(1)} BPM` : ""}{t.isrc ? ` · ${t.isrc}` : ""}{t.managed ? " · managed" : ""}
+                    </div>
+                    <button className="btn btn-ghost btn-sm" title="Keep this file as the song; link the others to it"
+                      onClick={() => void keep(g, t.file_path)}>
+                      Keep, link others
+                    </button>
                   </div>
                 ))}
               </div>
