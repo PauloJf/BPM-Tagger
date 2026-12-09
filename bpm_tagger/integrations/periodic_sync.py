@@ -13,6 +13,8 @@ tick:
     place when the (then push-only) star sync runs.
   * **stars** — when ``navidrome_star_sync`` is on.
   * **play counts** — when Navidrome is configured.
+  * **Music Grabber requests** — when the link is set up: refresh the ones in
+    flight and add finished songs to their requesters' libraries.
 
 ``sync_interval_minutes = 0`` disables it (the thread is never started). Manual Sync
 buttons are unaffected. This unifies the STATUS.md "periodic star/play-count sync"
@@ -62,6 +64,18 @@ class PeriodicSync(threading.Thread):
                 if self._stop.is_set():
                     return
                 self._sync_account(owner)
+        self._settle_grabber()
+
+    def _settle_grabber(self):
+        """Step 9: finished Music Grabber requests join their requesters'
+        libraries even when nobody has the page open."""
+        from . import music_grabber as mg
+        if not mg.configured(self.config):
+            return
+        try:
+            mg.refresh_active(self.db, self.config)
+        except Exception as exc:
+            log.warning("Music Grabber refresh failed: %s", exc)
 
     def _sync_account(self, owner: str):
         errors = []

@@ -499,6 +499,17 @@ Each step ships alone and leaves existing installs behaving the same.
    admin's link. Profile page section "Connections".
 9. **Grabber flow per user.** Check the pool before requesting, and add finished
    requests to the requester's library.
+   ✅ *Built* 2026-12-09 on `feature/standalone-mode`: `music_grabber.find_in_pool`
+   (ISRC, then exact normalised artist + title; hidden copies never match) and
+   `take_from_pool` (status `in_pool`, playlist row *have*, library add). A new
+   `grabber_requesters (source_ref, owner, added)` table records every account
+   that asked for a ref, so a request shared by two accounts lands in both
+   libraries; `added` makes it once, so a later removal sticks. `_settle` (was
+   `_link_finished`) resolves a file that has since become a linked copy to its
+   song. `refresh_active` runs from `PeriodicSync` when the link is set up. The
+   admin and the guest have the whole pool, so nothing is written for them.
+   Left out: a fuzzy pool match (exact normalised only, to avoid adding the
+   wrong song).
 10. **Ingest API** (with Music Grabber). `POST /api/v1/ingest` and its key scope.
 11. **Per-account preferences (D8).** `account_settings` with its allowlist,
     `prefs(owner)` in every reader listed above, **My preferences** for members, the

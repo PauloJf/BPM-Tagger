@@ -53,7 +53,10 @@ export function useRequestFromGrabber(onDone?: (msg: string, ok: boolean) => voi
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["grabber-requests"] });
       const n = Object.keys(r.requests).length, bad = Object.keys(r.errors ?? {}).length;
-      onDone?.(bad ? `Requested ${n}; ${bad} failed` : `Requested ${n} from Music Grabber`, !bad);
+      const here = Object.values(r.requests).filter((s) => s.status === "in_pool").length;
+      const asked = n - here;
+      const parts = [asked ? `Requested ${asked} from Music Grabber` : "", here ? `${here} already here, added to your library` : ""].filter(Boolean);
+      onDone?.(bad ? `${parts.join("; ") || "Nothing requested"}; ${bad} failed` : parts.join("; "), !bad);
     },
     onError: (e) => onDone?.(e instanceof ApiError ? e.message : "Music Grabber didn't answer", false),
   });
@@ -63,20 +66,24 @@ const LABELS: Record<string, string> = {
   pending: "requested", searching: "searching", downloading: "downloading", transcoding: "downloading",
   tagging: "downloading", placing: "downloading", awaiting_user: "needs a choice", done: "downloaded",
   failed: "request failed", skipped: "skipped", cancelled: "cancelled", in_library: "already in Music Grabber's library",
+  in_pool: "already here",
 };
 
 /** A small chip for one request's state; "needs a choice" links to Music Grabber's Inbox. */
 export function GrabberStateChip({ state, publicUrl }: { state: GrabberRequestState; publicUrl: string }) {
   const label = LABELS[state.status] ?? state.status;
   const cls = state.status === "failed" ? "chip chip--missing"
-    : state.status === "done" || state.status === "in_library" ? "chip chip--have" : "chip chip--neutral";
+    : ["done", "in_library", "in_pool"].includes(state.status) ? "chip chip--have" : "chip chip--neutral";
   if (state.needs_choice && publicUrl) {
     return (
       <a className={cls} href={`${publicUrl}/inbox`} target="_blank" rel="noopener"
         title="Music Grabber found several candidates: pick one there">↗ {label}</a>
     );
   }
-  return <span className={cls} title={state.error ?? undefined}>⇣ {label}</span>;
+  const title = state.status === "in_pool"
+    ? "The library already had this song, so nothing was downloaded. It's in your library now."
+    : state.error ?? undefined;
+  return <span className={cls} title={title}>{state.status === "in_pool" ? "✓" : "⇣"} {label}</span>;
 }
 
 /** The per-row control: the state chip once requested (a failed one can be asked
