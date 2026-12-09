@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.22.0 — 2026-12-09
 
 - **React Router 7.** The frontend moves from react-router-dom 6.30 to 7.18 for the high-severity open-redirect and ReDoS advisories that have no 6.x fix. No change in how the app behaves.
 - **Preferences per account.** Run presets, max stretch, half/double time, *use my ratings* (plus the rating weights and new-songs factor, through the API), volume levelling and the target loudness can be set per account over the install-wide defaults, which the admin's Settings still edit. Members use the new **My preferences** card on their Account page; the admin sets a player's (or a member's) under People → *Preferences*. A value equal to the default is stored as "inherit". Every reader goes through one `prefs(owner)` merge: the Run queue, readiness and ready lists, playlist cadence stats and splits, Listen and radio picks, Similar, Subsonic random/similar songs and Run playlists, `/api/settings` for non-admins and `/api/me`. **Can request music** is now per member (`MUSIC_GRABBER_MEMBERS_REQUEST` is the default). The **theme** follows the account across devices. The look-ahead, offline-cache size and *Prepare offline* count get per-device overrides kept in the browser (*This device*). New table `account_settings`; new endpoints `/api/account/prefs` and `/api/account/theme`. Every config key is now classified (per account / per device / install-wide) in `web/prefs.py`, and a test fails on an unclassified one.
