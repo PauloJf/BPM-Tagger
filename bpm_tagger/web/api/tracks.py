@@ -688,7 +688,7 @@ def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False) -> t
         # The file stays in its own music folder (same filesystem).
         folder = st.db.folder_of_path(path)
         root = folder["path"] if folder else st.music_dir
-        candidate = unique_path(root, render(template, tags, ext))
+        candidate = unique_path(root, render(template, tags, ext), own=path)
         if os.path.abspath(candidate) != os.path.abspath(path):
             os.makedirs(os.path.dirname(candidate), exist_ok=True)
             os.replace(path, candidate)

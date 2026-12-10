@@ -65,3 +65,14 @@ def test_unique_path_suffixes_on_collision(tmp_path):
     (tmp_path / "a" / "b (2).mp3").write_bytes(b"x")
     p3 = pt.unique_path(str(tmp_path), "a/b.mp3")
     assert p3.endswith("b (3).mp3")
+
+
+def test_unique_path_keeps_a_file_already_in_place(tmp_path):
+    """Renaming a file to the path it already has must not give it ' (2)'."""
+    (tmp_path / "a").mkdir()
+    f = tmp_path / "a" / "b.mp3"
+    f.write_bytes(b"x")
+    assert pt.unique_path(str(tmp_path), "a/b.mp3", own=str(f)) == str(f)
+    other = tmp_path / "c.mp3"
+    other.write_bytes(b"y")
+    assert pt.unique_path(str(tmp_path), "a/b.mp3", own=str(other)).endswith("b (2).mp3")

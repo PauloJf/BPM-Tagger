@@ -67,11 +67,18 @@ def render(template: str, meta: dict, ext: str) -> str:
     return str(PurePosixPath(*parts))
 
 
-def unique_path(music_dir: str, rel_path: str) -> str:
+def unique_path(music_dir: str, rel_path: str, own: str | None = None) -> str:
     """Absolute destination path, suffixing ' (2)', ' (3)'… before the extension
-    if the target already exists on disk. Returns an OS-native absolute path."""
+    if the target already exists on disk. Returns an OS-native absolute path.
+
+    ``own`` is the file being renamed: when the target already *is* that file
+    (it sits at its template path, or differs only in letter case on a
+    case-insensitive disk), it is not in the way and the target is returned
+    as is. Without it, a file already in place was renamed to '… (2)'."""
     abs_path = os.path.join(music_dir, *PurePosixPath(rel_path).parts)
     if not os.path.exists(abs_path):
+        return abs_path
+    if own and os.path.exists(own) and os.path.samefile(abs_path, own):
         return abs_path
     root, ext = os.path.splitext(abs_path)
     n = 2
