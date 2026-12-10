@@ -336,3 +336,19 @@ def test_rest_needs_no_session_or_csrf(app, library):
                headers={"Authorization": f"Bearer {_key(app, ['mcp:write'])}"})
     assert r.status_code == 200 and r.get_json()["after"]["rating"] == 4
     assert "Set-Cookie" not in r.headers
+
+
+def test_keys_can_expire(app, library):
+    import sqlite3
+    c, csrf = _admin(app)
+    r = c.post("/api/api-keys", json={"name": "1h", "scopes": ["mcp"], "expires_in_hours": 1}, headers=csrf)
+    assert r.status_code == 201 and r.get_json()["key"]["expires_at"]
+    key, kid = r.get_json()["secret"], r.get_json()["key"]["id"]
+    assert _rest(app, key).status_code == 200
+    with sqlite3.connect(app.extensions["state"].db.db_path) as conn:
+        conn.execute("UPDATE api_keys SET expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (kid,))
+    assert _rest(app, key).status_code == 401
+    assert _rpc(app, key, "ping").status_code == 401
+    assert c.get("/api/api-keys").get_json()["keys"][-1]["expired"] is True
+    bad = c.post("/api/api-keys", json={"name": "x", "scopes": ["mcp"], "expires_in_hours": 0}, headers=csrf)
+    assert bad.status_code == 400 and "expires_in_hours" in bad.get_json()["message"]

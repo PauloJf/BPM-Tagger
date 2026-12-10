@@ -36,6 +36,20 @@ describe("ApiKeysCard", () => {
     expect(post).toHaveBeenCalledWith("/api/api-keys", { name: "Claude", scopes: ["mcp:write"] });
   });
 
+  it("sends the expiry picked and shows when a key expires", async () => {
+    const soon = { ...key, id: 2, expires_at: "2030-01-01T10:00:00+00:00" };
+    get.mockResolvedValueOnce({ keys: [] }).mockResolvedValue({ keys: [soon, { ...key, id: 3, expired: true }] });
+    post.mockResolvedValue({ key: soon, secret: "bpt_y" });
+    render(<ApiKeysCard />);
+    fireEvent.change(await screen.findByLabelText("API key expiry"), { target: { value: "4" } });
+    fireEvent.click(screen.getByText("Create key"));
+    expect(await screen.findByTestId("api-key-secret")).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/api/api-keys", { name: "Music Grabber", scopes: ["ingest"], expires_in_hours: 4 });
+    expect((await screen.findByTestId("api-key-2")).textContent).toContain("expires");
+    expect(screen.getByTestId("api-key-3").textContent).toContain("expired");
+    expect(screen.getByTestId("api-key-3").textContent).not.toContain("Revoke");
+  });
+
   it("revokes after confirming", async () => {
     get.mockResolvedValue({ keys: [key] });
     post.mockResolvedValue({ keys: [{ ...key, revoked: true }] });

@@ -14,7 +14,19 @@ export const KEY_SCOPES: { scope: string; label: string; name: string }[] = [
 ];
 
 export type ApiKey = { id: number; name: string; prefix: string; scopes: string[]; created_at: string | null;
-                       last_used_at: string | null; revoked: boolean };
+                       last_used_at: string | null; revoked: boolean;
+                       expires_at?: string | null; expired?: boolean };
+
+/** How long a new key lives; null = until revoked. */
+export const KEY_EXPIRY: { hours: number | null; label: string }[] = [
+  { hours: null, label: "Never expires" },
+  { hours: 1, label: "Expires in 1 hour" },
+  { hours: 4, label: "Expires in 4 hours" },
+  { hours: 8, label: "Expires in 8 hours" },
+  { hours: 24 * 30, label: "Expires in 30 days" },
+  { hours: 24 * 90, label: "Expires in 90 days" },
+  { hours: 24 * 365, label: "Expires in 1 year" },
+];
 
 function when(iso: string | null) {
   return iso ? new Date(iso).toLocaleString() : "never";
@@ -23,6 +35,7 @@ function when(iso: string | null) {
 export function ApiKeysCard() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [scope, setScope] = useState("ingest");
+  const [expiry, setExpiry] = useState<string>("");
   const [name, setName] = useState("Music Grabber");
   const [secret, setSecret] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -36,7 +49,9 @@ export function ApiKeysCard() {
   async function create() {
     setBusy(true); setMsg(null); setSecret(null);
     try {
-      const r = await api.post<{ key: ApiKey; secret: string }>("/api/api-keys", { name, scopes: [scope] });
+      const r = await api.post<{ key: ApiKey; secret: string }>("/api/api-keys", {
+        name, scopes: [scope], ...(expiry ? { expires_in_hours: Number(expiry) } : {}),
+      });
       setSecret(r.secret);
       await load();
     } catch (e) {
@@ -78,6 +93,10 @@ export function ApiKeysCard() {
                     style={{ fontSize: 13 }}>
               {KEY_SCOPES.map((s) => <option key={s.scope} value={s.scope}>{s.label}</option>)}
             </select>
+            <select aria-label="API key expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}
+                    style={{ fontSize: 13 }}>
+              {KEY_EXPIRY.map((x) => <option key={x.label} value={x.hours ?? ""}>{x.label}</option>)}
+            </select>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy || !name.trim()} onClick={() => void create()}>
               Create key
             </button>
@@ -100,13 +119,15 @@ export function ApiKeysCard() {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {keys.map((k) => (
               <div key={k.id} data-testid={`api-key-${k.id}`}
-                   style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13, opacity: k.revoked ? 0.55 : 1 }}>
+                   style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13,
+                            opacity: k.revoked || k.expired ? 0.55 : 1 }}>
                 <strong style={{ fontWeight: 600 }}>{k.name}</strong>
                 <code style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{k.prefix}…</code>
                 <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                  {k.scopes.join(", ")} · last used {when(k.last_used_at)}{k.revoked ? " · revoked" : ""}
+                  {k.scopes.join(", ")} · last used {when(k.last_used_at)}
+                  {k.revoked ? " · revoked" : k.expired ? " · expired" : k.expires_at ? ` · expires ${when(k.expires_at)}` : ""}
                 </span>
-                {!k.revoked && (
+                {!k.revoked && !k.expired && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void revoke(k)}>Revoke</button>
                 )}
               </div>

@@ -68,9 +68,10 @@ def api_keys():
     _check_csrf()
     data = request.get_json(force=True, silent=True) or {}
     try:
-        row, key = st.db.create_api_key(str(data.get("name") or ""), data.get("scopes") or ["ingest"])
+        row, key = st.db.create_api_key(str(data.get("name") or ""), data.get("scopes") or ["ingest"],
+                                        data.get("expires_in_hours"))
     except ValueError as e:
-        return jsonify(error="bad_scopes", message=str(e)), 400
+        return jsonify(error="bad_request", message=str(e)), 400
     return jsonify(key=row, secret=key), 201
 
 

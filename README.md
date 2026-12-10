@@ -407,7 +407,7 @@ Connect a [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber) to a
 
 ### Ingest API (optional)
 
-Other programs can upload finished files straight into the library: `POST /api/v1/ingest`, authenticated with an API key that has the `ingest` scope (keys can also carry the `mcp` / `mcp:write` scopes of the [MCP server](#mcp-server-optional)). Create one in **Settings → Integrations → API keys** (admin only). The key is shown once; only a fingerprint of it is stored. Each key shows when it was last used, and **Revoke** ends it at once. Send it as `Authorization: Bearer <key>`; there is no session and no CSRF token.
+Other programs can upload finished files straight into the library: `POST /api/v1/ingest`, authenticated with an API key that has the `ingest` scope (keys can also carry the `mcp` / `mcp:write` scopes of the [MCP server](#mcp-server-optional)). Create one in **Settings → Integrations → API keys** (admin only). The key is shown once; only a fingerprint of it is stored. Each key shows when it was last used, can be set to expire (1 hour to a year, or never), and **Revoke** ends it at once. Send it as `Authorization: Bearer <key>`; there is no session and no CSRF token.
 
 The request is `multipart/form-data` with:
 
@@ -459,7 +459,7 @@ curl -H "Authorization: Bearer $KEY" -d '{"path":"/music/a/b.flac","bpm":174,"dr
 
 #### Keys
 
-Keys are created by the admin in **Settings → Integrations → API keys**: give it a name and pick its scope (`ingest`, `mcp` = read only, or `mcp:write` = read and edit). The key is shown once; only its SHA-256 is stored, with a short prefix so you can tell keys apart. The list shows when each key was last used. Keys don't expire: **Revoke** ends one at once, so make one key per program and revoke it when that program stops using it.
+Keys are created by the admin in **Settings → Integrations → API keys**: give it a name and pick its scope (`ingest`, `mcp` = read only, or `mcp:write` = read and edit). The key is shown once; only its SHA-256 is stored, with a short prefix so you can tell keys apart. The list shows when each key was last used and when it expires. A key can be set to **expire** after 1, 4 or 8 hours (handy for a one-off session with an assistant), 30 or 90 days, or a year, or never; an expired key stops working at once and stays listed as *expired*. **Revoke** ends a key at any time. Make one key per program, and prefer a short expiry for a write key you only need for an afternoon. Over the API, `POST /api/api-keys` takes `expires_in_hours` (1 to 8760).
 
 | Variable | Default | Description |
 |---|---|---|
