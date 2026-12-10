@@ -9,6 +9,7 @@ Write tools are offered only to keys with the ``mcp:write`` scope.
 
 import json
 import os
+import unicodedata
 from pathlib import Path
 
 from werkzeug.exceptions import HTTPException
@@ -148,7 +149,16 @@ def _track(ctx, path, must_exist_on_disk=False) -> dict:
         raise ToolError(f"Not inside an enabled music folder: {path}") from None
     track = ctx.st.db.get_track(path)
     if not track:
+        # Accented names can be stored decomposed (NFD, as macOS and some
+        # taggers write them) while the caller sends them composed, or the
+        # other way round. Both spell the same file.
+        for form in ("NFC", "NFD"):
+            alt = unicodedata.normalize(form, path)
+            if alt != path and (track := ctx.st.db.get_track(alt)):
+                break
+    if not track:
         raise ToolError(f"No track at {path} (paths are exact: copy them from search_tracks)")
+    path = track["file_path"]
     if must_exist_on_disk and not os.path.isfile(path):
         raise ToolError(f"The file is missing on disk: {path}")
     return track
@@ -445,8 +455,9 @@ def edit_tags(ctx, path, dry_run=False, rename_to_template=False, **fields):
             root = folder["path"] if folder else ctx.st.music_dir
             out["new_path"] = unique_path(root, render(template, tags, ext))
         return out
-    if not changes and not rename_to_template:
-        return {"ok": True, "path": t["file_path"], "changes": {}}
+    # Write the file even when the library already holds these values: a
+    # previous write may have reached the library but not the file (the tag
+    # writer failed), and asking again is how the file catches up.
     new_path, warning = write_tag_edit(ctx.st, t["file_path"], tags, bool(rename_to_template))
     if warning:
         raise ToolError(f"The file's tags could not be written ({warning}); the library was updated.")

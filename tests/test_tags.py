@@ -169,3 +169,22 @@ def test_m4a_write_does_not_invent_a_freeform_bpm(tmp_path):
     out = MP4(str(f))
     assert out["tmpo"] == [128]
     assert not [k for k in out if k.startswith("----") and k.lower().endswith(":bpm")]
+
+
+@needs_ffmpeg_m4a
+def test_m4a_tag_write_with_isrc(tmp_path):
+    """EasyMP4 had no "isrc" key, so writing any tag to an .m4a with an ISRC
+    failed ("'isrc' is not a valid key") and the genre never reached the file."""
+    from mutagen.mp4 import MP4
+
+    from bpm_tagger.bpm.tags import read_tags
+    from bpm_tagger.tagging import write_track_tags
+    f = tmp_path / "song.m4a"
+    assert _write_m4a(f)
+    warn = write_track_tags(str(f), {"title": "T", "isrc": "GBAYE0601498", "genre": "Techno"})
+    assert warn is None
+    audio = MP4(str(f))
+    assert audio["----:com.apple.iTunes:ISRC"][0] == b"GBAYE0601498"
+    assert audio["\xa9gen"] == ["Techno"]
+    tags = read_tags(str(f))
+    assert tags["isrc"] == "GBAYE0601498" and tags["genre"] == "Techno"

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Tag edits reach `.m4a` files that carry an ISRC.** Writing any tag (title, genre, year…) to an `.m4a` with an ISRC failed with `'isrc' is not a valid key`, so the library changed but the file didn't; this hit the tag editor, the ISRC fill and the MCP `edit_tags` tool. The ISRC is now written to the standard `----:com.apple.iTunes:ISRC` atom, the one the scanner already reads.
+- **MCP tools find files with accented names however the accents are encoded.** A path whose accents are stored decomposed (NFD) on disk was "No track at …" when sent composed (NFC), and the other way round.
+- **MCP `edit_tags` always writes the file.** It used to skip the write when the library already held the values, so a file whose earlier write had failed could never catch up; it now rewrites the tags (the reported `changes` still compares against the library).
+
 ## v2.23.1 — 2026-12-10
 
 - **See who's listening over Subsonic.** The admin's **Home** page gets a **Subsonic** card whenever an app has used the API in the last hour: how many users and apps, and what each one is playing (cover, title, artist, account, app and BPM), with a link to the details. **Settings → Subsonic API → Connected apps** is now grouped by account and shows more per app: cover, album and BPM of the current track, a progress bar, when it connected, how many requests it made, and a **Recent** list of the last ten tracks it played. Still live and in memory only. `/api/subsonic/clients` adds `bpm` and `cover_url` to each track and a `history` list per client.
