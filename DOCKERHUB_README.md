@@ -10,7 +10,7 @@ One container, three jobs:
 - **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones (sized per device), run presets, stretch and volume levelling **per account** over the admin's defaults, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
 - **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user)
 
-**New in v2.22:** run it without Navidrome (standalone mode, with its own Subsonic API), several music folders feeding one library with copies of a song linked instead of listed twice, a library, playlists, preferences and Navidrome/ListenBrainz links per account, a duplicates workbench, an upload API for other programs, and a Home page with Run and Listen on one page.
+**New in v2.23:** an optional MCP server so Claude Code or Claude Desktop can review BPMs, fix tags and genres, rate tracks and build playlists, the same tools as a plain REST API for scripts, and API keys that can expire after 1 hour to a year.
 
 **New in v2.21:** a read-only stats feed for dashboards (`GET /api/stats/summary`, v2.21.1), the shared `RUN_PASSWORD` guest login is deprecated (Settings converts it to a named player with the same password), and members see only the listening filters in the library.
 
@@ -124,6 +124,7 @@ docker compose up -d && docker compose logs -f
 | `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps, browser-based ones (Feishin web) included; own credentials in Settings → Subsonic API |
 | `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); a song the library already has is added to the requester's library instead of downloaded, and a finished one joins the library of each account that asked; also in Settings → Music Grabber |
 | `INGEST_MAX_MB` | `300` | Largest file the ingest API (`POST /api/v1/ingest`, API key with the `ingest` scope from Settings → API keys) accepts; uploads go into the main folder, are analysed at once and are linked to an existing song when they are a copy |
+| `MCP_ENABLED` | `false` | Serve an MCP server at `/api/mcp` so Claude Code / Claude Desktop can search the library, compare detector BPMs, fix tempos and tags, rate and build playlists (API key with the `mcp` read or `mcp:write` scope from Settings → API keys; every edit has a dry run). The same tools are a plain REST API at `/api/v1/tools` for scripts. Also a toggle in Settings → Integrations → MCP & tools API |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |

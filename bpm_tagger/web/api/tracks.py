@@ -91,6 +91,14 @@ def _parse_bpm_filter(args) -> tuple:
     return bpm_target, bpm_tol
 
 
+def lock_bpm(st, file_path: str, bpm: float) -> None:
+    """Lock a track at a BPM and write the tag (when tag writing is on). Shared
+    by the SPA's save and the MCP server's set_bpm."""
+    st.db.lock_track(file_path, bpm)
+    if st.write_tags:
+        write_bpm_tag(file_path, bpm, st.preserve_mtime)
+
+
 @tracks_bp.route("/api/save_bpm", methods=["POST"])
 @login_required
 def api_save_bpm():
@@ -109,9 +117,7 @@ def api_save_bpm():
     _assert_in_music_dir(file_path)
 
     try:
-        st.db.lock_track(file_path, bpm)
-        if st.write_tags:
-            write_bpm_tag(file_path, bpm, st.preserve_mtime)
+        lock_bpm(st, file_path, bpm)
         log.info("UI: locked %s at %.1f BPM", Path(file_path).name, bpm)
         return jsonify(ok=True)
     except Exception as exc:
@@ -644,6 +650,53 @@ def _int_or_none(v):
         return None
 
 
+def parse_tag_fields(data: dict) -> tuple[dict, str | None]:
+    """The descriptive tags of a tag edit, cleaned the way the editor sends them:
+    (tags, None), or (None, error) for a malformed ISRC. ``genre`` is included
+    only when the body carries it, so an edit without it leaves the genre alone."""
+    isrc = _normalize_isrc(data.get("isrc") or "")
+    err = _isrc_error(isrc)
+    if err:
+        return None, err
+    tags = {
+        "title": (data.get("title") or "").strip() or None,
+        "artist": (data.get("artist") or "").strip() or None,
+        "album": (data.get("album") or "").strip() or None,
+        "album_artist": (data.get("album_artist") or "").strip() or None,
+        "track_no": _int_or_none(data.get("track_no")),
+        "disc_no": _int_or_none(data.get("disc_no")),
+        "year": _int_or_none(data.get("year")),
+        "isrc": isrc or None,
+    }
+    if "genre" in data:
+        tags["genre"] = str(data.get("genre") or "").strip() or None
+    tags["norm_title"] = normalize_title(tags["title"])
+    tags["norm_artist"] = normalize_artist(tags["artist"])
+    return tags, None
+
+
+def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False) -> tuple[str, str | None]:
+    """Write ``tags`` to the file, optionally rename it by the path template,
+    then record it. The DB hash is refreshed AFTER all writes so the watcher
+    won't re-analyze the file. Returns the (possibly new) path and the tag
+    writer's warning, if the file's tags could not be written."""
+    warning = write_track_tags(path, tags, st.preserve_mtime)
+    new_path = path
+    if apply_template:
+        ext = os.path.splitext(path)[1].lstrip(".")
+        template = st.config.get("path_template", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")
+        # The file stays in its own music folder (same filesystem).
+        folder = st.db.folder_of_path(path)
+        root = folder["path"] if folder else st.music_dir
+        candidate = unique_path(root, render(template, tags, ext))
+        if os.path.abspath(candidate) != os.path.abspath(path):
+            os.makedirs(os.path.dirname(candidate), exist_ok=True)
+            os.replace(path, candidate)
+            new_path = candidate
+    st.db.update_track_metadata(path, new_path, tags, get_file_hash(new_path))
+    return new_path, warning
+
+
 @tracks_bp.route("/api/track/tags", methods=["PUT"])
 @login_required
 def api_track_tags():
@@ -660,39 +713,12 @@ def api_track_tags():
     if not track:
         return jsonify(ok=False, error="not found"), 404
 
-    isrc = _normalize_isrc(data.get("isrc") or "")
-    err = _isrc_error(isrc)
+    tags, err = parse_tag_fields(data)
     if err:
         return jsonify(ok=False, error=err), 400
-    tags = {
-        "title": (data.get("title") or "").strip() or None,
-        "artist": (data.get("artist") or "").strip() or None,
-        "album": (data.get("album") or "").strip() or None,
-        "album_artist": (data.get("album_artist") or "").strip() or None,
-        "track_no": _int_or_none(data.get("track_no")),
-        "disc_no": _int_or_none(data.get("disc_no")),
-        "year": _int_or_none(data.get("year")),
-        "isrc": isrc or None,
-    }
-    tags["norm_title"] = normalize_title(tags["title"])
-    tags["norm_artist"] = normalize_artist(tags["artist"])
 
     try:
-        write_track_tags(path, tags, st.preserve_mtime)
-        new_path = path
-        if data.get("apply_template"):
-            ext = os.path.splitext(path)[1].lstrip(".")
-            template = st.config.get("path_template", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")
-            # The file stays in its own music folder (same filesystem).
-            folder = st.db.folder_of_path(path)
-            root = folder["path"] if folder else st.music_dir
-            candidate = unique_path(root, render(template, tags, ext))
-            if os.path.abspath(candidate) != os.path.abspath(path):
-                os.makedirs(os.path.dirname(candidate), exist_ok=True)
-                os.replace(path, candidate)
-                new_path = candidate
-        fresh_hash = get_file_hash(new_path)
-        st.db.update_track_metadata(path, new_path, tags, fresh_hash)
+        new_path, _ = write_tag_edit(st, path, tags, bool(data.get("apply_template")))
         log.info("UI: edited tags for %s", Path(new_path).name)
         return jsonify(ok=True, file_path=new_path)
     except Exception as exc:

@@ -1074,6 +1074,9 @@ class TracksMixin:
                   tags.get("disc_no"), tags.get("year"), tags.get("isrc"),
                   tags.get("norm_title"), tags.get("norm_artist"), new_path))
             self._sync_track_artists(conn, new_path, tags.get("artist"), tags.get("album_artist"))
+            if "genre" in tags:     # absent: the edit leaves the genre alone
+                conn.execute("UPDATE tracks SET genre=? WHERE file_path=?", (tags["genre"], new_path))
+                self._sync_track_genres(conn, new_path, tags["genre"])
             conn.commit()
 
     def refresh_track_hash(self, file_path: str, file_hash: str) -> None:
