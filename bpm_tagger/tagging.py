@@ -13,9 +13,16 @@ import requests
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import (APIC, ID3, ID3NoHeaderError, TALB, TCON, TDRC, TIT2, TPE1,
                          TPE2, TPOS, TRCK, TSRC)
+from mutagen.easymp4 import EasyMP4Tags
 from mutagen.mp4 import MP4, MP4Cover
 
 log = logging.getLogger(__name__)
+
+# EasyMP4 has no "isrc" key of its own: without this, writing any tag to an .m4a
+# that has an ISRC fails with "'isrc' is not a valid key". The freeform atom is
+# the one bpm.tags._read_isrc already reads back.
+if "isrc" not in EasyMP4Tags.Set:
+    EasyMP4Tags.RegisterFreeformKey("isrc", "ISRC")
 
 
 def _track_disc(n) -> str:

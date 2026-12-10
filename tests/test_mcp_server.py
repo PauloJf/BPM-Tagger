@@ -352,3 +352,34 @@ def test_keys_can_expire(app, library):
     assert c.get("/api/api-keys").get_json()["keys"][-1]["expired"] is True
     bad = c.post("/api/api-keys", json={"name": "x", "scopes": ["mcp"], "expires_in_hours": 0}, headers=csrf)
     assert bad.status_code == 400 and "expires_in_hours" in bad.get_json()["message"]
+
+
+def test_tools_find_a_track_whatever_the_accent_encoding(app, base_config):
+    """Accented names stored decomposed (NFD) must be found from the composed
+    (NFC) spelling an assistant sends back, and the other way round."""
+    import unicodedata
+    from pathlib import Path
+    db = app.extensions["state"].db
+    music = Path(base_config["music_dir"])
+    nfd = _flac(music / "C" / unicodedata.normalize("NFD", "Dói-me a Cabeça.flac"), title="Dói")
+    db.upsert_track(nfd, get_file_hash(nfd), 100.0, None, 100.0, 100.0, 0.9, "essentia", "done")
+    key = _key(app, ["mcp:write"])
+    nfc = unicodedata.normalize("NFC", nfd)
+    assert nfc != nfd
+    res = _ok(app, key, "edit_tags", path=nfc, genre="Portuguese Folk")
+    assert res["path"] == nfd
+    assert db.get_track(nfd)["genre"] == "Portuguese Folk"
+    assert FLAC(nfd)["genre"] == ["Portuguese Folk"]
+
+
+def test_edit_tags_rewrites_the_file_when_the_library_already_agrees(app, library):
+    """A failed file write used to leave the library updated and every retry a
+    no-op ("changes": {}), so the file never caught up."""
+    a, _ = library                       # library says genre=Rock
+    f = FLAC(a)
+    del f["genre"]
+    f.save()                             # the file lost it
+    key = _key(app, ["mcp:write"])
+    res = _ok(app, key, "edit_tags", path=a, genre="Rock")
+    assert res["changes"] == {}
+    assert FLAC(a)["genre"] == ["Rock"]
