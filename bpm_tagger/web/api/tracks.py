@@ -31,7 +31,8 @@ from ..state import _assert_in_music_dir, state
 log = logging.getLogger(__name__)
 
 # Library filters only the admin sees (the Tracks page hides them for members too).
-ADMIN_TRACK_FILTERS = frozenset({"review", "locked", "problems", "no_isrc", "unplaylisted", "deleted"})
+ADMIN_TRACK_FILTERS = frozenset({"review", "locked", "problems", "no_isrc", "unplaylisted", "deleted",
+                                 "orphan"})
 
 tracks_bp = Blueprint("api_tracks", __name__)
 
@@ -988,7 +989,8 @@ def api_tracks():
                    starred_count=stats.get("starred", 0),
                    disliked_count=stats.get("disliked", 0),
                    unplaylisted_count=stats.get("unplaylisted", 0),
-                   problems_count=stats.get("decode_problems", 0))
+                   problems_count=stats.get("decode_problems", 0),
+                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0)
 
 
 @tracks_bp.route("/api/tracks/paths")
@@ -999,6 +1001,8 @@ def api_track_paths():
     st = state()
     q = request.args.get("q", "").strip()
     filter_by = request.args.get("filter", "")
+    if session.get("role") != "admin" and filter_by in ADMIN_TRACK_FILTERS:
+        filter_by = ""
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,

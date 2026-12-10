@@ -525,6 +525,15 @@ Each step ships alone and leaves existing installs behaving the same.
     Grabber side (uploading instead of writing into the folder), which belongs in
     that repository; a content-hash check for re-uploading the very same file
     (it becomes a `(2)` copy and is linked).
+    *Account link for Music Grabber* (2026-12-10, `claude/eager-johnson-o2l4io`):
+    a Music Grabber **account** maps to one BPM Tagger account. Music Grabber
+    derives it from the account's library login when that points at this
+    server's Subsonic API (same username), else the Music Grabber admin picks it
+    from `GET /api/v1/accounts`. It then uploads with `for_owner`, and claims
+    songs the pool already has with `POST /api/v1/library-items` (path, ISRC or
+    exact title + artist; an account's own removal wins; `via='request'`).
+    Songs in nobody's library show under the admin's **No owner** filter
+    (`ORPHAN_SQL` in `db/library.py`), with a bulk "add to an account's library".
 11. **Per-account preferences (D8).** `account_settings` with its allowlist,
     `prefs(owner)` in every reader listed above, **My preferences** for members, the
     admin editing a player's preferences from People, per-device overrides for the

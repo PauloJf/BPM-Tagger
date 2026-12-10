@@ -71,6 +71,26 @@ def _migrate_accounts(conn) -> None:
                          (owner, pid, now))
 
 
+# A song is *orphaned* when no account (player or member) has it in its library:
+# none of its rules reach it and none added it, or every account that would see it
+# removed it. The admin sees the whole pool and doesn't count. Copies (rows with a
+# canonical_id) are never listed: their song is. Written against ``tracks`` so it
+# drops into the Tracks page's filter (``filter=orphan``).
+ORPHAN_SQL = (
+    "tracks.canonical_id IS NULL AND NOT EXISTS (SELECT 1 FROM players op WHERE "
+    "NOT EXISTS (SELECT 1 FROM library_items li WHERE li.owner = 'player:' || op.id "
+    "AND li.track_id = tracks.id AND li.state = 'removed') AND ("
+    "EXISTS (SELECT 1 FROM library_rules lr WHERE lr.owner = 'player:' || op.id AND lr.kind = 'all')"
+    " OR EXISTS (SELECT 1 FROM library_rules lr WHERE lr.owner = 'player:' || op.id "
+    "AND lr.kind = 'folder' AND lr.ref = tracks.folder_id)"
+    " OR EXISTS (SELECT 1 FROM library_rules lr JOIN playlist_tracks pt ON pt.playlist_id = lr.ref "
+    "WHERE lr.owner = 'player:' || op.id AND lr.kind = 'playlist' AND pt.removed_at IS NULL "
+    "AND pt.match_status = 'have' AND pt.matched_file_path = tracks.file_path)"
+    " OR EXISTS (SELECT 1 FROM library_items li WHERE li.owner = 'player:' || op.id "
+    "AND li.track_id = tracks.id AND li.state = 'added')))"
+)
+
+
 class LibraryScope:
     """What one account may see. ``sql(col)`` is ``AND col IN (visible ids)``."""
 
@@ -178,6 +198,19 @@ class LibraryMixin:
         return {"owner": owner, "rules": self.library_rules(owner),
                 "whole_pool": scope is None, "tracks": count,
                 "added": items.get("added", 0), "removed": items.get("removed", 0)}
+
+    def count_orphans(self) -> int:
+        """Live songs in no account's library (see ``ORPHAN_SQL``)."""
+        with self._connect() as conn:
+            return conn.execute(f"SELECT COUNT(*) FROM tracks WHERE status != 'deleted' "
+                                f"AND {ORPHAN_SQL}").fetchone()[0]
+
+    def library_item_state(self, owner: str, track_id: int) -> Optional[str]:
+        """``added`` / ``removed`` when the account changed this song itself, else None."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT state FROM library_items WHERE owner = ? AND track_id = ?",
+                               (owner, int(track_id))).fetchone()
+        return row[0] if row else None
 
     # ── editing ──────────────────────────────────────────────────────────────
     def set_library_rules(self, owner: str, rules: list[dict]) -> None:
