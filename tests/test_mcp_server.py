@@ -372,6 +372,24 @@ def test_tools_find_a_track_whatever_the_accent_encoding(app, base_config):
     assert FLAC(nfd)["genre"] == ["Portuguese Folk"]
 
 
+def test_tools_find_a_track_whose_path_mixes_accent_encodings(app, base_config):
+    """A folder stored decomposed holding a file stored composed matches
+    neither whole-path form; the lookup compares normalized paths instead."""
+    import unicodedata
+    from pathlib import Path
+    db = app.extensions["state"].db
+    music = Path(base_config["music_dir"])
+    folder = unicodedata.normalize("NFD", "Se Dançar É Só Depois")
+    mixed = _flac(music / folder / unicodedata.normalize("NFC", "01 - Só.flac"), title="Só")
+    db.upsert_track(mixed, get_file_hash(mixed), 100.0, None, 100.0, 100.0, 0.9, "essentia", "done")
+    key = _key(app, ["mcp:write"])
+    for form in ("NFC", "NFD"):
+        asked = unicodedata.normalize(form, mixed)
+        assert asked != mixed
+        res = _ok(app, key, "edit_tags", path=asked, genre="Portuguese Folk", dry_run=True)
+        assert res["path"] == mixed
+
+
 def test_edit_tags_rewrites_the_file_when_the_library_already_agrees(app, library):
     """A failed file write used to leave the library updated and every retry a
     no-op ("changes": {}), so the file never caught up."""
