@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## v2.23.3 — 2026-12-10
 
 - **Renaming to the path template no longer duplicates a file that's already in place.** A tag edit with *rename to template* (web UI) or `rename_to_template` (MCP `edit_tags`) on a file already at its template path renamed it to `… (2)`, because the file itself counted as being in the way. It now stays put; a different file at the target still gets the ` (2)` suffix as before.
+- **MCP tools find files whose path mixes accent encodings.** A folder stored decomposed (NFD) holding a file stored composed (NFC), or the other way round, matched neither form v2.23.2 tried and stayed "No track at …"; the lookup now compares normalized paths.
 
 ## v2.23.2 — 2026-12-10
 
