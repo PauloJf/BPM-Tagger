@@ -33,5 +33,6 @@ describe("McpCard", () => {
     expect(post).toHaveBeenCalledWith("/api/settings/mcp", { enabled: true });
     const cmd = await screen.findByTestId("mcp-command");
     expect(cmd.textContent).toContain("claude mcp add --transport http bpm-tagger https://bpm.example.com/api/mcp");
+    expect(screen.getByTestId("mcp-curl").textContent).toContain("https://bpm.example.com/api/v1/tools/search_tracks");
   });
 });

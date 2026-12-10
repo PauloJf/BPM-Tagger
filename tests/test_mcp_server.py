@@ -281,3 +281,58 @@ def test_reanalyze_needs_a_tagger(app, library):
     a, _ = library
     app.extensions["state"].tagger = None
     assert "not available" in _err(app, _key(app, ["mcp:write"]), "reanalyze_track", path=a)
+
+
+# ── the same tools as plain REST (/api/v1/tools) ─────────────────────────────
+
+def _rest(app, key, name=None, body=None, **headers):
+    c = app.test_client()
+    h = {"Authorization": f"Bearer {key}", **headers}
+    if name is None:
+        return c.get("/api/v1/tools", headers=h)
+    return c.post(f"/api/v1/tools/{name}", json=body if body is not None else {}, headers=h)
+
+
+def test_rest_lists_what_the_key_may_call(app):
+    read = _rest(app, _key(app, ["mcp"])).get_json()
+    assert read["can_write"] is False
+    assert "search_tracks" in {t["name"] for t in read["tools"]}
+    assert "set_bpm" not in {t["name"] for t in read["tools"]}
+    full = _rest(app, _key(app, ["mcp:write"])).get_json()
+    assert full["can_write"] is True and "set_bpm" in {t["name"] for t in full["tools"]}
+
+
+def test_rest_auth_and_switch(app, base_config):
+    assert app.test_client().get("/api/v1/tools").status_code == 401
+    assert _rest(app, _key(app, ["ingest"])).status_code == 401
+    assert _rest(app, _key(app, ["mcp"]), Origin="https://evil.example").status_code == 403
+    off = _make_app({**base_config, "mcp_enabled": False, "db_path": base_config["db_path"] + ".off"})
+    assert _rest(off, _key(off, ["mcp"])).status_code == 404
+
+
+def test_rest_calls_tools(app, library):
+    a, b = library
+    read, write = _key(app, ["mcp"]), _key(app, ["mcp:write"])
+    r = _rest(app, read, "search_tracks", {"filter": "review"})
+    assert r.status_code == 200 and [t["file_path"] for t in r.get_json()["tracks"]] == [b]
+    assert _rest(app, read, "library_stats", None).get_json()["summary"]["total"] == 2
+    denied = _rest(app, read, "set_bpm", {"path": b, "bpm": 174})
+    assert denied.status_code == 403 and denied.get_json()["error"] == "forbidden"
+    assert _rest(app, read, "nope").status_code == 404
+    bad = _rest(app, read, "get_track", {"path": a + ".missing"})
+    assert bad.status_code == 400 and "No track" in bad.get_json()["message"]
+    assert _rest(app, read, "search_tracks", ["not", "an", "object"]).status_code == 400
+    preview = _rest(app, write, "set_bpm", {"path": b, "bpm": 174, "dry_run": True}).get_json()
+    assert preview["dry_run"] is True and app.extensions["state"].db.get_track(b)["bpm"] == 87.0
+    assert _rest(app, write, "set_bpm", {"path": b, "bpm": 174}).get_json()["ok"] is True
+    assert app.extensions["state"].db.get_track(b)["bpm"] == 174.0
+
+
+def test_rest_needs_no_session_or_csrf(app, library):
+    # A bare client with only the key: no login cookie, no CSRF header.
+    a, _ = library
+    c = app.test_client()
+    r = c.post("/api/v1/tools/rate_track", json={"path": a, "rating": 4},
+               headers={"Authorization": f"Bearer {_key(app, ['mcp:write'])}"})
+    assert r.status_code == 200 and r.get_json()["after"]["rating"] == 4
+    assert "Set-Cookie" not in r.headers

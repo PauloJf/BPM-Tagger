@@ -33,7 +33,7 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
   ] },
   { id: "integrations", label: "Integrations", sections: [
     ["sec-ntfy", "Notifications"], ["sec-navidrome", "Navidrome"], ["sec-listenbrainz", "ListenBrainz"],
-    ["sec-grabber", "Music Grabber"], ["sec-apikeys", "API keys"], ["sec-mcp", "MCP server"],
+    ["sec-grabber", "Music Grabber"], ["sec-apikeys", "API keys"], ["sec-mcp", "MCP & tools API"],
     ["sec-subsonic", "Subsonic API"],
   ] },
   { id: "maintenance", label: "Maintenance", sections: [

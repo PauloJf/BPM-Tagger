@@ -97,7 +97,7 @@ The reason the engine exists: a tempo-run player over your own library, built on
 Everything around the music itself — useful daily, running or not. It works on your own library and on Navidrome; nothing here needs another service.
 
 - **Subsonic API (optional, `SUBSONIC_ENABLED=true`)** — serve the library to Subsonic apps (Symfonium, Feishin, DSub, play:Sub…) straight from BPM Tagger: browse artists and albums, search, stream, cover art, stars and scrobbles, with the detected **BPM in every song** (OpenSubsonic `bpm` field). It uses its **own credentials** (an API key and/or a generated Subsonic password from **Settings → Subsonic API**), never your web password. With it on, Navidrome becomes optional for people who listen through those apps. See [Subsonic API](#subsonic-api-optional)
-- **MCP server for AI assistants (optional, `MCP_ENABLED=true`)** — let Claude Code, Claude Desktop or another MCP client work on your library: find tracks that need review or lack a genre or ISRC, compare every detector's BPM, fix half/double-time tempos, fill in tags, look up ISRCs and metadata, rate tracks and build playlists. Read-only or read-and-edit keys, a dry run for every edit. See [MCP server](#mcp-server-optional)
+- **MCP server for AI assistants (optional, `MCP_ENABLED=true`)** — let Claude Code, Claude Desktop or another MCP client work on your library: find tracks that need review or lack a genre or ISRC, compare every detector's BPM, fix half/double-time tempos, fill in tags, look up ISRCs and metadata, rate tracks and build playlists. Read-only or read-and-edit keys, a dry run for every edit, and the same tools as a plain REST API (`/api/v1/tools`) for scripts. See [MCP server](#mcp-server-optional)
 - **Web UI** — browser interface to browse all tracks, review flagged ones, play audio, and correct BPM with a tap-tempo button; live search and BPM ± tolerance filter; Prev/Next navigation moves through the review queue without returning to the list; back navigation preserves filter, page, and search state
 - **"Problems" library filter** — a filter pill (with a live count) for tracks whose analysis was degraded because part of the audio would not decode. These are *not* errors: the track has a BPM and plays fine, but the result rests on less of the file than usual, which usually means a truncated or damaged download. A small **decode** badge marks the rows, with the specifics on hover — e.g. *"2 of 3 analysis windows decoded to nothing"* — and the track page repeats them. The Stats page carries a matching count. Worth checking because a partly-unreadable file can still produce a plausible-looking tempo.
 - **"No playlist" library filter** — a filter pill (with a live count) that shows every track not in *any* playlist — Navidrome or Local — so you can find orphaned tracks and file them; removed (tombstoned) playlist rows don't count as coverage
@@ -444,9 +444,26 @@ claude mcp add --transport http bpm-tagger https://bpm.example.com/api/mcp \
 
 Then ask, for example, *"List the tracks waiting for review whose detectors disagree by about a factor of two, and propose the right BPM for each"* or *"Which tracks have no genre? Suggest one from the artist and album, and apply it after I confirm"*. For Claude Desktop, add the same URL and header as a custom connector (or through `mcp-remote`).
 
+#### The same tools as a REST API
+
+For scripts and programs that don't speak MCP (a cron job, Home Assistant, n8n, `curl`), the same tools are plain HTTP, with the same keys, the same switch and the same checks:
+
+- `GET /api/v1/tools` lists the tools this key may call, with each one's arguments as a JSON schema (`can_write` says whether the key can edit).
+- `POST /api/v1/tools/<name>` calls one, with the arguments as a JSON object (an empty body means none). The answer is the tool's result as JSON with `200`; errors are `{error, message}`: `400` bad arguments or a refused edit (unknown path, invalid ISRC…), `403` a write tool with a read-only key, `404` an unknown tool, `401` no valid key.
+
+```bash
+KEY=bpt_…
+curl -H "Authorization: Bearer $KEY" -d '{"filter":"review","limit":20}' https://bpm.example.com/api/v1/tools/search_tracks
+curl -H "Authorization: Bearer $KEY" -d '{"path":"/music/a/b.flac","bpm":174,"dry_run":true}' https://bpm.example.com/api/v1/tools/set_bpm
+```
+
+#### Keys
+
+Keys are created by the admin in **Settings → Integrations → API keys**: give it a name and pick its scope (`ingest`, `mcp` = read only, or `mcp:write` = read and edit). The key is shown once; only its SHA-256 is stored, with a short prefix so you can tell keys apart. The list shows when each key was last used. Keys don't expire: **Revoke** ends one at once, so make one key per program and revoke it when that program stops using it.
+
 | Variable | Default | Description |
 |---|---|---|
-| `MCP_ENABLED` | `false` | Serve the MCP server at `/api/mcp` (needs `ENABLE_UI=true` and an API key with the `mcp` or `mcp:write` scope). Also a toggle in **Settings → Integrations → MCP server** |
+| `MCP_ENABLED` | `false` | Serve the MCP server at `/api/mcp` and the same tools at `/api/v1/tools` (needs `ENABLE_UI=true` and an API key with the `mcp` or `mcp:write` scope). Also a toggle in **Settings → Integrations → MCP server** |
 
 ### Subsonic API (optional)
 
@@ -679,7 +696,7 @@ Pausing and stopping both take effect between tracks, not mid-file, so the curre
 
 ### Settings (`/settings`)
 
-The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, API keys, MCP server, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
+The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, API keys, MCP & tools API, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
 
 All settings can be changed at runtime — no container restart required. Changes are saved to `/data/settings.json` and survive restarts. Configurable from the UI:
 

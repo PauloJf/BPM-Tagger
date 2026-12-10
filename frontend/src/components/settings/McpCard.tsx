@@ -21,6 +21,8 @@ export function McpCard() {
 
   const url = mcpEndpoint(cfg ? readers(cfg).s("ui_public_url") : "", window.location.origin);
   const command = `claude mcp add --transport http bpm-tagger ${url} --header "Authorization: Bearer <your key>"`;
+  const restBase = url.replace(/\/api\/mcp$/, "/api/v1/tools");
+  const curl = `curl -H "Authorization: Bearer <your key>" -d '{"filter":"review"}' ${restBase}/search_tracks`;
 
   async function toggle(next: boolean) {
     setBusy(true); setErr(null);
@@ -36,17 +38,19 @@ export function McpCard() {
   return (
     <div id="sec-mcp" className="settings-card card">
       <div className="settings-card-header">
-        <h2>MCP server</h2>
+        <h2>MCP server & tools API</h2>
         <p>
           Optional. Lets an AI assistant such as Claude Code or Claude Desktop work on your library: search tracks,
           see every detector's BPM, fix tempos, fill in tags and genres, rate and add to playlists. It connects to{" "}
           <code>{url}</code> with an API key: the <code>mcp</code> scope only reads, <code>mcp:write</code> can also
           edit (every edit can be previewed first). Edits change the files' tags, like the tag editor does.
+          Scripts and programs that don't speak MCP get the same tools as a plain REST API under{" "}
+          <code>{restBase}</code>, with the same keys.
         </p>
       </div>
       <div className="settings-fields">
         <div className="field-row">
-          {fieldLabel("Enabled", "Off: /api/mcp answers 404, whatever keys exist. Takes effect at once.")}
+          {fieldLabel("Enabled", "Off: /api/mcp and /api/v1/tools answer 404, whatever keys exist. Takes effect at once.")}
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
             <input type="checkbox" aria-label="Enable the MCP server" checked={enabled} disabled={busy || !cfg}
                    onChange={(e) => void toggle(e.target.checked)} />
@@ -59,6 +63,15 @@ export function McpCard() {
             <code data-testid="mcp-command"
                   style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all", maxWidth: 460 }}>
               {command}
+            </code>
+          </div>
+        )}
+        {enabled && (
+          <div className="field-row">
+            {fieldLabel("REST", "GET /api/v1/tools lists the tools and their arguments; POST a JSON object to /api/v1/tools/<name> to call one.")}
+            <code data-testid="mcp-curl"
+                  style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all", maxWidth: 460 }}>
+              {curl}
             </code>
           </div>
         )}

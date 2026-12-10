@@ -65,7 +65,7 @@ _CSRF_EXEMPT_ENDPOINTS = (None, "static", "media.healthz", "api_auth.api_login",
                           # Step 10: an API key authenticates it, not a session.
                           "api_ingest.api_v1_ingest",
                           # The optional MCP server: an API key too (web/api/mcp.py).
-                          "api_mcp.api_mcp")
+                          "api_mcp.api_mcp", "api_mcp.api_v1_tools", "api_mcp.api_v1_tool_call")
 
 # Path prefixes owned by the backend — never served the SPA shell.
 # "rest/" is the optional Subsonic API: listed even when it's disabled, so /rest/*
