@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.24.0 — 2026-12-10
 
 - **Songs with no owner.** On a multi-user install, **Library → More filters → No owner** (admin) lists every song that is in no account's library — for example music another app filed without saying who it is for — with a live count and a box to add them all to one account's library. `/api/tracks` takes `filter=orphan` and returns `orphan_count` (admin only).
 - **Attribute music to an account from another app.** Two calls for an API key with the `ingest` scope: `GET /api/v1/accounts` lists the accounts `for_owner` may name, and `POST /api/v1/library-items` adds songs the library already holds (found by path in the main folder, ISRC, or exact title + artist) to an account's library, up to 500 at once. A song the account removed itself stays removed. This is how Music Grabber will attach what it downloads for one of its users to the matching BPM Tagger account.
