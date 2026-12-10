@@ -97,6 +97,7 @@ The reason the engine exists: a tempo-run player over your own library, built on
 Everything around the music itself — useful daily, running or not. It works on your own library and on Navidrome; nothing here needs another service.
 
 - **Subsonic API (optional, `SUBSONIC_ENABLED=true`)** — serve the library to Subsonic apps (Symfonium, Feishin, DSub, play:Sub…) straight from BPM Tagger: browse artists and albums, search, stream, cover art, stars and scrobbles, with the detected **BPM in every song** (OpenSubsonic `bpm` field). It uses its **own credentials** (an API key and/or a generated Subsonic password from **Settings → Subsonic API**), never your web password. With it on, Navidrome becomes optional for people who listen through those apps. See [Subsonic API](#subsonic-api-optional)
+- **MCP server for AI assistants (optional, `MCP_ENABLED=true`)** — let Claude Code, Claude Desktop or another MCP client work on your library: find tracks that need review or lack a genre or ISRC, compare every detector's BPM, fix half/double-time tempos, fill in tags, look up ISRCs and metadata, rate tracks and build playlists. Read-only or read-and-edit keys, a dry run for every edit. See [MCP server](#mcp-server-optional)
 - **Web UI** — browser interface to browse all tracks, review flagged ones, play audio, and correct BPM with a tap-tempo button; live search and BPM ± tolerance filter; Prev/Next navigation moves through the review queue without returning to the list; back navigation preserves filter, page, and search state
 - **"Problems" library filter** — a filter pill (with a live count) for tracks whose analysis was degraded because part of the audio would not decode. These are *not* errors: the track has a BPM and plays fine, but the result rests on less of the file than usual, which usually means a truncated or damaged download. A small **decode** badge marks the rows, with the specifics on hover — e.g. *"2 of 3 analysis windows decoded to nothing"* — and the track page repeats them. The Stats page carries a matching count. Worth checking because a partly-unreadable file can still produce a plausible-looking tempo.
 - **"No playlist" library filter** — a filter pill (with a live count) that shows every track not in *any* playlist — Navidrome or Local — so you can find orphaned tracks and file them; removed (tombstoned) playlist rows don't count as coverage
@@ -406,7 +407,7 @@ Connect a [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber) to a
 
 ### Ingest API (optional)
 
-Other programs can upload finished files straight into the library: `POST /api/v1/ingest`, authenticated with an API key that has the `ingest` scope. Create one in **Settings → Integrations → API keys** (admin only). The key is shown once; only a fingerprint of it is stored. Each key shows when it was last used, and **Revoke** ends it at once. Send it as `Authorization: Bearer <key>`; there is no session and no CSRF token.
+Other programs can upload finished files straight into the library: `POST /api/v1/ingest`, authenticated with an API key that has the `ingest` scope (keys can also carry the `mcp` / `mcp:write` scopes of the [MCP server](#mcp-server-optional)). Create one in **Settings → Integrations → API keys** (admin only). The key is shown once; only a fingerprint of it is stored. Each key shows when it was last used, and **Revoke** ends it at once. Send it as `Authorization: Bearer <key>`; there is no session and no CSRF token.
 
 The request is `multipart/form-data` with:
 
@@ -424,6 +425,28 @@ curl -H "Authorization: Bearer $KEY" -F file=@song.flac -F title="Song" -F artis
 | Variable | Default | Description |
 |---|---|---|
 | `INGEST_MAX_MB` | `300` | The largest file the ingest API accepts |
+
+### MCP server (optional)
+
+BPM Tagger can serve the [Model Context Protocol](https://modelcontextprotocol.io), so an AI assistant such as **Claude Code** or **Claude Desktop** can read and edit your library: classify tracks, fix BPMs, fill in tags and genres. It is off by default. Turn it on in **Settings → Integrations → MCP server** (takes effect at once) or with `MCP_ENABLED=true`, then create a key in **Settings → Integrations → API keys** with one of two scopes:
+
+- `mcp` — read only: `library_stats`, `search_tracks` (text, `filter` = review / locked / no_isrc / problems / unplaylisted / starred / disliked / unrated / ratedN, `missing` = bpm / isrc / genre / year / album / artist / title / lyrics / loudness, artist, album, genre, folder, playlist, BPM window with half/double time, a confidence ceiling, sort and paging), `get_track` (BPM per detector and confidence, every tag, genres, the admin's rating, plays, lyrics and loudness state, decode warnings, audio quality, playlists, linked copies), `list_playlists`, `get_playlist_tracks`, `find_duplicates`, and `lookup_isrc` / `lookup_metadata` (Deezer and MusicBrainz candidates).
+- `mcp:write` — all of that plus `set_bpm` (lock at a BPM and write the tag), `unlock_bpm`, `mark_reviewed`, `edit_tags` (title, artist, album, album artist, track and disc number, year, ISRC, genre; optionally rename by `PATH_TEMPLATE`), `rate_track` (stars and dislike), `add_to_playlist` (a local playlist, or a new one), `reanalyze_track` and `fetch_lyrics`.
+
+Every write tool takes `dry_run: true`, which reports what would change and touches nothing. Edits go through the same code as the web UI: paths must be tracks inside an enabled music folder, ISRCs are checked, tags are written to the file and the library with the watcher's hash refreshed, and ratings and dislikes land on the **admin** account. Write tools are not even listed for a read-only key. The endpoint is `POST /api/mcp` (Streamable HTTP, stateless JSON); requests from a browser on another origin are refused. Since a write key can change your files' tags, give it only to an assistant you are watching, and prefer `mcp` when reading is enough.
+
+Connect Claude Code (the command is also shown in the Settings card):
+
+```bash
+claude mcp add --transport http bpm-tagger https://bpm.example.com/api/mcp \
+  --header "Authorization: Bearer bpt_…"
+```
+
+Then ask, for example, *"List the tracks waiting for review whose detectors disagree by about a factor of two, and propose the right BPM for each"* or *"Which tracks have no genre? Suggest one from the artist and album, and apply it after I confirm"*. For Claude Desktop, add the same URL and header as a custom connector (or through `mcp-remote`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `MCP_ENABLED` | `false` | Serve the MCP server at `/api/mcp` (needs `ENABLE_UI=true` and an API key with the `mcp` or `mcp:write` scope). Also a toggle in **Settings → Integrations → MCP server** |
 
 ### Subsonic API (optional)
 
@@ -656,7 +679,7 @@ Pausing and stopping both take effect between tracks, not mid-file, so the curre
 
 ### Settings (`/settings`)
 
-The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, API keys, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
+The page is split into tabs: **General**, **People & security**, **Library & scanning**, **Playback & Run**, **Integrations** (Notifications, Navidrome, ListenBrainz, Music Grabber, API keys, MCP server, Subsonic API) and **Maintenance**, with the open tab's sections listed under it (a scrolling tab strip on phones). A link to a section (for example `/settings#sec-run`) opens the tab that holds it.
 
 All settings can be changed at runtime — no container restart required. Changes are saved to `/data/settings.json` and survive restarts. Configurable from the UI:
 

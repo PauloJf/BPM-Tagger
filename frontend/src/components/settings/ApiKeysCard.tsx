@@ -3,8 +3,15 @@ import { api } from "../../lib/api";
 import { fieldLabel } from "./shared";
 
 /** Settings → Integrations → API keys (step 10, docs/plans/users-and-libraries.md):
- *  keys for server-to-server calls, today the ingest API that Music Grabber (or a
- *  script) uploads finished files through. A key is shown once, when created. */
+ *  keys for server-to-server calls: the ingest API that Music Grabber (or a
+ *  script) uploads finished files through, and the MCP server an AI assistant
+ *  connects to. A key is shown once, when created. */
+
+export const KEY_SCOPES: { scope: string; label: string; name: string }[] = [
+  { scope: "ingest", label: "ingest: upload files", name: "Music Grabber" },
+  { scope: "mcp", label: "mcp: assistant, read only", name: "Claude (read)" },
+  { scope: "mcp:write", label: "mcp:write: assistant, read and edit", name: "Claude" },
+];
 
 export type ApiKey = { id: number; name: string; prefix: string; scopes: string[]; created_at: string | null;
                        last_used_at: string | null; revoked: boolean };
@@ -15,6 +22,7 @@ function when(iso: string | null) {
 
 export function ApiKeysCard() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [scope, setScope] = useState("ingest");
   const [name, setName] = useState("Music Grabber");
   const [secret, setSecret] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -28,12 +36,18 @@ export function ApiKeysCard() {
   async function create() {
     setBusy(true); setMsg(null); setSecret(null);
     try {
-      const r = await api.post<{ key: ApiKey; secret: string }>("/api/api-keys", { name, scopes: ["ingest"] });
+      const r = await api.post<{ key: ApiKey; secret: string }>("/api/api-keys", { name, scopes: [scope] });
       setSecret(r.secret);
       await load();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" });
     } finally { setBusy(false); }
+  }
+
+  function pickScope(next: string) {
+    // Follow the default name along unless the admin typed one of their own.
+    if (KEY_SCOPES.some((s) => s.name === name)) setName(KEY_SCOPES.find((s) => s.scope === next)?.name ?? name);
+    setScope(next);
   }
 
   async function revoke(k: ApiKey) {
@@ -50,7 +64,8 @@ export function ApiKeysCard() {
           Keys for other programs. A key with the <code>ingest</code> scope can upload finished files to{" "}
           <code>POST /api/v1/ingest</code>: each file goes into the main folder by the path template, is analysed
           straight away, is linked to the song if the library already has it, and can be added to an account's
-          library (<code>for_owner</code>). Send it as <code>Authorization: Bearer &lt;key&gt;</code>.
+          library (<code>for_owner</code>). A key with <code>mcp</code> or <code>mcp:write</code> connects an AI
+          assistant to the MCP server (see below). Send it as <code>Authorization: Bearer &lt;key&gt;</code>.
         </p>
       </div>
       <div className="settings-fields">
@@ -59,8 +74,12 @@ export function ApiKeysCard() {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <input type="text" aria-label="API key name" value={name} onChange={(e) => setName(e.target.value)}
                    style={{ maxWidth: 240, width: "100%", fontSize: 13 }} />
+            <select aria-label="API key scope" value={scope} onChange={(e) => pickScope(e.target.value)}
+                    style={{ fontSize: 13 }}>
+              {KEY_SCOPES.map((s) => <option key={s.scope} value={s.scope}>{s.label}</option>)}
+            </select>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy || !name.trim()} onClick={() => void create()}>
-              Create ingest key
+              Create key
             </button>
           </div>
         </div>

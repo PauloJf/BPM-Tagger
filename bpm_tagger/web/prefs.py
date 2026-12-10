@@ -70,7 +70,7 @@ INSTALL_WIDE = frozenset("""
     artist_images_to_library bpm_max bpm_min compute_waveforms db_path enable_ui extensions
     fetch_artist_images fingerprint_enabled index_tags ingest_max_mb install_ping_consent
     install_ping_url install_ping_version listenbrainz_enabled listenbrainz_owners
-    listenbrainz_token lyrics_mode measure_loudness multi_segment multi_segment_count music_dir
+    listenbrainz_token lyrics_mode mcp_enabled measure_loudness multi_segment multi_segment_count music_dir
     music_grabber_api_key music_grabber_members_request music_grabber_public_url
     music_grabber_url navidrome_pass navidrome_scrobble navidrome_star_sync
     navidrome_sync_ratings navidrome_url navidrome_user ntfy_batch_size ntfy_min_interval

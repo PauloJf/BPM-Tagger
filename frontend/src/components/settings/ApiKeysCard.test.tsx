@@ -18,11 +18,22 @@ describe("ApiKeysCard", () => {
     get.mockResolvedValueOnce({ keys: [] }).mockResolvedValue({ keys: [key] });
     post.mockResolvedValue({ key, secret: "bpt_abcdef_the_whole_secret" });
     render(<ApiKeysCard />);
-    fireEvent.click(await screen.findByText("Create ingest key"));
+    fireEvent.click(await screen.findByText("Create key"));
     expect((await screen.findByTestId("api-key-secret")).textContent).toContain("bpt_abcdef_the_whole_secret");
     expect(post).toHaveBeenCalledWith("/api/api-keys", { name: "Music Grabber", scopes: ["ingest"] });
     expect((await screen.findByTestId("api-key-1")).textContent).toContain("bpt_abcdef…");
     expect(screen.getByTestId("api-key-1").textContent).not.toContain("the_whole_secret");
+  });
+
+  it("creates an MCP key with the scope picked", async () => {
+    get.mockResolvedValue({ keys: [] });
+    post.mockResolvedValue({ key: { ...key, scopes: ["mcp:write"] }, secret: "bpt_x" });
+    render(<ApiKeysCard />);
+    fireEvent.change(await screen.findByLabelText("API key scope"), { target: { value: "mcp:write" } });
+    expect((screen.getByLabelText("API key name") as HTMLInputElement).value).toBe("Claude");
+    fireEvent.click(screen.getByText("Create key"));
+    expect(await screen.findByTestId("api-key-secret")).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/api/api-keys", { name: "Claude", scopes: ["mcp:write"] });
   });
 
   it("revokes after confirming", async () => {

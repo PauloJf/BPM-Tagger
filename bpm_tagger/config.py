@@ -502,6 +502,11 @@ def build_config() -> dict:
         "ui_public_url":              os.environ.get("UI_PUBLIC_URL", ""),
         "path_template":              os.environ.get(
             "PATH_TEMPLATE", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"),
+        # ── Optional MCP server (POST /api/mcp) ───────────────────────────────
+        # Lets an AI assistant (Claude Code, Claude Desktop…) read and edit the
+        # library through an API key with the mcp / mcp:write scope. Off by
+        # default; the UI toggle takes effect without a restart.
+        "mcp_enabled":                os.environ.get("MCP_ENABLED", "false").lower() == "true",
         # Step 10: the largest file POST /api/v1/ingest accepts.
         "ingest_max_mb":              int(os.environ.get("INGEST_MAX_MB", "300") or 300),
     }

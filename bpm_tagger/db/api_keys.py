@@ -3,7 +3,8 @@ docs/plans/users-and-libraries.md: the ingest API).
 
 A key is shown once when it is created; only its SHA-256 is stored, with a
 short prefix so the admin can tell keys apart. Each key carries scopes
-(today only ``ingest``). Revoking keeps the row, so the list shows what
+(``ingest`` for the ingest API; ``mcp`` / ``mcp:write`` for the MCP server,
+read-only or read and write). Revoking keeps the row, so the list shows what
 existed and when it was last used.
 """
 
@@ -12,7 +13,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
-SCOPES = ("ingest",)
+SCOPES = ("ingest", "mcp", "mcp:write")
 PREFIX = "bpt_"
 
 
@@ -74,14 +75,16 @@ class ApiKeysMixin:
             conn.commit()
         return bool(n)
 
-    def api_key_for(self, key: str, scope: str) -> Optional[dict]:
-        """The live key matching ``key`` that has ``scope``, marked as used; else None."""
+    def api_key_for(self, key: str, scope) -> Optional[dict]:
+        """The live key matching ``key`` that has ``scope`` (or, given several,
+        any of them), marked as used; else None."""
         if not key or not key.startswith(PREFIX):
             return None
+        wanted = {scope} if isinstance(scope, str) else set(scope)
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL",
                                (hash_key(key),)).fetchone()
-            if row is None or scope not in (row["scopes"] or "").split(","):
+            if row is None or not wanted & set((row["scopes"] or "").split(",")):
                 return None
             conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (_now(), row["id"]))
             conn.commit()
