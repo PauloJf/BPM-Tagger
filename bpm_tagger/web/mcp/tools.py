@@ -136,6 +136,23 @@ def _paths(v, name="paths") -> list[str]:
     return [p.strip() for p in v]
 
 
+def _track_by_normalized_path(db, path: str) -> dict | None:
+    want = unicodedata.normalize("NFC", path)
+    prefix = ""
+    for ch in path:
+        if ord(ch) > 127 or ch in "%_\\":
+            break
+        prefix += ch
+    with db._connect() as conn:
+        rows = conn.execute(
+            "SELECT file_path FROM tracks WHERE file_path LIKE ? ESCAPE '\\'",
+            (prefix + "%",)).fetchall()
+    for (fp,) in rows:
+        if unicodedata.normalize("NFC", fp) == want:
+            return db.get_track(fp)
+    return None
+
+
 def _track(ctx, path, must_exist_on_disk=False) -> dict:
     """The track at ``path`` after the SPA's own check (inside an enabled music
     folder), else a ToolError."""
@@ -156,6 +173,11 @@ def _track(ctx, path, must_exist_on_disk=False) -> dict:
             alt = unicodedata.normalize(form, path)
             if alt != path and (track := ctx.st.db.get_track(alt)):
                 break
+        else:
+            # A path can also mix the two forms (a folder written by one
+            # tool, the file by another): compare normalized paths among the
+            # rows sharing the path's plain-ASCII start.
+            track = _track_by_normalized_path(ctx.st.db, path)
     if not track:
         raise ToolError(f"No track at {path} (paths are exact: copy them from search_tracks)")
     path = track["file_path"]
