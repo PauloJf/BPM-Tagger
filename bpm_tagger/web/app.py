@@ -63,7 +63,8 @@ _FRONTEND_DIST = _ROOT / "frontend" / "dist"
 _CSRF_EXEMPT_ENDPOINTS = (None, "static", "media.healthz", "api_auth.api_login",
                           "spa", "spa_assets", "api_stats_summary.api_stats_summary",
                           # Step 10: an API key authenticates it, not a session.
-                          "api_ingest.api_v1_ingest",
+                          "api_ingest.api_v1_ingest", "api_ingest.api_v1_accounts",
+                          "api_ingest.api_v1_library_items",
                           # The optional MCP server: an API key too (web/api/mcp.py).
                           "api_mcp.api_mcp", "api_mcp.api_v1_tools", "api_mcp.api_v1_tool_call")
 

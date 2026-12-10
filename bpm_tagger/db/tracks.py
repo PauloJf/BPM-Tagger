@@ -8,6 +8,7 @@ from typing import Optional
 from ..bpm.tags import get_file_hash
 from ..text import normalize_artist_name, normalize_genre, split_artist_credits, split_genres
 from .constants import MIX_BINS, TRACK_SORTS, bpm_in_window, mix_bin
+from .library import ORPHAN_SQL
 from .ratings import not_disliked_sql
 
 def _dupe_signature(paths) -> str:
@@ -271,6 +272,8 @@ class TracksMixin:
                     "NOT EXISTS (SELECT 1 FROM playlist_tracks pt "
                     "WHERE pt.matched_file_path = tracks.file_path "
                     "AND pt.removed_at IS NULL)"),
+                # In no account's library (docs/plans/users-and-libraries.md).
+                "orphan": ORPHAN_SQL,
             }.get(filter, f"{TracksMixin._ADMIN_RATING_SUBQ} >= {rated_n}" if rated_n else "")
             if fc:
                 clauses.append(fc)

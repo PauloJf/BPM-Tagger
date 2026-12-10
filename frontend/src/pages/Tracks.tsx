@@ -14,6 +14,7 @@ import { QueueActions } from "../components/QueueActions";
 import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { useTitle } from "../hooks/useTitle";
 import PageHeader from "../components/PageHeader";
+import OrphanAssign from "../components/OrphanAssign";
 import { usePlayer, type PlayerTrack } from "../lib/player";
 
 const STEPS = ["deeprhythm", "essentia", "librosa"];
@@ -333,7 +334,7 @@ export default function Tracks() {
   // thresholds and the library-health checks) live behind "More filters".
   interface Pill { key: string; label: string; count?: number }
   // Curation filters are admin tools (the server ignores them for other roles).
-  const ADMIN_ONLY = new Set(["review", "locked", "problems", "no_isrc", "unplaylisted", "deleted"]);
+  const ADMIN_ONLY = new Set(["review", "locked", "problems", "no_isrc", "unplaylisted", "orphan", "deleted"]);
   const visible = (pl: Pill) => isAdmin || !ADMIN_ONLY.has(pl.key);
   const primaryPills: Pill[] = [
     { key: "", label: "All", count: data?.all_count },
@@ -354,6 +355,8 @@ export default function Tracks() {
     { key: "problems", label: "Problems", count: data?.problems_count },
     { key: "no_isrc", label: "No ISRC", count: data?.no_isrc_count },
     { key: "unplaylisted", label: "No playlist", count: data?.unplaylisted_count },
+    // In no account's library (multi-user installs; e.g. music Music Grabber filed for nobody).
+    { key: "orphan", label: "No owner", count: data?.orphan_count },
     { key: "deleted", label: "Deleted", count: data?.deleted_count },
   ].filter(visible);
   // When the active filter is one of the hidden ones, the More button says so.
@@ -493,6 +496,14 @@ export default function Tracks() {
           </select>
         </div>
       </div>
+
+      {isAdmin && filter === "orphan" && (
+        <OrphanAssign
+          total={data?.total ?? 0}
+          fetchPaths={async () => (await fetchFilteredTracks()).map((t) => t.path)}
+          onDone={() => void qc.invalidateQueries({ queryKey: ["tracks"] })}
+        />
+      )}
 
       <div className="tracks-table">
         <div className="tracks-header">

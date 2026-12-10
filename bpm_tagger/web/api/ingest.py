@@ -6,6 +6,15 @@ optional ``for_owner`` (an account's username, ``player:<id>`` or ``admin``).
 It authenticates with an API key that has the ``ingest`` scope, sent as
 ``Authorization: Bearer <key>``: no session, no CSRF token. The admin creates
 and revokes keys in Settings (``/api/api-keys``); a key is shown once.
+
+The same key also answers two calls that let an app such as Music Grabber
+attribute music to an account without uploading anything:
+
+* ``GET /api/v1/accounts``: who ``for_owner`` may name (username, role, owner).
+* ``POST /api/v1/library-items``: add songs the pool already holds to an
+  account's library, found by ``path`` (relative to the main folder), ``isrc``,
+  or exact ``title`` + ``artist``. A song the account removed itself stays
+  removed.
 """
 
 import logging
@@ -47,6 +56,108 @@ def api_v1_ingest():
         return jsonify(error=e.code, message=str(e)), e.http
     log.info("Ingest via key %r (%s)", key["name"], key["prefix"])
     return jsonify(ok=True, **out), 201
+
+
+def _key_or_401():
+    key = state().db.api_key_for(_bearer(), "ingest")
+    if key is None:
+        return None, (jsonify(error="unauthorized", message="Send an API key with the ingest scope."), 401)
+    return key, None
+
+
+@ingest_bp.route("/api/v1/accounts")
+def api_v1_accounts():
+    """The accounts ``for_owner`` may name. The admin sees the whole pool, so
+    nothing is ever written for it (``whole_pool``)."""
+    _, err = _key_or_401()
+    if err:
+        return err
+    from ..auth import admin_username
+    db = state().db
+    out = [{"owner": "admin", "username": admin_username() or "admin", "role": "admin",
+            "enabled": True, "whole_pool": True}]
+    for p in db.list_players():
+        owner = f"player:{p['id']}"
+        out.append({"owner": owner, "username": p["username"], "role": p["role"],
+                    "enabled": p["enabled"], "whole_pool": db.library_scope(owner) is None})
+    return jsonify(accounts=out)
+
+
+MAX_CLAIM = 500
+
+
+def _find_song(st, item: dict):
+    """The pool's song for one item, or None. ``path`` wins, then ISRC, then the
+    exact normalised artist + title (no fuzzy match: a wrong song is worse than
+    none). A linked copy resolves to its song."""
+    import os
+    db = st.db
+    rel = str(item.get("path") or "").strip().lstrip("/")
+    if rel:
+        main = db.main_folder() if hasattr(db, "main_folder") else None
+        root = os.path.realpath((main or {}).get("path") or st.config.get("music_dir") or "")
+        full = os.path.realpath(os.path.join(root, rel))
+        if not root or os.path.commonpath([root, full]) != root:
+            return None
+        row = db.get_track(full)
+        if row and (row.get("status") != "deleted" or row.get("canonical_id")):
+            return row
+        return None
+    from ...integrations.music_grabber import find_in_pool
+    return find_in_pool(db, title=str(item.get("title") or "").strip(),
+                        artist=str(item.get("artist") or "").strip(),
+                        isrc=str(item.get("isrc") or "").strip().upper())
+
+
+@ingest_bp.route("/api/v1/library-items", methods=["POST"])
+def api_v1_library_items():
+    """``{for_owner, tracks: [{path | isrc | title + artist}, ...]}`` (or one
+    track's fields at the top level). Each track answers ``added``,
+    ``whole_pool`` (the admin: nothing to write), ``removed_by_owner`` (the
+    account took it out itself; left alone) or ``not_found`` (not in the pool,
+    or not scanned yet: try again later)."""
+    from .. import ingest as ing
+    key, err = _key_or_401()
+    if err:
+        return err
+    st = state()
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        owner = ing.resolve_owner(st.db, data.get("for_owner"))
+    except ing.IngestError as e:
+        return jsonify(error=e.code, message=str(e)), e.http
+    if not owner:
+        return jsonify(error="no_owner", message="Name the account in for_owner."), 400
+    items = data.get("tracks")
+    if items is None:
+        items = [data]
+    if not isinstance(items, list) or not items:
+        return jsonify(error="no_tracks", message="Send tracks: a list of {path | isrc | title + artist}."), 400
+    if len(items) > MAX_CLAIM:
+        return jsonify(error="too_many", message=f"At most {MAX_CLAIM} tracks at once."), 400
+    results, added = [], []
+    for item in items:
+        if not isinstance(item, dict):
+            results.append({"result": "not_found"})
+            continue
+        row = _find_song(st, item)
+        if not row:
+            results.append({"result": "not_found"})
+            continue
+        tid = st.db.resolve_track_ids([int(row["id"])]).get(int(row["id"])) or int(row["id"])
+        out = {"track_id": tid, "file_path": row["file_path"]}
+        if owner in ("admin", "guest"):
+            out["result"] = "whole_pool"
+        elif st.db.library_item_state(owner, tid) == "removed":
+            out["result"] = "removed_by_owner"
+        else:
+            out["result"] = "added"
+            added.append(tid)
+        results.append(out)
+    if added:
+        st.db.set_library_items(owner, added, "added", via="request")
+        log.info("Library items for %s via key %r: %d added", owner, key["name"], len(added))
+    return jsonify(ok=True, owner=owner, results=results)
 
 
 def _admin_only():

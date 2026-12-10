@@ -144,6 +144,8 @@ export interface TracksPage {
   disliked_count: number;
   unplaylisted_count: number;
   problems_count: number;
+  // Songs in no account's library (admin only; 0 for everyone else).
+  orphan_count?: number;
 }
 
 export interface AudioQuality {
