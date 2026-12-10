@@ -87,3 +87,20 @@ def test_edit_tags_requires_csrf(editor):
     _flac(src, title="T", artist="A")
     st.db.upsert_track(str(src), get_file_hash(str(src)), 120.0, None, None, 120.0, 0.9, "librosa", "done")
     assert client.put("/api/track/tags", json={"file_path": str(src)}).status_code == 403
+
+
+def test_apply_template_leaves_a_file_already_in_place(editor):
+    """A file already at its template path used to be renamed to '… (2)'."""
+    client, st, music = editor
+    src = music / "A" / "Al" / "03 - Song.flac"
+    src.parent.mkdir(parents=True)
+    _flac(src, title="Song", artist="A")
+    st.db.upsert_track(str(src), get_file_hash(str(src)), 120.0, None, None, 120.0, 0.9, "librosa", "done")
+    r = client.put("/api/track/tags", json={
+        "file_path": str(src), "title": "Song", "artist": "A", "album": "Al",
+        "album_artist": "A", "track_no": 3, "apply_template": True,
+    }, headers={"X-CSRF-Token": client._csrf})
+    assert r.status_code == 200
+    assert r.get_json()["file_path"] == str(src)
+    assert os.path.exists(str(src))
+    assert not os.path.exists(str(src.parent / "03 - Song (2).flac"))

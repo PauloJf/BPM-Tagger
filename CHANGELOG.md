@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Renaming to the path template no longer duplicates a file that's already in place.** A tag edit with *rename to template* (web UI) or `rename_to_template` (MCP `edit_tags`) on a file already at its template path renamed it to `… (2)`, because the file itself counted as being in the way. It now stays put; a different file at the target still gets the ` (2)` suffix as before.
+
 ## v2.23.2 — 2026-12-10
 
 - **Tag edits reach `.m4a` files that carry an ISRC.** Writing any tag (title, genre, year…) to an `.m4a` with an ISRC failed with `'isrc' is not a valid key`, so the library changed but the file didn't; this hit the tag editor, the ISRC fill and the MCP `edit_tags` tool. The ISRC is now written to the standard `----:com.apple.iTunes:ISRC` atom, the one the scanner already reads.

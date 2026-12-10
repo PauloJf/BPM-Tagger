@@ -453,7 +453,7 @@ def edit_tags(ctx, path, dry_run=False, rename_to_template=False, **fields):
             template = ctx.st.config.get("path_template", "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")
             folder = ctx.st.db.folder_of_path(t["file_path"])
             root = folder["path"] if folder else ctx.st.music_dir
-            out["new_path"] = unique_path(root, render(template, tags, ext))
+            out["new_path"] = unique_path(root, render(template, tags, ext), own=t["file_path"])
         return out
     # Write the file even when the library already holds these values: a
     # previous write may have reached the library but not the file (the tag
