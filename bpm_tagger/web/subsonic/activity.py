@@ -17,12 +17,14 @@ passed since it started without a newer report.
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Optional
 
 CLIENT_TTL = 3600          # forget a client after an hour without requests
 PLAYING_GRACE = 60         # seconds past a track's end before it stops counting
 _FALLBACK_DURATION = 600   # when a track has no known duration
+HISTORY_LEN = 10           # recent tracks kept per client for the admin view
 
 
 @dataclass
@@ -53,6 +55,8 @@ class Client:
     reports_now_playing: bool = False
     playing: Optional[NowPlaying] = None
     last_played: Optional[NowPlaying] = field(default=None)
+    # Tracks this client moved on from, newest last (the admin's detailed view).
+    history: deque = field(default_factory=lambda: deque(maxlen=HISTORY_LEN))
 
 
 class Activity:
@@ -101,6 +105,7 @@ class Activity:
                 return
             if c.playing and c.playing.track_id != np.track_id:
                 c.last_played = c.playing
+                c.history.append(c.playing)
             c.playing = np
 
     def now_playing_report(self, key: tuple, track: dict) -> None:
@@ -149,6 +154,12 @@ class Activity:
                         "track_id": last.track_id, "title": last.title,
                         "artist": last.artist, "ago_s": int(now - last.started),
                     },
+                    # Tracks it moved on from, newest first (the current one is in "playing").
+                    "history": [{
+                        "track_id": h.track_id, "title": h.title, "artist": h.artist,
+                        "album": h.album, "duration_s": h.duration_s,
+                        "ago_s": int(now - h.started), "source": h.source,
+                    } for h in reversed(c.history)],
                 })
         out.sort(key=lambda c: c["last_seen"], reverse=True)
         return out

@@ -73,7 +73,7 @@ export function FoldersCard() {
             <div key={f.id} data-testid={`folder-${f.id}`}
                  style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13, opacity: f.enabled ? 1 : 0.6 }}>
               <strong style={{ fontWeight: 600 }}>{f.name}</strong>
-              {f.is_main && <span className="badge" style={{ fontSize: 11 }}>main</span>}
+              {f.is_main && <span className="badge badge--accent">main</span>}
               {f.enabled && !f.online && <span style={{ fontSize: 11, color: "var(--warn-fg)" }}>offline</span>}
               {!f.enabled && <span style={{ fontSize: 11, color: "var(--muted)" }}>disabled</span>}
               <code style={{ fontSize: 12, color: "var(--muted)" }}>{f.path}</code>
@@ -102,8 +102,8 @@ export function FoldersCard() {
           <div className="field-row">
             {fieldLabel("Add a folder", "The path as the server sees it (in Docker, mount it first, e.g. /music2). Folders must not be inside one another.")}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <input aria-label="Folder name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 140 }} />
-              <input aria-label="Folder path" placeholder="/music2" value={path} onChange={(e) => setPath(e.target.value)}
+              <input type="text" aria-label="Folder name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 140 }} />
+              <input type="text" aria-label="Folder path" placeholder="/music2" value={path} onChange={(e) => setPath(e.target.value)}
                      style={{ width: 260, fontFamily: "var(--mono)", fontSize: 12 }} />
               <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !path.trim()}>Add folder</button>
             </div>

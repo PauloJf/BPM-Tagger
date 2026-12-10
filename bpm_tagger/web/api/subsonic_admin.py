@@ -85,7 +85,33 @@ def api_subsonic_clients():
         return guard
     from ..subsonic.activity import registry as activity
     import time
-    return jsonify(now=time.time(), clients=activity.snapshot())
+    from urllib.parse import quote
+    clients = activity.snapshot()
+    db = state().db
+    cache: dict = {}
+
+    def enrich(entry):
+        # The registry keeps only what a Subsonic view needs; the admin view
+        # adds the library's own BPM and a cover link (one lookup per track).
+        if not entry:
+            return
+        tid = entry["track_id"]
+        if tid not in cache:
+            try:
+                cache[tid] = db.get_track_by_id(tid)
+            except Exception:
+                cache[tid] = None
+        t = cache[tid] or {}
+        entry["bpm"] = t.get("bpm")
+        entry["cover_url"] = (f"/api/track/cover?path={quote(t['file_path'], safe='')}"
+                              if t.get("file_path") else None)
+
+    for c in clients:
+        enrich(c["playing"])
+        enrich(c["last_played"])
+        for h in c["history"]:
+            enrich(h)
+    return jsonify(now=time.time(), clients=clients)
 
 
 @subsonic_admin_bp.route("/api/subsonic/settings", methods=["POST"])
