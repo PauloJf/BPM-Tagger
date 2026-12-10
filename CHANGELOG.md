@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.23.1 — 2026-12-10
+
+- **See who's listening over Subsonic.** The admin's **Home** page gets a **Subsonic** card whenever an app has used the API in the last hour: how many users and apps, and what each one is playing (cover, title, artist, account, app and BPM), with a link to the details. **Settings → Subsonic API → Connected apps** is now grouped by account and shows more per app: cover, album and BPM of the current track, a progress bar, when it connected, how many requests it made, and a **Recent** list of the last ten tracks it played. Still live and in memory only. `/api/subsonic/clients` adds `bpm` and `cover_url` to each track and a `history` list per client.
+- The sidebar's background-activity rows no longer wrap their count onto a second line (which cut labels like *Building waveforms* short); a long label is truncated with its full text on hover.
+- **Pages use the width of a desktop screen.** Content used to stop at 1180 px and sit centred with empty bands either side; it now runs to 1680 px. Side columns (Home's side panel, the Run/Listen queue, a track's side panel) grow a little with it, Home's run cards and the Statistics tiles stretch to the full row so their edges line up with the blocks below, and Settings' label column widens with the card (so hints no longer wrap into tall narrow stacks) while drop-downs and long descriptions keep a readable width.
+- **Settings → Folders:** the *Add a folder* name and path boxes use the dark input style instead of plain white boxes, and the *main* tag uses the accent colour.
+
 ## v2.23.0 — 2026-12-10
 
 - **MCP server for AI assistants.** An optional [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `POST /api/mcp` lets Claude Code, Claude Desktop or another MCP client read and edit the library. Off by default: `MCP_ENABLED` or the new **Settings → Integrations → MCP & tools API** card (takes effect at once; the card shows the `claude mcp add` command). It authenticates with an API key: the **API keys** card now picks a scope, and two new ones join `ingest`: `mcp` (read) and `mcp:write` (read and edit). Read tools: `library_stats`, `search_tracks` (review / gaps such as missing genre or ISRC / artist / genre / folder / playlist / BPM window / confidence), `get_track` (BPM per detector, tags, genres, rating, plays, lyrics, loudness, copies), `list_playlists`, `get_playlist_tracks`, `find_duplicates`, `lookup_isrc`, `lookup_metadata`. Write tools, each with `dry_run`: `set_bpm`, `unlock_bpm`, `mark_reviewed`, `edit_tags`, `rate_track` (as the admin), `add_to_playlist`, `reanalyze_track`, `fetch_lyrics`. They reuse the web UI's checks and write paths (tracks inside an enabled folder, ISRC format, tag writes with the hash refresh). Stateless Streamable HTTP, JSON responses, no new dependency; cross-origin browser requests are refused. **The same tools as a REST API** for scripts and anything that isn't an MCP client: `GET /api/v1/tools` lists what the key may call, `POST /api/v1/tools/<name>` calls one with a JSON object (`200` result, `400`/`403`/`404` `{error, message}`), same keys, switch and checks.
@@ -217,7 +224,6 @@ Spotify playlist watching and downloading is no longer part of this project. It 
 ### Per-user Listen mode
 
 - The four-level `player_listen_mode` (off / on / default / only) can now be **overridden per named player user** (Settings → Player access → Player users; unset = inherit the global setting). Enforced server-side against the effective mode; the shared Guest login keeps following the global setting.
-
 
 
 **Music keeps playing where the network doesn't — and the app reopens where you left it.**

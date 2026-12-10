@@ -7,6 +7,8 @@ import { useScan } from "../hooks/useScan";
 import { useTitle } from "../hooks/useTitle";
 import { useRunReadiness } from "../hooks/useRunReadiness";
 import PageHeader from "../components/PageHeader";
+import SubsonicNowPlaying from "../components/SubsonicNowPlaying";
+import { useSubsonicClients } from "../components/SubsonicClients";
 import { fmtRunDur, fmtRunWhen, type RunJournalPage } from "../components/RunJournal";
 
 interface StatsSummary {
@@ -26,7 +28,7 @@ const IconScan = () => <svg {...ic}><circle cx="12" cy="12" r="9" /><path d="M12
  *  underneath. Built only from endpoints that already exist. */
 export default function Home() {
   useTitle("Home");
-  const { reviewCount } = useAuth();
+  const { reviewCount, role } = useAuth();
   const { state, act, progress } = useScan();
   const player = usePlayer();
 
@@ -47,6 +49,10 @@ export default function Home() {
     retry: false,
   });
   const runs = (runsQ.data?.items ?? []).slice(0, 3);
+
+  // Admin only: who's on the Subsonic API right now (empty while it's off).
+  const subsonicQ = useSubsonicClients(role === "admin");
+  const subsonicLive = role === "admin" && (subsonicQ.data?.clients?.length ?? 0) > 0;
 
   const readiness = readinessQ.data;
   const summary = statsQ.data?.summary;
@@ -201,8 +207,10 @@ export default function Home() {
           )}
           </div>
 
-          {attention.length > 0 && (
-            <section aria-label="Needs attention" className="home-side">
+          {(attention.length > 0 || subsonicLive) && (
+            <section aria-label="Needs attention" className="home-side" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {subsonicLive && <SubsonicNowPlaying />}
+              {attention.length > 0 && (
               <div className="home-attn">
                 <div className="home-section-head">
                   <h2>Needs attention</h2>
@@ -221,6 +229,7 @@ export default function Home() {
                   </Link>
                 ))}
               </div>
+              )}
             </section>
           )}
         </div>

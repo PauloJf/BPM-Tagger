@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   readinessError: false,
   stats: undefined as unknown,
   reviewCount: 0,
+  role: "admin" as string,
+  subsonic: undefined as unknown,
   scan: { state: "idle", progress: null as unknown },
   act: vi.fn(),
   runs: undefined as unknown,
@@ -35,12 +37,14 @@ vi.mock("@tanstack/react-query", () => ({
       return { data: h.stats, isLoading: false, isError: false };
     if (queryKey[0] === "runs")
       return { data: h.runs, isLoading: false, isError: false };
+    if (queryKey[0] === "subsonic-clients")
+      return { data: h.subsonic, isLoading: false, isError: false };
     return { data: undefined, isLoading: false, isError: false };
   },
 }));
 
 vi.mock("../lib/api", () => ({ api: { get: vi.fn() } }));
-vi.mock("../lib/auth", () => ({ useAuth: () => ({ reviewCount: h.reviewCount }) }));
+vi.mock("../lib/auth", () => ({ useAuth: () => ({ reviewCount: h.reviewCount, role: h.role }) }));
 vi.mock("../hooks/useScan", () => ({
   useScan: () => ({ state: h.scan.state, progress: h.scan.progress, act: h.act }),
 }));
@@ -67,6 +71,8 @@ beforeEach(() => {
   h.readinessError = false;
   h.stats = statsWith();
   h.reviewCount = 0;
+  h.role = "admin";
+  h.subsonic = undefined;
   h.scan = { state: "idle", progress: null };
   h.act.mockClear();
   h.toggle.mockClear();
@@ -283,5 +289,41 @@ describe("Home — recent runs", () => {
     h.runs = { items: [run(1)], has_more: false };
     render(<Home />);
     expect(screen.getByRole("link", { name: "All runs" }).getAttribute("href")).toBe("/stats");
+  });
+});
+
+describe("Home — Subsonic now playing", () => {
+  const client = (over: Record<string, unknown>) => ({
+    owner: "admin", username: "admin", app: "Symfonium", version: "1.16.1", ip: "1",
+    user_agent: "", first_seen: 0, last_seen: 0, requests: 1, playing: null, last_played: null, ...over,
+  });
+
+  it("lists who is playing what, for the admin", () => {
+    h.subsonic = { now: 0, clients: [
+      client({ username: "ana", owner: "player:1", playing: { track_id: 1, title: "Stride", artist: "Night Runners",
+        album: "", duration_s: 200, elapsed_s: 5, source: "report", bpm: 172, cover_url: null } }),
+      client({ app: "Feishin", ip: "2" }),
+    ] };
+    render(<Home />);
+    const card = screen.getByTestId("subsonic-now-playing");
+    expect(card.textContent).toContain("2 users");
+    const row = screen.getByTestId("subsonic-now-playing-row");
+    expect(row.textContent).toContain("Stride");
+    expect(row.textContent).toContain("ana · Symfonium · 172 BPM");
+    expect(card.textContent).toContain("1 more app connected");
+    expect(within(card).getByRole("link", { name: "Details" }).getAttribute("href")).toBe("/settings#sec-subsonic");
+  });
+
+  it("stays hidden when no app is connected", () => {
+    h.subsonic = { now: 0, clients: [] };
+    render(<Home />);
+    expect(screen.queryByTestId("subsonic-now-playing")).toBeNull();
+  });
+
+  it("is not shown to other roles", () => {
+    h.role = "member";
+    h.subsonic = { now: 0, clients: [client({})] };
+    render(<Home />);
+    expect(screen.queryByTestId("subsonic-now-playing")).toBeNull();
   });
 });

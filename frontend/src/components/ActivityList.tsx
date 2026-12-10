@@ -13,7 +13,7 @@ export default function ActivityList({ items }: { items: ActivityItem[] }) {
           <div key={it.id} className="sidebar-activity-item" data-testid={`activity-${it.id}`}>
             <div className="sidebar-activity-head">
               <span className="scan-dot pulsing" style={{ background: "var(--accent)", boxShadow: "0 0 0 3px var(--accent)33" }} />
-              <span className="sidebar-activity-label">{it.label}</span>
+              <span className="sidebar-activity-label" title={it.label}>{it.label}</span>
               {known && <span className="sidebar-scan-count">{it.done} / {it.total}</span>}
             </div>
             {known && (

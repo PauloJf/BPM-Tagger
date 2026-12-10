@@ -140,3 +140,30 @@ def test_clients_list_is_admin_only(base_config):
     client = _app(base_config, run_password="runpw").test_client()
     _login(client, "runpw")
     assert client.get("/api/subsonic/clients").status_code == 403
+
+
+def test_history_keeps_the_tracks_a_client_moved_on_from():
+    a = Activity()
+    key = a.seen("admin", "admin", "Symfonium", "1.16.1", "1.2.3.4", "UA")
+    a.now_playing_report(key, TRACK)
+    assert a.snapshot()[0]["history"] == []
+    a.now_playing_report(key, OTHER)
+    a.now_playing_report(key, TRACK)
+    snap = a.snapshot()[0]
+    assert snap["playing"]["track_id"] == 1
+    assert [h["track_id"] for h in snap["history"]] == [2, 1]   # newest first
+
+
+def test_history_is_capped():
+    a = Activity()
+    key = a.seen("admin", "admin", "Symfonium", "1.16.1", "1.2.3.4", "UA")
+    for i in range(act_mod.HISTORY_LEN + 5):
+        a.now_playing_report(key, {**TRACK, "id": i})
+    assert len(a.snapshot()[0]["history"]) == act_mod.HISTORY_LEN
+
+
+def test_admin_clients_list_adds_bpm_and_cover(env):
+    env["call"]("scrobble", id=env["sid"], submission="false")
+    playing = env["admin"].get("/api/subsonic/clients").get_json()["clients"][0]["playing"]
+    assert "bpm" in playing
+    assert playing["cover_url"].startswith("/api/track/cover?path=")

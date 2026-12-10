@@ -12,7 +12,7 @@
         bpm detection & tagging · tempo-locked player · for navidrome
 ```
 
-**v2.23.0** · [Changelog](CHANGELOG.md) · [![Docker Pulls](https://img.shields.io/docker/pulls/gatoserio/bpm-tagger)](https://hub.docker.com/r/gatoserio/bpm-tagger)
+**v2.23.1** · [Changelog](CHANGELOG.md) · [![Docker Pulls](https://img.shields.io/docker/pulls/gatoserio/bpm-tagger)](https://hub.docker.com/r/gatoserio/bpm-tagger)
 
 BPM Tagger started as exactly what the name says: a tool that detects the BPM of every song in your [Navidrome](https://www.navidrome.org/) music library and writes it back to the file's metadata tag — with a three-detector pipeline, a review queue for the doubtful cases, and a SQLite record of every result. It still does that. But the tags turned out to be a foundation rather than the product, and the app grew into what they make possible: **a cadence-synced running player for your own music**, wrapped in a full library companion.
 
@@ -496,7 +496,7 @@ Keys are created by the admin in **Settings → Integrations → API keys**: giv
 - **Browser-based apps** (Feishin's web version, Airsonic Refix and the like) can connect from their own address: `/rest` answers cross-origin requests (CORS, including the preflight), as Navidrome does. Only `/rest` does; the web UI's own API stays same-origin.
 - `startScan` / `getScanStatus` drive BPM Tagger's own scan (admin only), the same pass as the web UI's Scan button.
 
-**Connected apps.** Settings → Subsonic API lists the apps that used the API in the last hour: account, app and version, address, last seen, and what each one is playing right now (with elapsed time), or what it last played. "Now playing" comes from the app's own reports; for an app that never sends them, it's inferred from its last stream, marked as such, since some apps download upcoming tracks ahead. The same data serves Subsonic's `getNowPlaying`: the admin sees everyone, and a player user sees only its own apps. The list is live and in memory, so it isn't kept across restarts.
+**Connected apps.** Settings → Subsonic API lists the apps that used the API in the last hour, grouped by account: app and version, address, when it connected and was last seen, how many requests it made, and what each one is playing right now (cover, album, BPM and a progress bar), or what it last played. **Recent** opens the last ten tracks each app moved on from. The admin's **Home** page shows the same thing in short (a **Subsonic** card with who is connected and what's playing) whenever an app has connected in the last hour. "Now playing" comes from the app's own reports; for an app that never sends them, it's inferred from its last stream, marked as such, since some apps download upcoming tracks ahead. The same data serves Subsonic's `getNowPlaying`: the admin sees everyone, and a player user sees only its own apps. The list is live and in memory, so it isn't kept across restarts.
 
 **Cover art** is resized once per size and cached under `/data/subsonic_covers`, so a busy cover grid can't hold up audio streams.
 
