@@ -59,6 +59,9 @@ vi.mock("../components/Toggle", () => ({
   Toggle: ({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) => (
     <button type="button" aria-pressed={on} onClick={() => onChange(!on)}>{label}</button>
   ),
+  ToggleRow: ({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) => (
+    <button type="button" aria-pressed={on} onClick={() => onChange(!on)}>{children}</button>
+  ),
 }));
 vi.mock("../components/PlayerUsers", () => ({ default: () => null }));
 vi.mock("../components/SubsonicSettings", () => ({ default: () => null }));

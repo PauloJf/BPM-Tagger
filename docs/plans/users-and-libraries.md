@@ -148,6 +148,12 @@ PRIMARY KEY (owner, track_id) on library_items
 | Role | Sees the pool? | Edits own library |
 |---|---|---|
 | admin | yes, always | edits every account's rules and items |
+
+*Update (after step 11):* the admin has a library of their own too, edited the same way
+(rules + items, starting as `all`). The admin's tools (the Library page's default *All music*,
+Duplicates, stats, playlists' entries) keep working on the whole pool; *My library*, Run and Listen's
+*Library* source, Similar and Subsonic follow the admin's library. The *No owner* count still
+ignores it, since an `all` admin library would leave nothing to find.
 | member | yes: a **Pool** view (Library page filter "All music" vs "My library") | yes: "Add to my library" / "Remove" on any track, album or selection |
 | player (kiosk) | no | no: only what the admin assigns |
 

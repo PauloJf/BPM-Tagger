@@ -67,15 +67,16 @@ def _key_or_401():
 
 @ingest_bp.route("/api/v1/accounts")
 def api_v1_accounts():
-    """The accounts ``for_owner`` may name. The admin sees the whole pool, so
-    nothing is ever written for it (``whole_pool``)."""
+    """The accounts ``for_owner`` may name. ``whole_pool``: the account's
+    library is currently the whole pool (claims are still recorded, so they
+    stay if it is narrowed later)."""
     _, err = _key_or_401()
     if err:
         return err
     from ..auth import admin_username
     db = state().db
     out = [{"owner": "admin", "username": admin_username() or "admin", "role": "admin",
-            "enabled": True, "whole_pool": True}]
+            "enabled": True, "whole_pool": db.library_scope("admin") is None}]
     for p in db.list_players():
         owner = f"player:{p['id']}"
         out.append({"owner": owner, "username": p["username"], "role": p["role"],
@@ -113,7 +114,7 @@ def _find_song(st, item: dict):
 def api_v1_library_items():
     """``{for_owner, tracks: [{path | isrc | title + artist}, ...]}`` (or one
     track's fields at the top level). Each track answers ``added``,
-    ``whole_pool`` (the admin: nothing to write), ``removed_by_owner`` (the
+    ``whole_pool`` (the shared guest: nothing to write), ``removed_by_owner`` (the
     account took it out itself; left alone) or ``not_found`` (not in the pool,
     or not scanned yet: try again later)."""
     from .. import ingest as ing
@@ -146,7 +147,7 @@ def api_v1_library_items():
             continue
         tid = st.db.resolve_track_ids([int(row["id"])]).get(int(row["id"])) or int(row["id"])
         out = {"track_id": tid, "file_path": row["file_path"]}
-        if owner in ("admin", "guest"):
+        if owner == "guest":
             out["result"] = "whole_pool"
         elif st.db.library_item_state(owner, tid) == "removed":
             out["result"] = "removed_by_owner"

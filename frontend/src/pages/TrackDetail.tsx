@@ -1,3 +1,4 @@
+import { ToggleRow } from "../components/Toggle";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -834,10 +835,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               </div>
             )}
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-                <input type="checkbox" checked={applyTemplate} onChange={(e) => setApplyTemplate(e.target.checked)} />
-                Rename file to path template
-              </label>
+              <ToggleRow on={applyTemplate} onChange={setApplyTemplate}>Rename file to path template</ToggleRow>
               <div style={{ flex: 1 }} />
               {metaMsg && <span style={{ fontSize: 12, color: metaMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{metaMsg.text}</span>}
               <button className="btn btn-primary btn-md" onClick={saveMeta}>Save metadata</button>

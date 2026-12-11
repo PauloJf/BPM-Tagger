@@ -37,7 +37,7 @@ def _size(path: str) -> int:
 
 
 def _owners(db) -> list[str]:
-    return [f"player:{p['id']}" for p in db.list_players()]
+    return ["admin"] + [f"player:{p['id']}" for p in db.list_players()]
 
 
 def _sees_after(db, owner: str, folder_id: Optional[int], members: list[dict]) -> bool:

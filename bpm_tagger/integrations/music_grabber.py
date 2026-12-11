@@ -205,7 +205,7 @@ def _add_for_requesters(db, ref: str, track_id: int) -> None:
         owners = [r["owner"] for r in conn.execute(
             "SELECT owner FROM grabber_requesters WHERE source_ref = ? AND added = 0", (ref,)).fetchall()]
     for owner in owners:
-        if owner not in ("admin", "guest") and hasattr(db, "set_library_items"):
+        if owner != "guest" and hasattr(db, "set_library_items"):
             db.set_library_items(owner, [track_id], "added", via="request")
     if owners:
         with db._connect() as conn:

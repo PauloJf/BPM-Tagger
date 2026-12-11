@@ -59,7 +59,7 @@ export function LibraryCard() {
           </div>
           <div className="field-row">
             {fieldLabel("Path template", "File layout used when editing a track's tags renames the file")}
-            <div style={{ width: "100%", maxWidth: 360 }}>
+            <div className="field-input">
               <input type="text" value={library.pathTemplate} placeholder="{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"
                      onChange={(e) => setLibrary({ ...library, pathTemplate: e.target.value })}
                      style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />

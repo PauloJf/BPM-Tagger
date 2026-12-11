@@ -137,6 +137,8 @@ export default function SubsonicSettings() {
           {s.enabled ? "Enabled: restart to start serving /rest." : "Disabled: restart to stop serving /rest."}
         </div>
       )}
+      {/* The rest only matters once the API is on: hidden until then. */}
+      {s.enabled && <>
       <div className="field-row">
         <Label label="Server address" hint="Enter this in the app, with the account's username below." />
         <code style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{window.location.origin}</code>
@@ -159,7 +161,7 @@ export default function SubsonicSettings() {
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <span style={{ fontFamily: "var(--mono)", fontSize: 13, minWidth: 110 }}>{a.username}</span>
                 <span className="badge badge--neutral" style={{ fontSize: 10, padding: "1px 6px" }}>
-                  {a.kind === "admin" ? "admin · whole library" : "player · its playlists"}
+                  {a.kind === "admin" ? "admin · their library" : "player · its playlists"}
                 </span>
                 {!a.enabled && <span className="badge badge--review" style={{ fontSize: 10, padding: "1px 6px" }}>disabled</span>}
                 <span style={{ fontSize: 12, color: "var(--muted)" }}>
@@ -211,6 +213,7 @@ export default function SubsonicSettings() {
         <Toggle on={s.allow_plain_password} onChange={(v) => void save({ subsonic_allow_plain_password: v })}
                 label="Allow plain passwords anywhere" />
       </div>
+      </>}
       {err && <div style={{ fontSize: 12, color: "var(--danger, #c33)" }}>{err}</div>}
     </div>
   );

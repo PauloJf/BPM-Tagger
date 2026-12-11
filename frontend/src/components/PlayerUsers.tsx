@@ -4,7 +4,7 @@ import LibraryRules, { ChoiceSelect, RuleChecks, type LibraryChoice, type Librar
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../lib/api";
 import type { ListenMode, PlayerUser, Playlist } from "../lib/types";
-import { Toggle } from "./Toggle";
+import { Toggle, ToggleRow } from "./Toggle";
 
 /** Human labels for the four kiosk Listen modes, matching the wording of the
  *  global picker just above this section. */
@@ -290,11 +290,9 @@ function PlaylistChecks({ playlists, selected, onToggle }: {
       <div style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Playlists</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {playlists.map((p) => (
-          <label key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-            <input type="checkbox" checked={selected.includes(p.id)} onChange={() => onToggle(p.id)} />
-            <span>{p.name}</span>
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>· {p.source}</span>
-          </label>
+          <ToggleRow key={p.id} on={selected.includes(p.id)} onChange={() => onToggle(p.id)} label={p.name}>
+            {p.name} <span style={{ fontSize: 11, color: "var(--muted)" }}>· {p.source}</span>
+          </ToggleRow>
         ))}
       </div>
     </div>

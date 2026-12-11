@@ -8,7 +8,11 @@ An account's library is **rules plus exceptions**::
 
     visible(owner) = (rules ∪ added items) − removed items, canonical rows only
 
-The admin always sees everything. Existing accounts are migrated once so they see
+The admin is an account like the others here: their library starts as ``all``
+(so nothing changes until they narrow it) and the Library page's "My library"
+view, Run, Listen, Similar and Subsonic follow it. The admin's *tools* (the
+Library page's default "All music" view, Duplicates, playlists' entries, stats)
+still work on the whole pool. Existing accounts are migrated once so they see
 exactly what they saw before: members and full-access players get ``all``, a
 playlist-scoped player one ``playlist`` rule per assigned playlist.
 
@@ -73,7 +77,8 @@ def _migrate_accounts(conn) -> None:
 
 # A song is *orphaned* when no account (player or member) has it in its library:
 # none of its rules reach it and none added it, or every account that would see it
-# removed it. The admin sees the whole pool and doesn't count. Copies (rows with a
+# removed it. The admin's own library doesn't count: it starts as the whole pool,
+# so counting it would leave nothing to find. Copies (rows with a
 # canonical_id) are never listed: their song is. Written against ``tracks`` so it
 # drops into the Tracks page's filter (``filter=orphan``).
 ORPHAN_SQL = (
@@ -133,9 +138,10 @@ class LibraryMixin:
         return [{"kind": r["kind"], "ref": r["ref"]} for r in rows]
 
     def library_scope(self, owner: Optional[str]) -> Optional[LibraryScope]:
-        """None = the whole pool (the admin, or an ``all`` rule with nothing
-        removed); else the account's ``LibraryScope``."""
-        if not owner or owner in (ADMIN, "guest"):
+        """None = the whole pool (an ``all`` rule with nothing removed, or the
+        shared guest); else the account's ``LibraryScope``. The admin's own
+        library follows the same rules as everyone else's."""
+        if not owner or owner == "guest":
             return None
         with self._connect() as conn:
             has_all = conn.execute("SELECT 1 FROM library_rules WHERE owner = ? AND kind = 'all'",

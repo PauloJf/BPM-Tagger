@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { ToggleRow } from "./Toggle";
 
 /** An account's library (docs/plans/users-and-libraries.md, step 5): rules plus
  *  the member's own additions and removals. The rules are the admin's to set. */
@@ -29,10 +30,9 @@ export function RuleChecks({ rules, onChange }: { rules: LibraryRule[]; onChange
       {items.length === 0 ? <div style={{ fontSize: 12, color: "var(--muted)" }}>None yet.</div> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {items.map((it) => (
-            <label key={it.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-              <input type="checkbox" checked={has(kind, it.id)} onChange={() => toggle(kind, it.id)} />
-              <span>{it.name}</span>
-            </label>
+            <ToggleRow key={it.id} on={has(kind, it.id)} onChange={() => toggle(kind, it.id)} label={it.name}>
+              {it.name}
+            </ToggleRow>
           ))}
         </div>
       )}
@@ -53,19 +53,20 @@ export function ChoiceSelect({ value, onChange, label }: { value: LibraryChoice;
       style={{ fontSize: 13, padding: "6px 10px", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}>
       <option value="" disabled>Choose…</option>
       <option value="all">Everything</option>
-      <option value="empty">Empty (they add songs themselves)</option>
+      <option value="empty">Empty (songs added one by one)</option>
       <option value="custom">Specific folders or playlists</option>
     </select>
   );
 }
 
 /** The admin's editor for one account's library rules. */
-export default function LibraryRules({ owner }: { owner: string }) {
+export default function LibraryRules({ owner, onSaved }: { owner: string; onSaved?: () => void }) {
   const [summary, setSummary] = useState<Summary>({});
   const [choice, setChoice] = useState<LibraryChoice>("");
   const [rules, setRules] = useState<LibraryRule[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const who = owner === "admin" ? "you" : "them";
 
   function adopt(s: Summary | undefined) {
     if (!s) return;
@@ -86,6 +87,7 @@ export default function LibraryRules({ owner }: { owner: string }) {
       const body = choice === "all" ? [{ kind: "all" }] : choice === "custom" ? rules : [];
       adopt(await api.post<Summary>("/api/library/rules", { owner, rules: body }));
       setMsg({ ok: true, text: "Saved" });
+      onSaved?.();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" });
     } finally {
@@ -99,8 +101,8 @@ export default function LibraryRules({ owner }: { owner: string }) {
         <span style={{ fontSize: 13 }}>
           Library{" "}
           <span style={{ color: "var(--muted)", fontSize: 11 }}>
-            ({summary.tracks ?? 0} songs{summary.added ? `, ${summary.added} added by them` : ""}
-            {summary.removed ? `, ${summary.removed} removed by them` : ""})
+            ({summary.tracks ?? 0} songs{summary.added ? `, ${summary.added} added by ${who}` : ""}
+            {summary.removed ? `, ${summary.removed} removed by ${who}` : ""})
           </span>
         </span>
         <ChoiceSelect value={choice} onChange={setChoice} label={`Library for ${owner}`} />

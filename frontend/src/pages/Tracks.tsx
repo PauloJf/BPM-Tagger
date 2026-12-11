@@ -10,6 +10,7 @@ import TempoStrip, { tempoParams } from "../components/TempoStrip";
 import { RatingStars, DislikeButton } from "../components/RatingStars";
 import AddToPlaylistMenu from "../components/AddToPlaylistMenu";
 import LibraryTabs from "../components/LibraryTabs";
+import { LibraryScopeSwitch, MyLibraryBar } from "../components/LibraryScope";
 import { QueueActions } from "../components/QueueActions";
 import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { useTitle } from "../hooks/useTitle";
@@ -76,8 +77,10 @@ export default function Tracks() {
   const q = params.get("q") || "";
   const role = useAuth().role;
   const isAdmin = role === "admin";
-  // Step 5: a member browses the whole pool ("All music") or only their library.
+  // Step 5: a member or the admin browses the whole pool ("All music") or only
+  // their own library ("My library").
   const isMember = role === "member";
+  const hasOwnLibrary = isMember || isAdmin;
   const filter = params.get("filter") || "";
   const bpm = params.get("bpm") || "";
   const bpmTol = params.get("bpm_tol") || "5";
@@ -206,12 +209,13 @@ export default function Tracks() {
     });
   }
 
-  /** Add a track to (or remove it from) the member's own library. */
+  /** Add a track to (or remove it from) the session's own library. */
   async function toggleInLibrary(path: string, inLib: boolean) {
     try {
       await api.post("/api/library/items", { paths: [path], action: inLib ? "remove" : "add" });
     } finally {
       void qc.invalidateQueries({ queryKey: ["tracks"] });
+      void qc.invalidateQueries({ queryKey: ["library"] });
     }
   }
 
@@ -390,7 +394,12 @@ export default function Tracks() {
       <PageHeader
         title="Library"
         subtitle={<><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{data?.total ?? 0}</span> tracks</>}
-        tabs={<LibraryTabs />}
+        tabs={hasOwnLibrary
+          ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <LibraryTabs />
+              <LibraryScopeSwitch value={library} onChange={setLibrary} />
+            </div>
+          : <LibraryTabs />}
         actions={
           <QueueActions
             getTracks={fetchFilteredTracks}
@@ -477,12 +486,6 @@ export default function Tracks() {
               Clear
             </button>
           )}
-          {isMember && (
-            <select aria-label="Library" value={library} onChange={(e) => setLibrary(e.target.value)} style={{ fontSize: 12 }}>
-              <option value="">All music</option>
-              <option value="mine">My library</option>
-            </select>
-          )}
           {folderOptions.length > 1 && (
             <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: 12 }}>
               <option value="">All folders</option>
@@ -496,6 +499,8 @@ export default function Tracks() {
           </select>
         </div>
       </div>
+
+      {hasOwnLibrary && library === "mine" && <MyLibraryBar canEditRules={isAdmin} />}
 
       {isAdmin && filter === "orphan" && (
         <OrphanAssign
@@ -629,7 +634,7 @@ export default function Tracks() {
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 13,12 5,20" /><rect x="14" y="4" width="2.5" height="16" rx="1" /></svg>
                     </button>
                     <AddToPlaylistMenu path={t.file_path} className="row-play row-extra-btn" title="Add to playlist" />
-                    {isMember && (
+                    {hasOwnLibrary && (
                       <button
                         className="row-play row-extra-btn"
                         aria-label={t.in_library ? "Remove from my library" : "Add to my library"}

@@ -35,7 +35,7 @@ from flask import Blueprint, g, jsonify, request, session
 from ..auth import _check_csrf, login_required, session_owner
 from ..prefs import prefs
 from .. import playlist_access as access
-from ..state import state, request_scope
+from ..state import playlist_scope, request_scope, state
 from ..weighting import sample, weighted_order, weights_from_config
 from .run import _run_scope
 
@@ -151,7 +151,7 @@ def _source_tracks(st, raw):
                 "loudness_lufs": r.get("local_loudness_lufs"),
             })
     # Step 6: a shared playlist never plays tracks outside the viewer's library.
-    tracks = st.db.filter_visible(tracks, request_scope())
+    tracks = st.db.filter_visible(tracks, playlist_scope())
     return ("mine" if pooled else playlist_id, tracks), None
 
 

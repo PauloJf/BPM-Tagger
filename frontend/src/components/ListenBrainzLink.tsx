@@ -86,11 +86,12 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
         {fieldLabel("Submit plays", "Send each play this account counts (built-in player or a Subsonic app) to its ListenBrainz profile.")}
         <Toggle on={enabled} onChange={setEnabled} label="Submit plays to ListenBrainz" />
       </div>
-      <div className="field-row">
+      {/* The token and the export only matter with submitting on: hidden until then. */}
+      {enabled && <div className="field-row">
         {fieldLabel("User token", "From listenbrainz.org → Settings → Select Profile → User token. Stored on the server and never shown again; leave the masked value to keep it.")}
         <input type="password" aria-label="ListenBrainz user token" value={token} onChange={(e) => setToken(e.target.value)}
                autoComplete="off" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
-      </div>
+      </div>}
       {link?.last_error && (
         <p data-testid="lb-last-error" style={{ fontSize: 12, color: "var(--err-fg)", margin: 0 }}>{link.last_error}</p>
       )}
@@ -98,7 +99,7 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void save()}>
           {busy ? "Saving…" : "Save"}
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void test()}>Test</button>
+        {enabled && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void test()}>Test</button>}
         {link?.has_token && (
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
                   onClick={() => void save({ token: "", clear_token: true, enabled: false })}>
@@ -107,7 +108,7 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
         )}
         {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
-      <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+      {enabled && <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
         {fieldLabel("Export past plays", "Send this account's plays recorded before ListenBrainz was turned on (or while it was unreachable). Save first. Safe to run again: a play is never sent twice.")}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-soft btn-sm"
@@ -120,7 +121,7 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
             </span>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

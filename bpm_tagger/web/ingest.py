@@ -135,7 +135,7 @@ def ingest(st, stream, filename: str, meta: dict, for_owner: Optional[str]) -> d
     track = db.get_track(dest) or {}
     tid = track.get("id")
     canonical = track.get("canonical_id") or tid
-    if owner and owner not in ("admin", "guest") and tid:
+    if owner and owner != "guest" and tid:
         db.set_library_items(owner, [tid], "added", via="upload")
     try:
         hooks.library_changed(config)
