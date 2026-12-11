@@ -26,12 +26,15 @@ export default function TrackDetail() {
   const navigate = useNavigate();
   const path = params.get("path") || "";
   const qc = useQueryClient();
-  const { isGuest, role } = useAuth();
+  const { isGuest, role, refresh: refreshMe } = useAuth();
   const isAdmin = role === "admin";
+  // Review-queue position this track had when it was opened: once it is
+  // reviewed it leaves the queue, and the API finds its neighbours from here.
+  const queuePos = params.get("pos") || "";
 
   const detailQ = useQuery({
-    queryKey: ["track", path],
-    queryFn: () => api.get<TrackDetailResponse>(`/api/track?path=${encodeURIComponent(path)}&back=${params.get("back") || "tracks"}`),
+    queryKey: ["track", path, params.get("back") || "tracks", queuePos],
+    queryFn: () => api.get<TrackDetailResponse>(`/api/track?path=${encodeURIComponent(path)}&back=${params.get("back") || "tracks"}${queuePos ? `&pos=${encodeURIComponent(queuePos)}` : ""}`),
     enabled: !!path,
   });
 
@@ -47,6 +50,7 @@ export default function TrackDetail() {
 
   const [bpmInput, setBpmInput] = useState("");
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [approving, setApproving] = useState(false);
   const [unlockMsg, setUnlockMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [reanalyzeMsg, setReanalyzeMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -281,7 +285,9 @@ export default function TrackDetail() {
         // onto the corrected BPM as soon as it refetches.
         qc.invalidateQueries({ queryKey: ["track-bpm", path] });
         qc.invalidateQueries({ queryKey: ["tracks"] });
-        qc.invalidateQueries({ queryKey: ["me"] });
+        qc.invalidateQueries({ queryKey: ["review"] });
+        // The sidebar's "BPM Review" count comes from /api/me.
+        refreshMe().catch(() => {});
       } else {
         setSaveMsg({ ok: false, text: `Error: ${res.error || "unknown"}` });
       }
@@ -416,8 +422,31 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
   const beatMs = track.bpm ? Math.round(60000 / track.bpm) : 500;
   const flagged = track.needs_review && !track.reviewed;
 
-  function detailLink(p: string) {
-    return `/track?path=${encodeURIComponent(p)}&back=review`;
+  function detailLink(p: string, pos?: number | null) {
+    return `/track?path=${encodeURIComponent(p)}&back=review${pos ? `&pos=${pos}` : ""}`;
+  }
+  // Where prev/next sit in the queue as it is now. While this track is still in
+  // it they are either side of queue_pos; once reviewed it has left, so the
+  // next one has taken its place (pos) and the previous one is just before.
+  const inQueue = detail!.queue_pos != null;
+  const curPos = inQueue ? detail!.queue_pos! : Number(queuePos) || 1;
+  const prevPos = curPos - 1;
+  const nextPos = inQueue ? curPos + 1 : curPos;
+
+  async function approveAndNext() {
+    setApproving(true);
+    try {
+      await api.post("/api/approve", { file_path: track!.file_path });
+      qc.invalidateQueries({ queryKey: ["review"] });
+      qc.invalidateQueries({ queryKey: ["tracks"] });
+      qc.invalidateQueries({ queryKey: ["track", path] });
+      refreshMe().catch(() => {});
+      // Approved, this track leaves the queue and the next one takes its place.
+      if (detail!.next_path) navigate(detailLink(detail!.next_path, curPos));
+      else navigate("/review");
+    } finally {
+      setApproving(false);
+    }
   }
 
   return (
@@ -434,11 +463,22 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           <>
             <div style={{ width: 1, height: 18, background: "var(--border)", flexShrink: 0 }} />
             <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
-              Review queue · <span style={{ color: "var(--text)" }}>{detail!.queue_pos} / {detail!.queue_total}</span>
+              Review queue · <span style={{ color: "var(--text)" }}>
+                {inQueue ? <>{detail!.queue_pos} / {detail!.queue_total}</> : <>{detail!.queue_total} left</>}
+              </span>
             </span>
             <div style={{ flex: 1 }} />
+            {isAdmin && !!flagged && (
+              <button type="button" className="btn btn-ghost btn-sm" style={{ color: "var(--ok-fg)" }} disabled={approving}
+                onClick={approveAndNext} title="Keep the detected BPM and go to the next track to review">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12 L10 17 L19 7" />
+                </svg>
+                {detail!.next_path ? "Approve & next" : "Approve"}
+              </button>
+            )}
             {detail!.prev_path && (
-              <Link to={detailLink(detail!.prev_path)} className="btn btn-ghost btn-sm">
+              <Link to={detailLink(detail!.prev_path, prevPos)} className="btn btn-ghost btn-sm">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="19,4 7,12 19,20" />
                   <rect x="5" y="4" width="2" height="16" />
@@ -447,8 +487,8 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               </Link>
             )}
             {detail!.next_path && (
-              <Link to={detailLink(detail!.next_path)} className="btn btn-primary btn-sm">
-                Next
+              <Link to={detailLink(detail!.next_path, nextPos)} className="btn btn-primary btn-sm">
+                {inQueue ? "Next" : "Next to review"}
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="5,4 17,12 5,20" />
                   <rect x="17" y="4" width="2" height="16" />
@@ -539,7 +579,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
             {track.analyzed_at ? track.analyzed_at.slice(0, 16).replace("T", " ") + " UTC" : ""}
           </span>
         </div>
-        <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em", marginBottom: 4, wordBreak: "break-word" }}>{fname}</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em", marginBottom: 4, wordBreak: "break-word" }}>{trackTitle(track)}</h1>
         {(track.artist || track.album) && (
           <div style={{ fontSize: 13, marginBottom: 4 }}>
             <ArtistLinks artist={track.artist} prefix="by " linkStyle={{ color: "var(--accent-2)" }} />
@@ -555,6 +595,13 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
             <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
           </svg>
           {fdir}
+        </div>
+        {/* The file itself, under its folder: the title above is the tag's. */}
+        <div style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)", display: "flex", alignItems: "center", gap: 6, marginTop: 2, wordBreak: "break-all" }}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+            <path d="M6 3 h8 l4 4 v14 H6 Z M14 3 v4 h4" />
+          </svg>
+          <span data-testid="track-file-name">{fname}</span>
         </div>
         </div>
       </div>
@@ -689,7 +736,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                 </svg>
                 Save &amp; lock
               </button>
-              {track.locked && (
+              {!!track.locked && (
                 <button className="btn btn-danger btn-md" onClick={unlockTrack}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                     <rect x="5" y="10" width="14" height="10" rx="2" />

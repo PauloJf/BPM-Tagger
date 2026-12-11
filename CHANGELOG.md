@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Review without going back to the list.** On a track opened from **BPM Review**, the top bar gains **Approve & next** (keeps the detected BPM and opens the next flagged track), and after **Save & lock** the **Next to review** button stays, so the whole queue can be worked through from the track page. Before, a track that had just been saved dropped out of the queue and took the Prev / Next buttons with it. `GET /api/track` takes `pos` (the track's place in the queue when it was opened) to find the neighbours of a track that has left it.
+- **The BPM Review count in the sidebar keeps up.** It now drops as soon as a track is approved or saved (from the list or the track page) and follows the list when a scan flags or clears tracks while it's open; before, it only changed on a reload.
+- **The track page leads with the song's title.** The header shows the title tag (the file name when there's none), and the file name now sits on its own line under the folder.
+- **The Settings title stays at the top** while the page scrolls, with the section list pinned just below it.
+
 ## v2.25.0 — 2026-12-11
 
 - **The admin has a library of their own.** Until now the admin always saw everything; now the admin's account has a library like any member's, and the **Library** page gets an **All music / My library** switch for the admin too (next to Tracks · Artists · Albums; it replaces the members' drop-down). *All music* is the whole pool, where the admin's tools work as before; *My library* shows only theirs, with **+ / −** on each row and a **Change what it holds** panel (everything, empty, or chosen folders and playlists). It starts as *everything*, so nothing changes until you narrow it. Run's and Listen's *Library* source, Similar and Subsonic follow it (Subsonic apps then see **My library** and **All music** folders, as members do); playlists still show and play every entry for the admin, and the *No owner* filter still ignores the admin. Songs requested or uploaded for the admin are now recorded in their library too, and `GET /api/v1/accounts` reports the admin's real `whole_pool`; `POST /api/v1/library-items` answers `added` for the admin instead of `whole_pool`.

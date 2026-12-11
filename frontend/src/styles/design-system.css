@@ -674,9 +674,20 @@ select:focus, textarea:focus { border-color: var(--accent-border); }
 /* minmax(0,1fr): a bare 1fr can't shrink below its content's min-content, so
    a wide field row pushed the whole settings column past the viewport on
    narrow-desktop widths (~700-830px) and the page scrolled sideways. */
+/* Settings title stays pinned at the top while the page scrolls (under the
+   mobile top bar, whose height is --run-topbar; 0 on desktop). The sidebar and
+   the #section anchors sit below it. */
+.settings-head {
+  position: sticky; top: var(--run-topbar, 0px); z-index: 20;
+  background: var(--bg);
+  margin: -16px 0 6px; padding-top: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-head > div { margin-bottom: 14px !important; }
+.settings-body > .settings-card { scroll-margin-top: calc(var(--run-topbar, 0px) + 108px); }
 .settings-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; }
 .settings-sidebar {
-  position: sticky; top: 16px; align-self: flex-start;
+  position: sticky; top: calc(var(--run-topbar, 0px) + 108px); align-self: flex-start;
   display: flex; flex-direction: column; gap: 2px;
 }
 .settings-sidebar a {

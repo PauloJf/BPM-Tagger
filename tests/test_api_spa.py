@@ -346,6 +346,26 @@ def test_track_review_prev_next(auth_client):
     assert body["next_path"] is not None
 
 
+def test_track_review_next_survives_the_track_leaving_the_queue(auth_client):
+    a = _seed_track(auth_client, "a.mp3", needs_review=True, bpm=100.0)
+    b = _seed_track(auth_client, "b.mp3", needs_review=True, bpm=101.0)
+    c = _seed_track(auth_client, "c.mp3", needs_review=True, bpm=102.0)
+    queue = [t["file_path"] for t in auth_client.get("/api/review").get_json()["tracks"]]
+    assert sorted(queue) == sorted([a, b, c])
+    mid = queue[1]
+    r = auth_client.post("/api/approve", json={"file_path": mid},
+                         headers={"X-CSRF-Token": auth_client._csrf})
+    assert r.get_json()["review_count"] == 2
+    # Reviewed, it is no longer in the queue: neighbours come from where it was.
+    body = auth_client.get("/api/track", query_string={"path": mid, "back": "review", "pos": "2"}).get_json()
+    assert body["queue_total"] == 2 and body["queue_pos"] is None
+    assert body["prev_path"] == queue[0]
+    assert body["next_path"] == queue[2]
+    # Past the end: only a way back.
+    body = auth_client.get("/api/track", query_string={"path": mid, "back": "review", "pos": "9"}).get_json()
+    assert body["next_path"] is None and body["prev_path"] == queue[2]
+
+
 def test_review_lists_suspicious(auth_client):
     _seed_track(auth_client, "r.mp3", needs_review=True, bpm=99.0)
     resp = auth_client.get("/api/review")

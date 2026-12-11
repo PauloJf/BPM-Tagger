@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import type { ReviewPage, Track } from "../lib/types";
 import { DetectorBar } from "../components/DetectorBar";
 import { useTitle } from "../hooks/useTitle";
@@ -106,7 +108,7 @@ function ReviewCard({ track, idx, total, confThreshold, onApprove, approving }: 
               </svg>
               Approve
             </button>
-            <Link to={`/track?path=${encodeURIComponent(t.file_path)}&back=review`} className="btn btn-primary btn-sm" style={{ flex: 1, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            <Link to={`/track?path=${encodeURIComponent(t.file_path)}&back=review&pos=${idx}`} className="btn btn-primary btn-sm" style={{ flex: 1, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
               Review
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 12 H19 M13 6 L19 12 L13 18" />
@@ -123,6 +125,7 @@ export default function Review() {
   useTitle("Needs Review");
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
+  const { refresh: refreshMe } = useAuth();
   const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
 
   const reviewQ = useQuery({
@@ -134,12 +137,19 @@ export default function Review() {
     mutationFn: (fp: string) => api.post<{ ok: boolean }>("/api/approve", { file_path: fp }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["review"] });
-      qc.invalidateQueries({ queryKey: ["me"] });
       qc.invalidateQueries({ queryKey: ["tracks"] });
+      // The sidebar's "BPM Review" count comes from /api/me.
+      refreshMe().catch(() => {});
     },
   });
 
   const data = reviewQ.data;
+  // A scan can flag (or clear) tracks while the page is open: keep the sidebar
+  // count in step with the list whenever the total moves.
+  const listedTotal = data?.total;
+  useEffect(() => {
+    if (listedTotal != null) refreshMe().catch(() => {});
+  }, [listedTotal, refreshMe]);
   const tracks = data?.tracks ?? [];
   const total = data?.total ?? 0;
   const pages = data?.pages ?? 1;

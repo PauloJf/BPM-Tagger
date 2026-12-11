@@ -314,7 +314,16 @@ def api_track():
             prev_path = queue[idx - 1] if idx > 0 else None
             next_path = queue[idx + 1] if idx < len(queue) - 1 else None
         except ValueError:
-            pass
+            # Reviewed (saved / approved) since it was opened, so it has left the
+            # queue: its neighbours are found from the position it had (``pos``,
+            # 1-based, sent by the client), so "Next" keeps walking the queue.
+            try:
+                at = max(0, int(request.args.get("pos", "1")) - 1)
+            except ValueError:
+                at = 0
+            at = min(at, len(queue))
+            prev_path = queue[at - 1] if at > 0 else None
+            next_path = queue[at] if at < len(queue) else None
 
     quality = None
     try:

@@ -94,10 +94,13 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        subtitle={<>Change behaviour at runtime — saved to <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>settings.json</span>.</>}
-      />
+      {/* Pinned while the cards scroll under it (design-system.css). */}
+      <div className="settings-head">
+        <PageHeader
+          title="Settings"
+          subtitle={<>Change behaviour at runtime — saved to <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>settings.json</span>.</>}
+        />
+      </div>
 
       <div className="settings-layout">
         <nav className="settings-sidebar" aria-label="Settings sections">
