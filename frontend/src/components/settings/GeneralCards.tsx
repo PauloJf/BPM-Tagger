@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { ACCENT_PRESETS, DEFAULT_ACCENT_HUE, accentSwatch, applyAccentHue, initialAccentHue } from "../../lib/accent";
-import { Toggle } from "../Toggle";
+import { Toggle, ToggleRow } from "../Toggle";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, type Saved } from "./shared";
 
 /** Settings → General tab: appearance (per account), artwork and lyrics. */
@@ -191,10 +191,9 @@ export function LyricsCard() {
                 {f?.running && (
                   <button className="btn btn-ghost btn-sm" type="button" onClick={cancelLyricsFill}>Cancel</button>
                 )}
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-                  <input type="checkbox" checked={lyricsRetryNotFound} onChange={(e) => setLyricsRetryNotFound(e.target.checked)} disabled={f?.running} />
+                <ToggleRow on={lyricsRetryNotFound} onChange={setLyricsRetryNotFound} disabled={f?.running}>
                   Retry tracks previously not found
-                </label>
+                </ToggleRow>
                 {f && (f.running || f.total > 0) && (
                   <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
                     {f.done}/{f.total} checked · {f.filled} filled · {f.not_found} not found

@@ -14,7 +14,7 @@ from ...tagging import read_cover
 from .. import playlist_access as access
 from ..auth import _check_csrf, login_required, session_owner
 from ..prefs import prefs
-from ..state import _assert_in_music_dir, request_scope, state
+from ..state import _assert_in_music_dir, playlist_scope, state
 from .images import _image_from_request
 from .run import _presets, _run_settings, preset_counts
 
@@ -81,7 +81,9 @@ def _annotated(pl):
 def _viewer_rows(rows: list[dict], key: str) -> list[dict]:
     """Drop entries outside the viewer's library (a shared playlist never leaks
     tracks): rows without a library file (missing) stay."""
-    scope = request_scope()
+    # The admin curates every playlist, so sees every entry whatever their own
+    # library holds.
+    scope = playlist_scope()
     if scope is None:
         return rows
     mine = state().db.visible_among(scope, [r[key] for r in rows if r.get(key)])

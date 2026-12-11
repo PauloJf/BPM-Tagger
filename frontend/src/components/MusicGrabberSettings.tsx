@@ -82,7 +82,7 @@ export default function MusicGrabberSettings() {
             aria-label="Music Grabber public address" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
         </div>
         <div className="field-row">
-          {label("API key", "Create one in Music Grabber (Account → API keys) with the “request” scope.")}
+          {label("API key", "Create one in Music Grabber (Settings → API keys) with the “request” scope.")}
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="mgk_…"
             aria-label="Music Grabber API key" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
         </div>

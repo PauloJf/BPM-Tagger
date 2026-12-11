@@ -218,3 +218,58 @@ def test_member_subsonic_folders(base_config):
     mine = sub("search3", query="", songCount=50)["searchResult3"].get("song", [])
     pool = sub("search3", query="", songCount=50, musicFolderId=2)["searchResult3"].get("song", [])
     assert [s["title"] for s in mine] == ["In"] and len(pool) == 2
+
+
+# ── the admin's own library ──────────────────────────────────────────────────
+
+def test_admin_has_a_library_of_their_own(base_config):
+    """The admin starts with everything (nothing changes), can narrow their own
+    library, and keeps the whole pool for their tools."""
+    app, admin, csrf, db, paths, (tin, tout) = _setup(base_config)
+    assert db.library_scope("admin") is None                      # starts as the whole pool
+    assert admin.get("/api/library").get_json()["whole_pool"] is True
+    r = admin.post("/api/library/rules", headers=csrf, json={"owner": "admin", "rules": []})
+    assert r.status_code == 200 and r.get_json()["tracks"] == 0
+    assert isinstance(db.library_scope("admin"), LibraryScope)
+    # "All music" (the default view) is still the pool; "My library" is theirs.
+    rows = admin.get("/api/tracks").get_json()["tracks"]
+    assert {r["file_path"]: r["in_library"] for r in rows} == {paths[0]: False, paths[1]: False}
+    assert admin.get("/api/tracks?library=mine").get_json()["total"] == 0
+    r = admin.post("/api/library/items", headers=csrf, json={"paths": [paths[0]], "action": "add"})
+    assert r.get_json()["tracks"] == 1
+    assert [t["file_path"] for t in admin.get("/api/tracks?library=mine").get_json()["tracks"]] \
+        == [paths[0]]
+    # Listen's library source follows it.
+    lib = admin.get("/api/listen/queue?playlist=library").get_json()
+    assert [t["path"] for t in lib["tracks"]] == [paths[0]]
+    # Back to everything.
+    r = admin.post("/api/library/rules", headers=csrf,
+                   json={"owner": "admin", "rules": [{"kind": "all"}]})
+    assert r.get_json()["whole_pool"] is True
+
+
+def test_admin_sees_every_playlist_entry_whatever_their_library(base_config):
+    app, admin, csrf, db, paths, (tin, tout) = _setup(base_config)
+    pl = admin.post("/api/playlists", headers=csrf, json={"name": "Mix"}).get_json()
+    pid = (pl.get("playlist") or pl)["id"]
+    admin.post(f"/api/playlists/{pid}/tracks", headers=csrf, json={"paths": paths})
+    before = admin.get(f"/api/playlists/{pid}/tracks").get_json()
+    db.set_library_rules("admin", [])                             # an empty library of their own
+    after = admin.get(f"/api/playlists/{pid}/tracks").get_json()
+    assert after == before
+
+
+def test_admin_subsonic_folders_once_narrowed(base_config):
+    app, admin, csrf, db, paths, (tin, _tout) = _setup(base_config)
+    from bpm_tagger.web.subsonic.auth import principal_for
+    with app.app_context():
+        _admin_folders(db, tin, principal_for)
+
+
+def _admin_folders(db, tin, principal_for):
+    assert principal_for(db, "admin").library_folders is False    # whole pool: one folder
+    db.set_library_rules("admin", [])
+    db.set_library_items("admin", [tin], "added")
+    who = principal_for(db, "admin")
+    assert who.library_folders is True and who.scope is not None
+    assert principal_for(db, "admin", "2").scope is None          # "All music"

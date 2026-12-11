@@ -101,7 +101,7 @@ def test_claim_single_track_at_top_level_and_by_owner_id(app):
     assert r.get_json()["results"] == [{"result": "added", "track_id": a, "file_path": path}]
 
 
-def test_claim_respects_a_removal_and_skips_the_admin(app):
+def test_claim_respects_a_removal_and_records_for_the_admin_too(app):
     key = _key(app)
     ana = _member(app, "ana", rules=[])
     a, _ = _song(app, "one.flac", "One", "Artist A")
@@ -109,8 +109,11 @@ def test_claim_respects_a_removal_and_skips_the_admin(app):
     assert _claim(app, key, for_owner="ana", path="one.flac").get_json()["results"][0]["result"] \
         == "removed_by_owner"
     assert _db(app).library_item_state(ana, a) == "removed"
+    # The admin has a library of their own: a claim is recorded, so it stays if
+    # they narrow it later.
     assert _claim(app, key, for_owner="admin", path="one.flac").get_json()["results"][0]["result"] \
-        == "whole_pool"
+        == "added"
+    assert _db(app).library_item_state("admin", a) == "added"
 
 
 def test_claim_errors(app):

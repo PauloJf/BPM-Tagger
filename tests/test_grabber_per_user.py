@@ -63,7 +63,8 @@ def test_isrc_finds_the_pool_copy_and_marks_the_playlist_row(make_app, linked, f
     row = conn.execute("SELECT match_status, matched_file_path FROM playlist_tracks WHERE id=?", (pt,)).fetchone()
     conn.close()
     assert row == ("have", path)
-    assert _library_items(linked["db_path"], "admin") == []      # the admin sees the whole pool
+    # The admin's own library records it too (it matters once they narrow it).
+    assert [(r[1], r[2]) for r in _library_items(linked["db_path"], "admin")] == [("added", "request")]
 
 
 def test_a_finished_request_joins_every_requesters_library_once(make_app, linked, fake):  # noqa: F811

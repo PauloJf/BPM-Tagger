@@ -3,7 +3,8 @@
 * A member edits their own library: "Add to my library" / "Remove" on tracks of
   the pool (``library_items``).
 * The admin edits every account's rules (``all`` / ``folder`` / ``playlist``)
-  and items.
+  and items, their own included: the admin has a library too ("My library"),
+  apart from the pool their tools work on.
 * Players (kiosk) edit nothing; they see what the admin assigns.
 """
 
@@ -56,7 +57,7 @@ def api_library():
 @library_bp.route("/api/library/accounts")
 @login_required
 def api_library_accounts():
-    """Every account's library at a glance (admin)."""
+    """Every other account's library at a glance (admin)."""
     if session.get("role") != "admin":
         return jsonify(ok=False, error="Forbidden."), 403
     db = state().db
@@ -99,9 +100,7 @@ def api_library_rules():
     _check_csrf()
     data = _body()
     owner = str(data.get("owner") or "")
-    if owner == "admin":
-        return jsonify(ok=False, error="The admin always sees everything."), 400
-    if not _known_player(owner):
+    if owner != "admin" and not _known_player(owner):
         return jsonify(ok=False, error="No such account."), 404
     rules = data.get("rules")
     if not isinstance(rules, list):

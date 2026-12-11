@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { Toggle } from "../Toggle";
 import { fieldLabel, readers, useSettings } from "./shared";
 
 /** Settings → Integrations → MCP server: lets an AI assistant (Claude Code,
@@ -51,11 +52,7 @@ export function McpCard() {
       <div className="settings-fields">
         <div className="field-row">
           {fieldLabel("Enabled", "Off: /api/mcp and /api/v1/tools answer 404, whatever keys exist. Takes effect at once.")}
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-            <input type="checkbox" aria-label="Enable the MCP server" checked={enabled} disabled={busy || !cfg}
-                   onChange={(e) => void toggle(e.target.checked)} />
-            {enabled ? "On" : "Off"}
-          </label>
+          <Toggle on={enabled} disabled={busy || !cfg} label="Enable the MCP server" onChange={(v) => void toggle(v)} />
         </div>
         {enabled && (
           <div className="field-row">

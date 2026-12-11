@@ -38,6 +38,7 @@ beforeEach(() => {
 
 describe("ListenBrainzLink", () => {
   it("loads the signed-in account's own link when no owner is given", async () => {
+    h.link = { ...base, enabled: true };
     render(<ListenBrainzLink />);
     await waitFor(() => expect(h.gets).toEqual(["/api/account/listenbrainz"]));
     expect(await screen.findByText("0 sent · 2 waiting")).toBeTruthy();
@@ -46,10 +47,13 @@ describe("ListenBrainzLink", () => {
   it("targets another account for the admin and saves the typed token", async () => {
     render(<ListenBrainzLink owner="player:3" />);
     await waitFor(() => expect(h.gets).toEqual(["/api/account/listenbrainz?owner=player%3A3"]));
+    // Off: the token box stays hidden until submitting is switched on.
+    expect(screen.queryByLabelText("ListenBrainz user token")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Submit plays to ListenBrainz" }));
     fireEvent.change(screen.getByLabelText("ListenBrainz user token"), { target: { value: "tok" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(h.posts).toHaveLength(1));
-    expect(h.posts[0]).toEqual({ path: "/api/account/listenbrainz", body: { owner: "player:3", enabled: false, token: "tok" } });
+    expect(h.posts[0]).toEqual({ path: "/api/account/listenbrainz", body: { owner: "player:3", enabled: true, token: "tok" } });
   });
 
   it("shows a mask, never a token, and the last error", async () => {

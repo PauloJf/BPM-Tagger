@@ -8,7 +8,9 @@ One container, three jobs:
 
 - **The BPM engine** — three-detector analysis, octave correction, tag writing, review queue, manual locks
 - **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones (sized per device), run presets, stretch and volume levelling **per account** over the admin's defaults, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
-- **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user)
+- **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user), and a library per account (the admin included) with an **All music / My library** switch
+
+**New in v2.25:** the admin gets a library of their own with an **All music / My library** switch on the Library page, Settings tabs reordered with every field lined up, options hidden until their switch is on, and toggles instead of checkboxes.
 
 **New in v2.23:** an optional MCP server so Claude Code or Claude Desktop can review BPMs, fix tags and genres, rate tracks and build playlists, the same tools as a plain REST API for scripts, and API keys that can expire after 1 hour to a year.
 

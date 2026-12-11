@@ -155,6 +155,15 @@ def request_scope():
     return g.library_scope
 
 
+def playlist_scope():
+    """The scope a playlist's entries are filtered by: the session's library,
+    except for the admin, who curates every playlist and plays what it shows
+    whatever their own library holds."""
+    if has_request_context() and session.get("role") == "admin":
+        return None
+    return request_scope()
+
+
 def _assert_in_pool(file_path: str) -> str:
     """The real path, if it sits under an enabled music folder; else 403.
     (Step 3 of docs/plans/users-and-libraries.md: every enabled folder is part

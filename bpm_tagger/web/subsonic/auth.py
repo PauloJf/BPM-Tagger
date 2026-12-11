@@ -85,7 +85,12 @@ def principal_for(db, owner: str, music_folder: Optional[str] = None) -> Optiona
     ``music_folder`` is the request's musicFolderId: "2" (All music) lets a
     member browse the whole pool instead of their library."""
     if owner == ADMIN_OWNER:
-        return Principal(ADMIN_OWNER, subsonic_username(), None)
+        # The admin's own library, with "All music" (folder 2) for the pool.
+        scope = db.library_scope(ADMIN_OWNER)
+        folders = scope is not None
+        if folders and str(music_folder or "") == "2":
+            scope = None
+        return Principal(ADMIN_OWNER, subsonic_username(), scope, library_folders=folders)
     if owner.startswith("player:") and owner[7:].isdigit():
         row = db.get_player(int(owner[7:]))
         if row and row.get("enabled"):

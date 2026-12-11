@@ -966,12 +966,14 @@ def api_tracks():
                                         folder_id=_parse_folder(request.args),
                                         scope=_library_filter(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
-    if session.get("role") == "member":
-        # Step 5: members browse the whole pool; mark what is in their library.
+    if session.get("role") in ("member", "admin"):
+        # Step 5: members and the admin browse the whole pool; mark what is in
+        # their own library.
         from ..state import request_scope
         mine = st.db.visible_among(request_scope(), [r["file_path"] for r in rows])
         for r in rows:
             r["in_library"] = r["file_path"] in mine
+    if session.get("role") == "member":
         # Step 8: play counts pulled from their own Navidrome user, when linked.
         counts = st.db.owner_play_counts(session_owner(), [r["file_path"] for r in rows])
         for r in rows:

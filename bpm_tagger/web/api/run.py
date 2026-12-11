@@ -26,7 +26,7 @@ from ...config import RUN_PRESET_DEFAULTS
 from ..auth import _check_csrf, login_required, session_owner
 from ..prefs import prefs
 from .. import playlist_access as access
-from ..state import state, request_scope
+from ..state import playlist_scope, request_scope, state
 from ..weighting import sample, weights_from_config
 
 run_bp = Blueprint("api_run", __name__)
@@ -222,7 +222,7 @@ def api_run_queue():
         if playlist_id is None:
             return _pick(_library_pool(exclude_paths), count), set(), False
         pl_found = _matches(st.db.filter_visible(st.db.get_run_candidates(playlist_id),
-                                                 request_scope()), exclude_paths)
+                                                 playlist_scope()), exclude_paths)
         pl_paths = {t["file_path"] for t, _f, _d in pl_found}
         pl = _pick(pl_found, count)
         if len(pl) >= count:

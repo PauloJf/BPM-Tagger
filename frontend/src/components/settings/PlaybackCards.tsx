@@ -75,9 +75,11 @@ export function RatingsCard() {
           }, setRatingsSaved);
         }}>
           <div className="field-row">
-            {fieldLabel("Use ratings", "Off = every non-disliked track weighs the same (a uniform draw) — the new-songs weight below is ignored too.")}
+            {fieldLabel("Use ratings", "Off = every non-disliked track weighs the same (a uniform draw); the weights below only show while it is on.")}
             <Toggle on={ratings.useRatings} onChange={(v) => setRatingsCfg({ ...ratings, useRatings: v })} label="Use ratings" />
           </div>
+          {/* Weights, the new-songs factor and the preview only apply with ratings on. */}
+          {ratings.useRatings && <>
           <div className="field-row">
             {fieldLabel("Weights", "How much more (or less) likely a level is to be picked than an unrated track (1×). 0 means that level is picked only once nothing else is left.")}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
@@ -88,7 +90,6 @@ export function RatingsCard() {
                     type="number" min={0} max={100} step={0.1}
                     value={ratings.weights[i]}
                     aria-label={`${lbl} weight`}
-                    disabled={!ratings.useRatings}
                     onChange={(e) => {
                       const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
                       const next = [...ratings.weights] as PickWeights;
@@ -102,8 +103,7 @@ export function RatingsCard() {
                       type="range" min={0} max={20} step={0.1}
                       value={Math.min(20, ratings.weights[i])}
                       aria-label={`${lbl} weight slider`}
-                      disabled={!ratings.useRatings}
-                      onChange={(e) => {
+                        onChange={(e) => {
                         const next = [...ratings.weights] as PickWeights;
                         next[i] = Number(e.target.value);
                         setRatingsCfg({ ...ratings, weights: next });
@@ -123,7 +123,6 @@ export function RatingsCard() {
                     key={lbl as string}
                     type="button"
                     className={"segmented-btn" + (ratings.newFactor === v ? " active" : "")}
-                    disabled={!ratings.useRatings}
                     onClick={() => setRatingsCfg({ ...ratings, newFactor: v as number })}
                   >
                     {lbl}
@@ -134,7 +133,6 @@ export function RatingsCard() {
                 type="number" min={0} max={20} step={0.1}
                 value={ratings.newFactor}
                 aria-label="Custom new-songs weight"
-                disabled={!ratings.useRatings}
                 onChange={(e) => setRatingsCfg({ ...ratings, newFactor: Math.max(0, Number(e.target.value) || 0) })}
                 style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }}
               />
@@ -164,6 +162,7 @@ export function RatingsCard() {
               </div>
             </div>
           )}
+          </>}
           <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <SaveButton state={ratingsSaved} label="Save Ratings Settings" />
             <button
@@ -240,18 +239,17 @@ export function PlaybackCard() {
             {fieldLabel("Level volume between tracks", "Bring every track to a consistent loudness so a hot master doesn't jump out mid-run. Tracks louder than the target are turned down; quieter ones play as-is (the player can only attenuate). Tracks with no measurement play untouched.")}
             <Toggle on={loud.normalize} onChange={(v) => setLoud({ ...loud, normalize: v })} label="Level volume" />
           </div>
-          <div className="field-row">
+          {loud.normalize && <div className="field-row">
             {fieldLabel("Target loudness", "The level tracks are brought down to, in LUFS. -14 matches what streaming services use. Lower means quieter and more tracks get attenuated; higher leaves more alone.")}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <input
                 type="number" min={-30} max={-5} step={0.5} value={loud.target}
-                disabled={!loud.normalize}
                 onChange={(e) => setLoud({ ...loud, target: Math.max(-30, Math.min(-5, +e.target.value)) })}
                 style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }}
               />
               <span style={{ color: "var(--muted)", fontSize: 13 }}>LUFS</span>
             </div>
-          </div>
+          </div>}
           <div className="field-row">
             {fieldLabel("Measure during scans", "Measure each track's loudness while it's being analyzed for BPM. Files that already carry a ReplayGain tag are read instead of measured, so most tagged libraries cost nothing extra.")}
             <Toggle on={loud.measure} onChange={(v) => setLoud({ ...loud, measure: v })} label="Measure loudness" />

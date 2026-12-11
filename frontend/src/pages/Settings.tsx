@@ -21,25 +21,42 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
   { id: "general", label: "General", sections: [
     ["sec-appearance", "Appearance"], ["sec-artwork", "Artwork"], ["sec-lyrics", "Lyrics"],
   ] },
+  // Accounts first: the list you come back to; the admin's own sign-in after it.
   { id: "people", label: "People & security", sections: [
-    ["sec-password", "Admin sign-in"], ["sec-2fa", "Two-factor"],
-    ["sec-login-protection", "Login protection"], ["sec-run-access", "People & player access"],
+    ["sec-run-access", "People & player access"], ["sec-password", "Admin sign-in"], ["sec-2fa", "Two-factor"],
+    ["sec-login-protection", "Login protection"],
   ] },
   { id: "library", label: "Library & scanning", sections: [
-    ["sec-library", "Library"], ["sec-folders", "Folders"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
+    ["sec-folders", "Folders"], ["sec-library", "Library"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
   ] },
+  // Run first (the app's pillar), then how tracks are picked, then the player.
   { id: "playback", label: "Playback & Run", sections: [
-    ["sec-ratings", "Ratings & picking"], ["sec-playback", "Playback"], ["sec-run", "Run Mode"],
+    ["sec-run", "Run Mode"], ["sec-ratings", "Ratings & picking"], ["sec-playback", "Playback"],
   ] },
+  // The server first (Navidrome or standalone, then the Subsonic API it may
+  // need), then per-account connections, then keys and tools.
   { id: "integrations", label: "Integrations", sections: [
-    ["sec-ntfy", "Notifications"], ["sec-navidrome", "Navidrome"], ["sec-listenbrainz", "ListenBrainz"],
-    ["sec-grabber", "Music Grabber"], ["sec-apikeys", "API keys"], ["sec-mcp", "MCP & tools API"],
-    ["sec-subsonic", "Subsonic API"],
+    ["sec-navidrome", "Navidrome"], ["sec-subsonic", "Subsonic API"], ["sec-listenbrainz", "ListenBrainz"],
+    ["sec-grabber", "Music Grabber"], ["sec-ntfy", "Notifications"], ["sec-apikeys", "API keys"],
+    ["sec-mcp", "MCP & tools API"],
   ] },
   { id: "maintenance", label: "Maintenance", sections: [
     ["sec-trash", "Trash"], ["sec-deleted", "Deleted Tracks"], ["sec-version", "Version"], ["sec-restart", "Restart"],
   ] },
 ];
+
+/** Every card by its anchor; the page renders them in SETTINGS_GROUPS order, so
+ *  the sidebar and the page always agree. */
+const CARDS: Record<string, () => JSX.Element | null> = {
+  "sec-appearance": AppearanceCard, "sec-artwork": ArtworkCard, "sec-lyrics": LyricsCard,
+  "sec-run-access": PeopleCard, "sec-password": AdminSignInCard, "sec-2fa": TwoFactorCard,
+  "sec-login-protection": LoginProtectionCard,
+  "sec-folders": FoldersCard, "sec-library": LibraryCard, "sec-scan": ScanCard, "sec-mode": ModeCard, "sec-isrc": IsrcCard,
+  "sec-run": RunCard, "sec-ratings": RatingsCard, "sec-playback": PlaybackCard,
+  "sec-navidrome": NavidromeCard, "sec-subsonic": SubsonicCard, "sec-listenbrainz": ListenBrainzCard,
+  "sec-grabber": GrabberCard, "sec-ntfy": NotificationsCard, "sec-apikeys": ApiKeysCard, "sec-mcp": McpCard,
+  "sec-trash": TrashCard, "sec-deleted": DeletedCard, "sec-version": VersionCard, "sec-restart": RestartCard,
+};
 
 /** The tab to open: ?tab=<id>, or the tab holding a #sec- anchor, else General. */
 export function settingsTabFor(search: string, hash: string): string {
@@ -101,32 +118,10 @@ export default function Settings() {
           {/* Only the active tab's cards show; the rest stay mounted (their
               state survives switching tabs). */}
           <style>{`.settings-body > .settings-card:not(${activeIds.map((i) => "#" + i).join(", ")}) { display: none; }`}</style>
-          <AppearanceCard />
-          <LibraryCard />
-          <FoldersCard />
-          <AdminSignInCard />
-          <TwoFactorCard />
-          <LoginProtectionCard />
-          <PeopleCard />
-          <NotificationsCard />
-          <ScanCard />
-          <ModeCard />
-          <NavidromeCard />
-          <ListenBrainzCard />
-          <RatingsCard />
-          <GrabberCard />
-          <ApiKeysCard />
-          <McpCard />
-          <SubsonicCard />
-          <PlaybackCard />
-          <RunCard />
-          <ArtworkCard />
-          <LyricsCard />
-          <IsrcCard />
-          <TrashCard />
-          <DeletedCard />
-          <VersionCard />
-          <RestartCard />
+          {SETTINGS_GROUPS.flatMap((g) => g.sections).map(([id]) => {
+            const Card = CARDS[id];
+            return Card ? <Card key={id} /> : null;
+          })}
         </div>
       </div>
     </>

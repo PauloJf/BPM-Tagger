@@ -27,7 +27,7 @@ describe("McpCard", () => {
     post.mockResolvedValue({ ok: true, enabled: true });
     renderCard();
     const box = await screen.findByLabelText("Enable the MCP server");
-    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
+    await waitFor(() => expect((box as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByTestId("mcp-command")).toBeNull();
     fireEvent.click(box);
     expect(post).toHaveBeenCalledWith("/api/settings/mcp", { enabled: true });
