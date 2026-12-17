@@ -38,3 +38,6 @@ class RateLimiter:
 
 # Half of Deezer's documented 50 req / 5 s, shared by all callers.
 deezer_limiter = RateLimiter(max_calls=25, period=5.0)
+
+# MusicBrainz allows one request per second and answers 503 above that.
+musicbrainz_limiter = RateLimiter(max_calls=1, period=1.0)

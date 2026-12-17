@@ -12,10 +12,14 @@ from .musicbrainz import lookup_isrcs
 
 log = logging.getLogger(__name__)
 
+SOURCES = 2     # Deezer, MusicBrainz
 
-def gather_candidates(artist: str, title: str) -> list[dict]:
+
+def gather_candidates(artist: str, title: str, errors: list[str] | None = None) -> list[dict]:
     """Return ISRC candidates [{source, isrc, title, artist, duration_ms, url}]
-    from Deezer + MusicBrainz, deduped by ISRC."""
+    from Deezer + MusicBrainz, deduped by ISRC. A source that didn't answer is
+    skipped; pass a list as ``errors`` to learn which (an empty result only means
+    "not found" when ``errors`` stays empty)."""
     out: list[dict] = []
     seen: set[str] = set()
 
@@ -32,6 +36,8 @@ def gather_candidates(artist: str, title: str) -> list[dict]:
                 c.get("duration_ms"), c.get("url", ""))
     except Exception as exc:
         log.warning("Deezer ISRC lookup failed: %s", exc)
+        if errors is not None:
+            errors.append("deezer")
 
     try:
         for c in lookup_isrcs(artist, title):
@@ -39,6 +45,8 @@ def gather_candidates(artist: str, title: str) -> list[dict]:
                 c.get("duration_ms"), c.get("url", ""))
     except Exception as exc:
         log.warning("MusicBrainz ISRC lookup failed: %s", exc)
+        if errors is not None:
+            errors.append("musicbrainz")
 
     return out
 

@@ -226,7 +226,7 @@ def test_track_isrc_requires_csrf(auth_client):
 
 def test_isrc_fill_status_idle(auth_client):
     body = auth_client.get("/api/isrc/fill/status").get_json()
-    assert body["running"] is False and body["unresolved"] == []
+    assert body["running"] is False and body["to_review"] == 0 and body["known_misses"] == 0
 
 
 def test_isrc_fill_status_requires_login(client):

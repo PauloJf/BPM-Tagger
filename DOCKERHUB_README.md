@@ -1,6 +1,8 @@
 # BPM Tagger
 
-**Cadence-synced running music from your own library.** BPM Tagger started as a tagger — auto-detect the BPM of every track in your [Navidrome](https://www.navidrome.org/) library and write it back to the file's metadata — and grew into what those tags make possible: a **tempo-locked running player**, and a full **library companion**, all behind a password-protected **React** web UI.
+**Cadence-synced running music from your own library.** BPM Tagger started as a tagger — auto-detect the BPM of every track in your music library and write it back to the file's metadata — and grew into what those tags make possible: a **tempo-locked running player**, and a full **library companion**, all behind a password-protected web UI. It works next to [Navidrome](https://www.navidrome.org/), or on its own as the music server for your Subsonic apps.
+
+![Run mode: target BPM, tempo lock and the run queue](https://raw.githubusercontent.com/PauloJf/BPM-Tagger/main/docs/screenshots/01-run.webp)
 
 Three detectors cross-validate every track — **deeprhythm** (CNN), **essentia** RhythmExtractor2013, and **librosa** — so octave errors are caught automatically and disagreements are flagged for manual review.
 
@@ -10,15 +12,7 @@ One container, three jobs:
 - **Run — the cadence player** — pick a step cadence and run to your own music: octave-folded queue building weighted by your 1–5 star ratings, a pitch-preserving tempo lock, offline preloading for network dead zones (sized per device), run presets, stretch and volume levelling **per account** over the admin's defaults, and a locked-down player/kiosk login; **Listen** is the regular non-cadence player
 - **The library companion** — playlists (Navidrome / Local) with compare / merge / split operations and per-playlist stats, lyrics, cover & artist art, duplicate resolution, ISRCs, and two-way star and rating sync + scrobbling back to Navidrome, per account (each account can link its own Navidrome user), and a library per account (the admin included) with an **All music / My library** switch
 
-**New in v2.25:** the admin gets a library of their own with an **All music / My library** switch on the Library page, Settings tabs reordered with every field lined up, options hidden until their switch is on, and toggles instead of checkboxes.
-
-**New in v2.23:** an optional MCP server so Claude Code or Claude Desktop can review BPMs, fix tags and genres, rate tracks and build playlists, the same tools as a plain REST API for scripts, and API keys that can expire after 1 hour to a year.
-
-**New in v2.21:** a read-only stats feed for dashboards (`GET /api/stats/summary`, v2.21.1), the shared `RUN_PASSWORD` guest login is deprecated (Settings converts it to a named player with the same password), and members see only the listening filters in the library.
-
-**New in v2.20:** request a playlist's missing tracks from a connected [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber), **member** accounts (the regular app without admin tools), named players with whole-library access, and a regrouped sidebar and tabbed Settings.
-
-**The optional music grabber has moved out of BPM Tagger (v2.19).** It is now a separate project, **Music Grabber**, with its own releases, so BPM Tagger can stay focused on the tagger and the player; it is published here as [`gatoserio/music-grabber`](https://hub.docker.com/r/gatoserio/music-grabber). Navidrome stays your server of record and BPM Tagger still picks up new files from the music folder (watch mode). Upgrading is safe: `GRABBER_ENABLED` and the other grabber variables are ignored, old `settings.json` keys are left in place, and older Spotify playlists stay as static, playable playlists. See *Upgrading* in the full docs.
+**Upgrading from before v2.19?** The music grabber is now a separate project, [`gatoserio/music-grabber`](https://hub.docker.com/r/gatoserio/music-grabber). Its old settings are ignored, and older Spotify playlists stay playable.
 
 Source & full docs: [github.com/PauloJf/BPM-Tagger](https://github.com/PauloJf/BPM-Tagger) · Licensed under [AGPL-3.0-or-later](https://www.gnu.org/licenses/agpl-3.0.html)
 
@@ -45,17 +39,14 @@ services:
       MODE: watch
       MUSIC_DIR: /music
       WRITE_TAGS: "true"
-      ENABLE_UI: "false"
-      UI_PORT: "5000"
-      UI_PASSWORD: ""        # required if ENABLE_UI=true
-      NTFY_URL: https://ntfy.sh
-      NTFY_TOPIC: ""
+      ENABLE_UI: "true"
+      UI_PASSWORD: ""        # required: the UI won't start without one
     volumes:
       - /path/to/your/music:/music
       - bpm_tagger_data:/data
     ports:
-      - "5000:5000"          # only needed if ENABLE_UI=true
-    # user: "1000:1000"      # match Navidrome's UID:GID
+      - "5000:5000"
+    # user: "1000:1000"      # match the owner of your music files
 
 volumes:
   bpm_tagger_data:
@@ -64,6 +55,8 @@ volumes:
 ```bash
 docker compose up -d && docker compose logs -f
 ```
+
+Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around first without changing your files.
 
 ---
 
@@ -129,6 +122,9 @@ docker compose up -d && docker compose logs -f
 | `MCP_ENABLED` | `false` | Serve an MCP server at `/api/mcp` so Claude Code / Claude Desktop can search the library, compare detector BPMs, fix tempos and tags, rate and build playlists (API key with the `mcp` read or `mcp:write` scope from Settings → API keys; every edit has a dry run). The same tools are a plain REST API at `/api/v1/tools` for scripts. Also a toggle in Settings → Integrations → MCP & tools API |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
+| `LYRICS_FILL_SCHEDULE` / `ISRC_FILL_SCHEDULE` | `off` | Fetch missing lyrics / fill missing ISRCs by itself: `off`, `daily`, `weekly` or `monthly`. Also in Settings, or start them from a script with a `jobs` API key (`/api/v1/jobs`) |
+| `FILL_RETRY_DAYS` | `30` | Scheduled runs look again at earlier misses after this many days (`0` = never) |
+| `FILL_NOTIFY` | `false` | ntfy summary after each scheduled run |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |
 
 All variables documented in [`docker-compose.yml`](https://github.com/PauloJf/BPM-Tagger/blob/main/docker-compose.yml).
@@ -137,13 +133,15 @@ All variables documented in [`docker-compose.yml`](https://github.com/PauloJf/BP
 
 ## Web UI
 
-Set `ENABLE_UI: "true"` and a strong `UI_PASSWORD`, then open `http://your-host:5000`.
+| Library | Track |
+|---|---|
+| ![Library with the tempo strip, plays and ratings](https://raw.githubusercontent.com/PauloJf/BPM-Tagger/main/docs/screenshots/03-library.webp) | ![Each detector's BPM and the tap-tempo pad](https://raw.githubusercontent.com/PauloJf/BPM-Tagger/main/docs/screenshots/05-track.webp) |
 
 > **⚠️ LAN access only by default.** The UI runs over plain HTTP. Place a reverse proxy (nginx, Caddy) with TLS in front of port 5000 before exposing it outside your local network — and set `UI_TRUSTED_PROXIES` to the number of proxies so the login lockout keys on the real client IP.
 
 The UI password is stored as a salted hash once changed in **Settings** (never plaintext), a password change logs out all other devices, and `settings.json` is written `0600`.
 
-**Library** — sortable table with BPM, confidence and detector, live search, BPM ± tolerance filter, and filter pills (Unrated / Rated ≥ N / Starred / Disliked / Review / Locked / No ISRC / No playlist / Deleted). Tracks | Artists | Albums browse views with cover art, per-artist and per-album pages, and a shared **Play / Shuffle / Add to queue** trio everywhere. Duplicate resolution: copies of one song are linked automatically, and a workbench trashes the extra files (with a preview first and **Restore** after) or moves a song into the main folder, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
+**Library** — browse Tracks, Artists and Albums with cover art, BPM, confidence, plays and ratings. The **Tempo** strip, a histogram of your library, filters all three by pace, and more filters find what's starred, unrated, flagged for review, or missing an ISRC or playlist. An **All music / My library** switch separates the whole pool from your own. Duplicate resolution: copies of one song are linked automatically, and a workbench trashes the extra files (with a preview first and **Restore** after) or moves a song into the main folder, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
 
 **Ratings** — rate tracks 1–5 stars (per account: each player user has their own ratings and dislikes). Ratings weight how often a track is picked by Run, Listen shuffle/radio and similar, tunable in Settings → Ratings & picking with a live preview; a disliked track is never picked. 4★ and up counts as starred for Navidrome and Subsonic apps (`setRating` / `userRating` supported).
 
@@ -191,11 +189,5 @@ Every bit helps keep this project maintained and open source.
 ---
 
 ## Changelog
-
-**v2.17.1** — `PRESERVE_MTIME` is now respected by the metadata editor, ISRC writes and cover embedding, not just BPM and lyrics. The update check compares versions numerically, so a build ahead of the newest release no longer reports itself out of date.
-
-**v2.17.0** — Beat-paced equalizer bars in the mini player and on the current queue row, ticking to the locked cadence in Run mode and the track's native BPM otherwise.
-
-**v2.16.0** — The admin login can have an optional **username**, so password managers can save and autofill a proper credential pair. Signing in with a blank username keeps working.
 
 Every release: [GitHub Releases](https://github.com/PauloJf/BPM-Tagger/releases) · full history: [CHANGELOG.md](https://github.com/PauloJf/BPM-Tagger/blob/main/CHANGELOG.md)

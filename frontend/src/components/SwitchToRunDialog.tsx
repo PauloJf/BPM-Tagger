@@ -20,7 +20,7 @@ function rememberedChoice(): SwitchChoice {
  *  queue built without a pace may not fit one. Asks what to do with it.
  *
  *  - **Build** keeps the song that is playing, replaces the rest with tracks that
- *    can reach the pace (starred first), and locks.
+ *    can reach the pace, and locks.
  *  - **Stretch** keeps the whole queue and locks it; tracks that can't reach the
  *    pace play stretched as far as the limit allows and show Run's ⚠ marker.
  *
@@ -148,7 +148,7 @@ export default function SwitchToRunDialog({ onCancel, onStarted }: { onCancel: (
         <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
           {option("build", "Build a queue for this pace",
             <>
-              The current song carries on; the rest is replaced with tracks that fit, starred first.
+              The current song carries on; the rest is replaced with tracks that fit.
               {ready != null && <> <b data-testid="ready-count">{ready}</b> ready{typeof source === "number" ? " in this playlist" : source === "mine" ? " in your playlists" : " in your library"}.</>}
             </>, true)}
           {option("stretch", "Keep this queue and stretch it",

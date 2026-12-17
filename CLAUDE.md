@@ -68,7 +68,8 @@ The core is **BPM detection + tag writing + the SQLite record** (`bpm/`, `scan/`
 | `README.md` | Full user-facing documentation |
 | `DOCKERHUB_README.md` | Docker Hub short description |
 | `CHANGELOG.md` | Version history |
-| `docs/screenshots/` | UI screenshots used in README |
+| `docs/features.md` | Every feature in detail; the README's Features section is the short version |
+| `docs/screenshots/` | UI screenshots used in both READMEs; regenerate with `pwsh scripts/screenshots/capture.ps1` (Docker, made-up demo library) |
 
 ---
 
@@ -116,7 +117,7 @@ Legacy grabber tables (not created for new DBs; left untouched in existing ones 
 ### Web UI (`bpm_tagger/web/`, React SPA + Flask JSON API)
 
 - **Frontend** is a React SPA (`frontend/`, Vite + TypeScript + Tailwind) built to `frontend/dist`. Flask serves the hashed bundle, static shell, and an `index.html` catch-all for client routes; `web_ui.py` is a back-compat shim.
-- **Backend** is a Flask app factory (`web/app.py` → `create_app` / `start`), served by Waitress on `UI_PORT` (default 5000, 12 threads). JSON API split into blueprints under `web/api/`: `auth`, `tracks`, `scan`, `stats`, `settings`, `media`, `playlists`, `playlist_ops` (diff/merge/split), `lyrics`, `loudness`, `images`, `run`, `listen`, `player_state`, `players`, `related` (Related panel + Deezer browse), `mcp` (optional MCP server, tools in `web/mcp/`), `waveform` (back-fill job), `activity` (the sidebar's background-activity feed), `subsonic_admin` (Subsonic toggle + credentials).
+- **Backend** is a Flask app factory (`web/app.py` → `create_app` / `start`), served by Waitress on `UI_PORT` (default 5000, 12 threads). JSON API split into blueprints under `web/api/`: `auth`, `tracks`, `scan`, `stats`, `settings`, `media`, `playlists`, `playlist_ops` (diff/merge/split), `lyrics`, `loudness`, `images`, `run`, `listen`, `player_state`, `players`, `related` (Related panel + Deezer browse), `mcp` (optional MCP server, tools in `web/mcp/`), `waveform` (back-fill job), `activity` (the sidebar's background-activity feed), `jobs` (bulk-job schedules + the `jobs`-scope `/api/v1/jobs`; the jobs themselves are Flask-free in `integrations/bulk_fill.py`, their scheduler in `integrations/job_schedule.py`, what they remember in `db/jobs.py`), `subsonic_admin` (Subsonic toggle + credentials).
 - **Optional Subsonic API** (`web/subsonic/`, `SUBSONIC_ENABLED`): a stateless `/rest/*` blueprint registered only when enabled (CSRF-exempt, no session). Own credentials per account (`subsonic_credentials` table: hashed API key + generated password); player users are scoped to their playlists via a `scope` argument on every `db/subsonic.py` query. Album lists read `subsonic_album_index`, kept current by triggers on `tracks` that exist only while the API is enabled. Genres are in the core tag index (`tracks.genre` + `track_genres`). Queries in `db/subsonic.py`. Plan: `docs/plans/subsonic-api.md`.
 - **Roles:** `admin` (single, `UI_PASSWORD`), and named accounts in the `players` table with `role` = `player` (Run/Listen kiosk, `_PLAYER_ALLOWED`; playlist-scoped unless `full_access`) or `member` (regular SPA without admin tools, `_MEMBER_ALLOWED`; whole library). The shared `RUN_PASSWORD` guest (role `player`, no `player_id`) is deprecated since v2.21: it can't be newly enabled and converts to a named player via `/api/settings/run-password/convert`; removing it is the follow-up. Both lists in `web/app.py` are default-deny; admin-only checks in handlers use `role != "admin"`, never `== "player"`. Plays/ratings attribute to `player:<id>` (`session_owner`).
 - Shared request state lives in `web/state.py` (`AppState`, on `app.extensions["state"]`) — holds `db`, `progress`, `tagger`, config, `settings_path`.
@@ -211,6 +212,9 @@ cd frontend && npm test      # frontend suite (vitest) — required gate alongsi
 After every commit that changes user-facing behaviour, update **both**:
 - `README.md`
 - `DOCKERHUB_README.md`
+
+New features get a full entry in `docs/features.md` and at most a line in the README's Features section.
+When a page in `docs/screenshots/` changes visibly, retake its screenshot.
 
 Include README changes in the same commit or an immediate follow-up. Never leave source files committed with READMEs out of date.
 

@@ -55,8 +55,12 @@ export default function QueueList({ fontClass = "" }: { fontClass?: string }) {
                   : <span>▶</span>}
               </span>
             )}
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</span>
-            {t.artist && <span style={{ color: "var(--muted)" }}> · {t.artist}</span>}
+            {/* Artist under the title: side by side, a long artist squeezed the
+                title down to a letter or two in a narrow column. */}
+            <span className="player-queue-text">
+              <span>{t.title}</span>
+              {t.artist && <span className="player-queue-artist">{t.artist}</span>}
+            </span>
           </button>
           {t.bpm != null && <span className="player-queue-bpm" title={`${Math.round(t.bpm)} BPM`}>{Math.round(t.bpm)}</span>}
           <div className="player-queue-actions">

@@ -186,6 +186,9 @@ export function useWaveform(
         }
         peaksRef.current = d.peaks;
         renderNow();
+        // A song that started before its peaks arrived ended the loop on its
+        // first tick (nothing to draw), and "play" won't fire again for it.
+        if (isActive && audio && !audio.paused) startRaf();
       })
       .catch((e) => {
         if (cancelled) return;

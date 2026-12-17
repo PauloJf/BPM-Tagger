@@ -16,20 +16,18 @@ activity_bp = Blueprint("api_activity", __name__)
 
 def _fills() -> list[dict]:
     # Imported here: these modules import this package's siblings at load time.
-    from . import loudness, lyrics, tracks, waveform
-    out = []
+    from ...integrations.bulk_fill import ISRCS, LYRICS
+    from . import loudness, waveform
+    fills = []
     for key, label, lock, fill in (
             ("loudness", "Measuring loudness", loudness._fill_lock, loudness._fill),
-            ("waveform", "Building waveforms", waveform._fill_lock, waveform._fill),
-            ("lyrics", "Fetching lyrics", lyrics._fill_lock, lyrics._fill),
-            ("isrc", "Looking up ISRCs", tracks._isrc_fill_lock, tracks._isrc_fill)):
+            ("waveform", "Building waveforms", waveform._fill_lock, waveform._fill)):
         with lock:
-            if not fill.get("running"):
-                continue
-            total, done = int(fill.get("total") or 0), int(fill.get("done") or 0)
-        out.append({"id": key, "label": label, "done": done,
-                    "total": total or None})     # None: still counting, show no bar
-    return out
+            fills.append((key, label, dict(fill)))
+    fills += [(key, job.activity, job.snapshot()) for key, job in (("lyrics", LYRICS), ("isrc", ISRCS))]
+    return [{"id": key, "label": label, "done": int(f.get("done") or 0),
+             "total": int(f.get("total") or 0) or None}     # None: still counting, show no bar
+            for key, label, f in fills if f.get("running")]
 
 
 @activity_bp.route("/api/activity")

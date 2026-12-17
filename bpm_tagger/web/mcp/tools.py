@@ -571,13 +571,17 @@ def reanalyze_track(ctx, path, dry_run=False):
       "settings say (embedded or .lrc file). dry_run shows what was found without saving.",
       {"path": {"type": "string"}}, ["path"], write=True, open_world=True)
 def fetch_lyrics(ctx, path, dry_run=False):
+    from ...integrations.lrclib import LookupFailed
     from ...integrations.lrclib import fetch_lyrics as lrclib_fetch
     from ..api.lyrics import _apply_fetched
     st = ctx.st
     t = _track(ctx, path, must_exist_on_disk=True)
     if not (t.get("artist") and t.get("title")):
         raise ToolError("The track needs artist and title tags to look up lyrics")
-    result = lrclib_fetch(t["artist"], t["title"], t.get("album") or "", t.get("duration_ms"))
+    try:
+        result = lrclib_fetch(t["artist"], t["title"], t.get("album") or "", t.get("duration_ms"))
+    except LookupFailed as e:
+        raise ToolError(f"LRCLIB didn't answer, try again later ({e})") from e
     if not result:
         if not dry_run:
             st.db.set_lyrics_state(t["file_path"], "not_found", False)

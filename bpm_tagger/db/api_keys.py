@@ -4,8 +4,8 @@ docs/plans/users-and-libraries.md: the ingest API).
 A key is shown once when it is created; only its SHA-256 is stored, with a
 short prefix so the admin can tell keys apart. Each key carries scopes
 (``ingest`` for the ingest API; ``mcp`` / ``mcp:write`` for the MCP server,
-read-only or read and write). Revoking keeps the row, so the list shows what
-existed and when it was last used.
+read-only or read and write; ``jobs`` to start and watch the bulk jobs).
+Revoking keeps the row, so the list shows what existed and when it was last used.
 """
 
 import hashlib
@@ -13,7 +13,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
-SCOPES = ("ingest", "mcp", "mcp:write")
+SCOPES = ("ingest", "mcp", "mcp:write", "jobs")
 PREFIX = "bpt_"
 # The longest a key may be set to live, in hours (a year). None = no expiry.
 MAX_EXPIRY_HOURS = 24 * 365

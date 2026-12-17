@@ -558,14 +558,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible,
 
 /* ── Inputs ───────────────────────────────────────────────────────────────── */
 input[type=text], input[type=password], input[type=number], input[type=email],
-select, textarea {
+input[type=search], select, textarea {
   background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
   padding: 8px 12px; border-radius: 8px; font-size: 13px; outline: none;
   transition: border-color 0.15s;
 }
 input[type=text]:focus, input[type=password]:focus,
 input[type=number]:focus, input[type=email]:focus,
-select:focus, textarea:focus { border-color: var(--accent-border); }
+input[type=search]:focus, select:focus, textarea:focus { border-color: var(--accent-border); }
 
 /* iOS Safari auto-zooms any focused form control under 16px, and in the
    installed PWA it never zooms back out on blur (it can also unpin the fixed
@@ -939,7 +939,7 @@ a.segmented-btn { text-decoration: none; display: inline-flex; align-items: cent
 .tempo-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-2); }
 .tempo-inputs { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .tempo-num { width: 66px; padding: 6px 8px; font-family: var(--mono); font-size: 13px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
-.tempo-num--tol { width: 48px; font-weight: 400; }
+.tempo-num--tol { width: 60px; font-weight: 400; }
 .tempo-pm { font-size: 11px; color: var(--muted); font-family: var(--mono); }
 .tempo-cadence { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tempo-cadence[data-disabled="true"] { opacity: 0.5; cursor: default; }
@@ -1419,6 +1419,10 @@ a.pl-card:hover { border-color: var(--border-strong); background: var(--row-hove
    grid. The cover is a fixed track, so long titles still ellipsize in 1fr and
    the row never forces the page sideways on a phone. */
 .pl-track-row--art { grid-template-columns: 32px 38px 1fr 90px; }
+/* Cadence rows end in the run math ("178 → 178 ×0.93"), wider than the 90px
+   the playlist rows reserve. */
+.pl-track-row--cadence { grid-template-columns: 32px 1fr auto; }
+.pl-track-row--cadence.pl-track-row--art { grid-template-columns: 32px 38px 1fr auto; }
 /* Drag-to-reorder feedback, same vocabulary as the player queue drawer. */
 .pl-track-row.dragging { opacity: 0.4; }
 .pl-track-row.drag-over { box-shadow: inset 0 2px 0 var(--accent); }
@@ -1589,6 +1593,9 @@ a.player-bar-title:hover { color: var(--accent-2); }
 .player-queue-row:hover { background: var(--row-hover); }
 .player-queue-row.current { background: var(--accent-soft); }
 .player-queue-title { flex: 1; min-width: 0; display: flex; align-items: center; background: none; border: none; color: var(--text); cursor: pointer; font-size: 12px; text-align: left; padding: 4px 2px; }
+.player-queue-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.player-queue-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-queue-artist { color: var(--muted); font-size: 0.9em; }
 .player-queue-actions { display: flex; gap: 2px; flex-shrink: 0; }
 /* Suggestion rows show a trailing action per row (Add / Grab / queued / not
  * in library) whose label width varies. A fixed min-width on that slot keeps

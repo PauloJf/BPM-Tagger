@@ -9,6 +9,7 @@ from .account_settings import create_account_settings_schema
 from .api_keys import create_api_keys_schema
 from .dedup import create_dedup_schema
 from .folders import create_folders_schema
+from .jobs import create_jobs_schema
 from .library import create_library_schema
 from .nd_sync import create_nd_sync_schema
 from .identity import create_identity_schema
@@ -108,6 +109,7 @@ class _DBBase:
             # ── Lyrics ────────────────────────────────────────────────────────
             ("lyrics_status",  "TEXT"),     # embedded | fetched | not_found | instrumental
             ("lyrics_synced",  "INTEGER DEFAULT 0"),
+            ("lyrics_checked_at", "TEXT"),  # when lyrics_status was last set (NULL = before v2.26)
             # ── Run mode ──────────────────────────────────────────────────────
             ("starred",        "INTEGER DEFAULT 0"),
             ("disliked",       "INTEGER DEFAULT 0"),
@@ -174,6 +176,7 @@ class _DBBase:
         create_nd_sync_schema(conn)
         create_api_keys_schema(conn)
         create_account_settings_schema(conn)
+        create_jobs_schema(conn)
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.

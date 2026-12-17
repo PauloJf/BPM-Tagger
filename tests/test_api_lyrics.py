@@ -141,4 +141,4 @@ def test_lyrics_fill_status_shape(lyr):
     r = client.get("/api/lyrics/fill/status")
     assert r.status_code == 200
     body = r.get_json()
-    assert set(body) == {"running", "total", "done", "filled", "not_found"}
+    assert set(body) == {"running", "total", "done", "filled", "not_found", "failed"}

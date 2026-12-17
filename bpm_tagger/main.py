@@ -23,6 +23,15 @@ def _start_periodic_sync(config, tagger):
     PeriodicSync(config, tagger.db).start()
 
 
+def _start_job_schedules(config, tagger):
+    """Launch the bulk-job schedules (missing lyrics / ISRCs), if any is set. Called
+    once the first scan is done, so new tracks are indexed before a job looks."""
+    if all((config.get(k) or "off") == "off" for k in ("lyrics_fill_schedule", "isrc_fill_schedule")):
+        return
+    from .integrations.job_schedule import ensure_started
+    ensure_started(tagger.db, config)
+
+
 def main():
     level = os.environ.get("LOG_LEVEL", "INFO").upper()
     logging.basicConfig(level=getattr(logging, level, logging.INFO),
@@ -95,11 +104,13 @@ def main():
     elif mode == "watch":
         tagger.scan_directory(force=False)
         _start_periodic_sync(config, tagger)
+        _start_job_schedules(config, tagger)
         tagger.watch()
 
     elif mode == "watch_all":
         tagger.scan_directory(force=True)
         _start_periodic_sync(config, tagger)
+        _start_job_schedules(config, tagger)
         tagger.watch()
 
     elif mode == "report":
@@ -148,6 +159,7 @@ def main():
     # For non-blocking modes, keep the process alive so the UI thread stays up.
     if config["enable_ui"] and mode not in ("watch", "watch_all"):
         log.info("Work complete. UI still available — press Ctrl+C to stop.")
+        _start_job_schedules(config, tagger)
         try:
             while True:
                 time.sleep(3600)

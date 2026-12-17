@@ -5,15 +5,14 @@ Embedded writes change the file size, so every write refreshes the DB hash
 """
 
 import logging
-import threading
-import time
 from pathlib import Path
 
 from flask import Blueprint, abort, jsonify, request
 
 from ...bpm.lyrics import is_synced, read_lyrics, write_lyrics
 from ...bpm.tags import get_file_hash
-from ...integrations.lrclib import fetch_lyrics
+from ...integrations import bulk_fill
+from ...integrations.lrclib import LookupFailed, fetch_lyrics
 from ..auth import _check_csrf, login_required
 from ..state import _assert_in_music_dir, state
 
@@ -47,18 +46,8 @@ def api_track_lyrics_get():
 
 
 def _apply_fetched(st, path: str, result: dict) -> dict:
-    """Write an LRCLIB result onto a track + record its DB state. Returns the
-    JSON payload for the response (also used per-item by the bulk fill)."""
-    if result.get("instrumental"):
-        st.db.set_lyrics_state(path, "instrumental", False)
-        return {"ok": True, "status": "instrumental", "lyrics": "", "synced": False}
-    text = result.get("synced") or result.get("plain") or ""
-    mode = st.config.get("lyrics_mode", "embed")
-    if not write_lyrics(path, text, mode=mode, preserve_mtime=st.preserve_mtime):
-        return {"ok": False, "error": "lyrics write failed"}
-    st.db.refresh_track_hash(path, get_file_hash(path))
-    st.db.set_lyrics_state(path, "fetched", is_synced(text))
-    return {"ok": True, "status": "fetched", "lyrics": text, "synced": is_synced(text)}
+    """Write an LRCLIB result onto a track; returns the JSON payload for the response."""
+    return bulk_fill.apply_lyrics(st.db, st.config, path, result)
 
 
 @lyrics_bp.route("/api/track/lyrics/fetch", methods=["POST"])
@@ -76,8 +65,11 @@ def api_track_lyrics_fetch():
         return jsonify(ok=False, error="not found"), 404
     if not (track.get("artist") and track.get("title")):
         return jsonify(ok=False, error="Track needs artist + title tags to look up lyrics.")
-    result = fetch_lyrics(track["artist"], track["title"], track.get("album") or "",
-                          track.get("duration_ms"))
+    try:
+        result = fetch_lyrics(track["artist"], track["title"], track.get("album") or "",
+                              track.get("duration_ms"))
+    except LookupFailed:        # unknown, so the track isn't marked "not found"
+        return jsonify(ok=False, error="LRCLIB didn't answer. Try again in a moment.")
     if not result:
         st.db.set_lyrics_state(path, "not_found", False)
         return jsonify(ok=False, error="No lyrics found on LRCLIB.", status="not_found")
@@ -112,54 +104,7 @@ def api_track_lyrics_put():
     return jsonify(ok=True, synced=is_synced(text))
 
 
-# ── Bulk lyrics fill (background job, mirrors the ISRC fill) ─────────────────
-_fill = {"running": False, "total": 0, "done": 0, "filled": 0,
-         "not_found": 0, "cancel": False}
-_fill_lock = threading.Lock()
-
-
-def _run_lyrics_fill(st, retry_not_found: bool):
-    try:
-        tracks = st.db.get_tracks_missing_lyrics(limit=5000, retry_not_found=retry_not_found)
-        with _fill_lock:
-            _fill.update(running=True, total=len(tracks), done=0, filled=0,
-                         not_found=0, cancel=False)
-        for t in tracks:
-            with _fill_lock:
-                if _fill["cancel"]:
-                    break
-            path = t["file_path"]
-            try:
-                # Already has lyrics on disk (pre-existing tag/sidecar)? Just index it.
-                found = read_lyrics(path)
-                if found:
-                    st.db.set_lyrics_state(path, "embedded", is_synced(found[0]))
-                    with _fill_lock:
-                        _fill["filled"] += 1
-                    continue
-                result = fetch_lyrics(t.get("artist") or "", t.get("title") or "",
-                                      t.get("album") or "", t.get("duration_ms"))
-                if result:
-                    payload = _apply_fetched(st, path, result)
-                    with _fill_lock:
-                        _fill["filled" if payload.get("ok") else "not_found"] += 1
-                else:
-                    st.db.set_lyrics_state(path, "not_found", False)
-                    with _fill_lock:
-                        _fill["not_found"] += 1
-            except Exception as exc:
-                log.warning("Lyrics fill failed for %s: %s", path, exc)
-                with _fill_lock:
-                    _fill["not_found"] += 1
-            with _fill_lock:
-                _fill["done"] += 1
-            time.sleep(0.25)  # be polite to LRCLIB
-    except Exception as exc:
-        log.error("Lyrics fill job failed: %s", exc)
-    finally:
-        with _fill_lock:
-            _fill["running"] = False
-
+# ── Bulk lyrics fill (background job: integrations/bulk_fill.py) ─────────────
 
 @lyrics_bp.route("/api/lyrics/fill/start", methods=["POST"])
 @login_required
@@ -167,12 +112,8 @@ def api_lyrics_fill_start():
     _check_csrf()
     st = state()
     retry = bool((request.get_json(force=True, silent=True) or {}).get("retry_not_found"))
-    with _fill_lock:
-        if _fill["running"]:
-            return jsonify(ok=False, error="already_running"), 409
-        _fill.update(running=True, total=0, done=0, filled=0, not_found=0, cancel=False)
-    threading.Thread(target=_run_lyrics_fill, args=(st, retry),
-                     name="lyrics-fill", daemon=True).start()
+    if not bulk_fill.LYRICS.start(st.db, st.config, retry_not_found=retry):
+        return jsonify(ok=False, error="already_running"), 409
     return jsonify(ok=True)
 
 
@@ -180,14 +121,12 @@ def api_lyrics_fill_start():
 @login_required
 def api_lyrics_fill_cancel():
     _check_csrf()
-    with _fill_lock:
-        _fill["cancel"] = True
+    bulk_fill.LYRICS.cancel()
     return jsonify(ok=True)
 
 
 @lyrics_bp.route("/api/lyrics/fill/status")
 @login_required
 def api_lyrics_fill_status():
-    with _fill_lock:
-        return jsonify(running=_fill["running"], total=_fill["total"], done=_fill["done"],
-                       filled=_fill["filled"], not_found=_fill["not_found"])
+    s = bulk_fill.LYRICS.snapshot()
+    return jsonify({k: s[k] for k in ("running", "total", "done", "filled", "not_found", "failed")})

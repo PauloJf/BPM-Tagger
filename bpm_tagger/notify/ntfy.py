@@ -57,6 +57,9 @@ class NotificationManager:
         body = f"Scan complete — {tagged} tagged{review_part}, {errors} errors ({total} total in DB)"
         self._post("BPM Tagger — Scan complete", body, "white_check_mark")
 
+    def send_message(self, title: str, body: str):
+        self._post(title, body, "white_check_mark")
+
     def send_report(self, suspicious: list[dict]):
         count = len(suspicious)
         lines = []

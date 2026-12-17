@@ -183,7 +183,7 @@ export default function SubsonicSettings() {
 
       <div className="field-row">
         <Label label="Run presets as playlists"
-               hint="Each Run preset appears in apps as a read-only “Run · …” playlist: tracks within 4 % of its BPM (half/double time too), starred first. Apps play them at native speed." />
+               hint="Each Run preset appears in apps as a read-only “Run · …” playlist: tracks within 4 % of its BPM (half/double time too), picked by your ratings. Apps play them at native speed." />
         <Toggle on={s.run_playlists} onChange={(v) => void save({ subsonic_run_playlists: v })}
                 label="Run presets as playlists" />
       </div>

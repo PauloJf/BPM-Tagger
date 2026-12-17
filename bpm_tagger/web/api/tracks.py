@@ -20,7 +20,8 @@ from ...db.constants import MIX_HI, MIX_LO
 from ...matching import normalize_artist, normalize_title
 from ...path_template import render, unique_path
 from ...tagging import embed_cover, read_cover, resize_cover, write_track_tags
-from ...integrations.isrc import gather_candidates, pick_confident
+from ...integrations import bulk_fill
+from ...integrations.isrc import gather_candidates
 from ...integrations.metadata import gather_metadata
 from ...integrations.navidrome import _trigger_navidrome_rescan
 from ...integrations.ratelimit import deezer_limiter
@@ -480,19 +481,7 @@ def api_metadata_lookup():
 
 
 def _set_track_isrc(st, file_path: str, isrc: str) -> bool:
-    """Write an ISRC onto a track, preserving its other metadata, and refresh the
-    DB hash so the watcher won't re-analyze the file. Returns False if unknown."""
-    track = st.db.get_track(file_path)
-    if not track:
-        return False
-    tags = {k: track.get(k) for k in ("title", "artist", "album", "album_artist",
-                                       "track_no", "disc_no", "year")}
-    tags["isrc"] = (isrc or "").strip() or None
-    tags["norm_title"] = normalize_title(tags["title"])
-    tags["norm_artist"] = normalize_artist(tags["artist"])
-    write_track_tags(file_path, tags, st.preserve_mtime)
-    st.db.update_track_metadata(file_path, file_path, tags, get_file_hash(file_path))
-    return True
+    return bulk_fill.write_isrc(st.db, st.config, file_path, isrc)
 
 
 @tracks_bp.route("/api/track/isrc", methods=["POST"])
@@ -520,56 +509,16 @@ def api_track_isrc():
     return jsonify(ok=True)
 
 
-# ── Bulk ISRC fill (background job) ──────────────────────────────────────────
-_isrc_fill = {"running": False, "total": 0, "done": 0, "filled": 0, "unresolved": [], "cancel": False}
-_isrc_fill_lock = threading.Lock()
-
-
-def _run_isrc_fill(st):
-    """Look up every missing-ISRC track; auto-write a confident (duration-matched)
-    single match, else record it with its candidates for the user to choose."""
-    try:
-        tracks = st.db.get_tracks_missing_isrc(limit=2000)
-        with _isrc_fill_lock:
-            _isrc_fill.update(running=True, total=len(tracks), done=0, filled=0, unresolved=[], cancel=False)
-        for t in tracks:
-            with _isrc_fill_lock:
-                if _isrc_fill["cancel"]:
-                    break
-            cands = gather_candidates(t.get("artist") or "", t.get("title") or "")
-            isrc = pick_confident(cands, t.get("duration_ms"))
-            if isrc:
-                try:
-                    _set_track_isrc(st, t["file_path"], isrc)
-                    with _isrc_fill_lock:
-                        _isrc_fill["filled"] += 1
-                except Exception as exc:
-                    log.warning("ISRC fill write failed for %s: %s", t.get("file_path"), exc)
-            else:
-                with _isrc_fill_lock:
-                    _isrc_fill["unresolved"].append({
-                        "file_path": t["file_path"], "title": t.get("title") or "",
-                        "artist": t.get("artist") or "", "candidates": cands})
-            with _isrc_fill_lock:
-                _isrc_fill["done"] += 1
-            time.sleep(0.2)  # throttle for external rate limits
-    except Exception as exc:
-        log.error("ISRC fill job failed: %s", exc)
-    finally:
-        with _isrc_fill_lock:
-            _isrc_fill["running"] = False
-
+# ── Bulk ISRC fill (background job: integrations/bulk_fill.py) ───────────────
 
 @tracks_bp.route("/api/isrc/fill/start", methods=["POST"])
 @login_required
 def api_isrc_fill_start():
     _check_csrf()
     st = state()
-    with _isrc_fill_lock:
-        if _isrc_fill["running"]:
-            return jsonify(ok=False, error="already_running"), 409
-        _isrc_fill.update(running=True, total=0, done=0, filled=0, unresolved=[], cancel=False)
-    threading.Thread(target=_run_isrc_fill, args=(st,), name="isrc-fill", daemon=True).start()
+    retry = bool((request.get_json(force=True, silent=True) or {}).get("retry_not_found"))
+    if not bulk_fill.ISRCS.start(st.db, st.config, retry_not_found=retry):
+        return jsonify(ok=False, error="already_running"), 409
     return jsonify(ok=True)
 
 
@@ -577,18 +526,28 @@ def api_isrc_fill_start():
 @login_required
 def api_isrc_fill_cancel():
     _check_csrf()
-    with _isrc_fill_lock:
-        _isrc_fill["cancel"] = True
+    bulk_fill.ISRCS.cancel()
     return jsonify(ok=True)
 
 
 @tracks_bp.route("/api/isrc/fill/status")
 @login_required
 def api_isrc_fill_status():
-    with _isrc_fill_lock:
-        return jsonify(running=_isrc_fill["running"], total=_isrc_fill["total"],
-                       done=_isrc_fill["done"], filled=_isrc_fill["filled"],
-                       unresolved=list(_isrc_fill["unresolved"]))
+    """This run's counters, plus how many tracks earlier runs left ``to_review``
+    (candidates to pick from) and ``known_misses`` (no source had them)."""
+    s = bulk_fill.ISRCS.snapshot()
+    kept = state().db.isrc_lookup_counts()
+    return jsonify(**{k: s[k] for k in ("running", "total", "done", "filled", "not_found", "ambiguous", "failed")},
+                   to_review=kept["ambiguous"], known_misses=kept["not_found"])
+
+
+@tracks_bp.route("/api/isrc/review")
+@login_required
+def api_isrc_review():
+    """A page of the tracks with several possible ISRCs, with their candidates."""
+    limit = max(1, min(200, request.args.get("limit", 50, type=int) or 50))
+    offset = max(0, request.args.get("offset", 0, type=int) or 0)
+    return jsonify(tracks=state().db.get_ambiguous_isrcs(limit, offset))
 
 
 @tracks_bp.route("/api/trash")
