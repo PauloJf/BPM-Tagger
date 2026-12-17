@@ -68,7 +68,8 @@ The core is **BPM detection + tag writing + the SQLite record** (`bpm/`, `scan/`
 | `README.md` | Full user-facing documentation |
 | `DOCKERHUB_README.md` | Docker Hub short description |
 | `CHANGELOG.md` | Version history |
-| `docs/screenshots/` | UI screenshots used in README |
+| `docs/features.md` | Every feature in detail; the README's Features section is the short version |
+| `docs/screenshots/` | UI screenshots used in both READMEs; regenerate with `pwsh scripts/screenshots/capture.ps1` (Docker, made-up demo library) |
 
 ---
 
@@ -211,6 +212,9 @@ cd frontend && npm test      # frontend suite (vitest) — required gate alongsi
 After every commit that changes user-facing behaviour, update **both**:
 - `README.md`
 - `DOCKERHUB_README.md`
+
+New features get a full entry in `docs/features.md` and at most a line in the README's Features section.
+When a page in `docs/screenshots/` changes visibly, retake its screenshot.
 
 Include README changes in the same commit or an immediate follow-up. Never leave source files committed with READMEs out of date.
 

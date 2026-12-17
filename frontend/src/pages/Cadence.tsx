@@ -157,7 +157,7 @@ export default function Cadence() {
           </div>
         ) : (
           tracks.map((t) => (
-            <div key={t.path} className={"pl-track-row" + (showArt ? " pl-track-row--art" : "")}>
+            <div key={t.path} className={"pl-track-row pl-track-row--cadence" + (showArt ? " pl-track-row--art" : "")}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)" }}>
                 {t.starred ? "★" : ""}
               </span>

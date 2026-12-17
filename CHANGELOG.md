@@ -8,6 +8,8 @@
 - **A service being down no longer counts as "not found".** When LRCLIB, Deezer or MusicBrainz doesn't answer, the track stays on the list for the next run instead of being marked as a miss, and a run stops after ten tracks in a row without an answer. This also applies to fetching one track's lyrics, from the web UI, MCP or a Subsonic app. MusicBrainz lookups now keep to its limit of one request per second.
 - **Password managers fill the 2FA code.** Bitwarden and others fill a login in one pass, and the code field only appeared after the password was accepted, so it was missed. Once a browser has signed in with 2FA, its login page shows the code field from the start, next to username and password.
 - Fixed: the lyrics fill's progress left out tracks that already had lyrics on disk, so it could end short of its total.
+- Fixed: the waveform on the Run page (and the other players) stayed still, with no playhead, when a song started before its waveform had loaded.
+- Fixed: queue rows put the artist under the title, so titles are no longer cut to a letter or two in Listen's queue; the Cadences page no longer cuts off the playback rate; the playlist search box follows the theme; the tempo filter's tolerance box fits two digits. Texts that still said starred tracks come first now match rating-weighted picking.
 - API: `/api/isrc/fill/status` no longer carries the `unresolved` list; it returns counts, and `GET /api/isrc/review` pages through the tracks to review. New column `tracks.lyrics_checked_at` and tables `isrc_lookups` and `job_state` (additive).
 
 ## v2.25.0 — 2026-12-11

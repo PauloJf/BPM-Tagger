@@ -150,7 +150,7 @@ export default function Home() {
           <section aria-label="Start a run">
             <div className="home-section-head">
               <h2>Start a run</h2>
-              <span>Starred tracks come first</span>
+              <span>Songs that fit each pace</span>
             </div>
             {readiness ? (
               <div className="home-presets">
