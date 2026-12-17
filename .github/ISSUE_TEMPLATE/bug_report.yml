@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BPM Tagger version
+      placeholder: v2.25.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker, latest (slim)
+        - Docker, full
+        - Docker, beta
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: System and browser
+      description: Include the CPU type if it isn't x86-64, and the file format if it's about a track.
+      placeholder: Debian 12, Firefox, .m4a files
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: From `docker compose logs`. Remove passwords, tokens and anything private first.
+      render: text
