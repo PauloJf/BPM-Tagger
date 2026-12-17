@@ -4,6 +4,8 @@ import os
 
 import numpy as np
 import soundfile as sf
+import pytest
+
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3
 
@@ -141,12 +143,13 @@ def test_lrclib_instrumental(monkeypatch):
     assert r == {"plain": "", "synced": "", "instrumental": True}
 
 
-def test_lrclib_failure_returns_none(monkeypatch):
+def test_lrclib_failure_is_not_a_miss(monkeypatch):
     def boom(*a, **kw):
         raise RuntimeError("network down")
 
     monkeypatch.setattr(lrclib.requests, "get", boom)
-    assert lrclib.fetch_lyrics("A", "B") is None
+    with pytest.raises(lrclib.LookupFailed):
+        lrclib.fetch_lyrics("A", "B")
 
 
 def test_lrclib_blank_inputs_return_none():

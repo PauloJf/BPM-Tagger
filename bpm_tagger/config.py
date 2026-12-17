@@ -379,6 +379,13 @@ def build_config() -> dict:
         "artist_images_to_library":   os.environ.get("ARTIST_IMAGES_TO_LIBRARY", "false").lower() == "true",
         # Lyrics: manual per-track fetch/edit in the UI is always available.
         "lyrics_mode":                os.environ.get("LYRICS_MODE", "embed"),  # embed | sidecar
+        # Bulk jobs on a schedule: off | daily | weekly | monthly. fill_retry_days: a
+        # scheduled run looks again at misses this old (0 = never). fill_notify: an
+        # ntfy summary after each scheduled run.
+        "lyrics_fill_schedule":       os.environ.get("LYRICS_FILL_SCHEDULE", "off").strip().lower(),
+        "isrc_fill_schedule":         os.environ.get("ISRC_FILL_SCHEDULE", "off").strip().lower(),
+        "fill_retry_days":            int(os.environ.get("FILL_RETRY_DAYS", "30")),
+        "fill_notify":                os.environ.get("FILL_NOTIFY", "false").lower() == "true",
         "ui_port":                    int(os.environ.get("UI_PORT", "5000")),
         "ui_password":                os.environ.get("UI_PASSWORD", ""),
         # Read-only dashboard feed (GET /api/stats/summary): its own bearer token, env only.

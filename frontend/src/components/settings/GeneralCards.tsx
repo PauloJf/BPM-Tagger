@@ -8,7 +8,7 @@ import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, type Save
 /** Settings → General tab: appearance (per account), artwork and lyrics. */
 
 interface LyricsFillStatus {
-  running: boolean; total: number; done: number; filled: number; not_found: number;
+  running: boolean; total: number; done: number; filled: number; not_found: number; failed?: number;
 }
 
 export function AppearanceCard() {
@@ -196,7 +196,7 @@ export function LyricsCard() {
                 </ToggleRow>
                 {f && (f.running || f.total > 0) && (
                   <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} checked · {f.filled} filled · {f.not_found} not found
+                    {f.done}/{f.total} checked · {f.filled} filled · {f.not_found} not found{f.failed ? ` · ${f.failed} failed` : ""}
                   </span>
                 )}
               </div>

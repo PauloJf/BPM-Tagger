@@ -2,12 +2,15 @@
 
 Searches recordings by artist+title, then fetches ISRCs for the best matches.
 Free and keyless, but rate-limited (~1 req/s) and requires a descriptive
-User-Agent per MusicBrainz policy. Best-effort: any failure returns [].
+User-Agent per MusicBrainz policy. [] means nothing was found; a failed request
+raises, and integrations/isrc.py then treats the source as unavailable.
 """
 
 import logging
 
 import requests
+
+from .ratelimit import musicbrainz_limiter
 
 log = logging.getLogger(__name__)
 
@@ -30,17 +33,15 @@ def lookup_isrcs(artist: str, title: str, limit: int = 5) -> list[dict]:
     if not (artist or title):
         return []
     query = f'recording:"{title}" AND artist:"{artist}"'
-    try:
-        resp = requests.get(f"{_BASE}/recording",
-                            params={"query": query, "fmt": "json", "limit": limit},
-                            headers={"User-Agent": _UA}, timeout=10)
-        resp.raise_for_status()
-        recordings = resp.json().get("recordings", []) or []
-    except Exception as exc:
-        log.warning("MusicBrainz search failed: %s", exc)
-        return []
+    musicbrainz_limiter.acquire()
+    resp = requests.get(f"{_BASE}/recording",
+                        params={"query": query, "fmt": "json", "limit": limit},
+                        headers={"User-Agent": _UA}, timeout=10)
+    resp.raise_for_status()
+    recordings = resp.json().get("recordings", []) or []
 
     out: list[dict] = []
+    failed: Exception | None = None
     # Fetch ISRCs for the top matches, stopping once we find some (keeps us
     # within MusicBrainz's rate limit — at most a few extra calls).
     for rec in recordings[:3]:
@@ -50,6 +51,7 @@ def lookup_isrcs(artist: str, title: str, limit: int = 5) -> list[dict]:
         isrcs = rec.get("isrcs") or []
         if not isrcs:
             try:
+                musicbrainz_limiter.acquire()
                 r2 = requests.get(f"{_BASE}/recording/{mbid}",
                                   params={"inc": "isrcs", "fmt": "json"},
                                   headers={"User-Agent": _UA}, timeout=10)
@@ -57,7 +59,7 @@ def lookup_isrcs(artist: str, title: str, limit: int = 5) -> list[dict]:
                 isrcs = r2.json().get("isrcs", []) or []
             except Exception as exc:
                 log.debug("MusicBrainz isrc lookup failed for %s: %s", mbid, exc)
-                isrcs = []
+                failed, isrcs = exc, []
         for code in isrcs:
             out.append({"source": "musicbrainz", "isrc": code,
                         "title": rec.get("title", ""), "artist": _artist_credit(rec),
@@ -65,4 +67,6 @@ def lookup_isrcs(artist: str, title: str, limit: int = 5) -> list[dict]:
                         "url": f"https://musicbrainz.org/recording/{mbid}"})
         if out:
             break
+    if failed and not out:
+        raise failed
     return out

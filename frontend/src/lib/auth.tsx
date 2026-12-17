@@ -30,7 +30,7 @@ interface AuthState {
   // Kiosk Listen mode (admin setting, from /api/me) — the player-role shell
   // routes off this. Admin/guest always have the Listen page regardless.
   listenMode: ListenMode;
-  login: (password: string, username?: string, totp?: string) => Promise<void>;
+  login: (password: string, username?: string, totp?: string) => Promise<Role>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -110,10 +110,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const body: { password: string; username?: string; totp?: string } = { password };
       if (uname && uname.trim()) body.username = uname.trim();
       if (totp && totp.trim()) body.totp = totp.trim();
-      const res = await api.post<{ ok: boolean; csrf_token: string }>("/api/login", body);
+      const res = await api.post<{ ok: boolean; role: Role; csrf_token: string }>("/api/login", body);
       setCsrfToken(res.csrf_token);
       // Pull fresh /api/me for version + review count now that we're in.
       await refresh();
+      return res.role;
     },
     [refresh],
   );

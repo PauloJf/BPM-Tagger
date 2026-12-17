@@ -3,8 +3,9 @@
 Two-step resolution: the exact-signature ``/api/get`` (artist + title + album +
 duration) when we know enough about the track, falling back to ``/api/search``
 with a duration-tolerance filter so a remix/live version's lyrics aren't
-grabbed for the studio cut. Every failure returns None — lyrics are always
-best-effort and must never fail a caller's pipeline.
+grabbed for the studio cut. None means LRCLIB has nothing for the track; a lookup
+that didn't get an answer (timeout, server error) raises ``LookupFailed``, so
+callers never record an outage as "not found".
 """
 
 import logging
@@ -19,6 +20,10 @@ API_BASE = "https://lrclib.net/api"
 # LRCLIB asks for a descriptive User-Agent from well-behaved clients.
 _HEADERS = {"User-Agent": f"BPM-Tagger/{__version__} (https://github.com/PauloJf/BPM-Tagger)"}
 _DURATION_TOL_S = 4
+
+
+class LookupFailed(Exception):
+    """LRCLIB didn't answer, so whether it has the lyrics is unknown."""
 
 
 def _record_to_result(rec: dict) -> dict | None:
@@ -47,7 +52,7 @@ def _get_exact(artist: str, title: str, album: str, duration_s: int) -> dict | N
 
 def _search(artist: str, title: str, duration_s: int | None) -> dict | None:
     # The search endpoint is markedly slower than /get under load; give it
-    # more room — a miss degrades gracefully to "not found" either way.
+    # more room.
     resp = requests.get(f"{API_BASE}/search", params={
         "artist_name": artist, "track_name": title,
     }, headers=_HEADERS, timeout=25)
@@ -70,7 +75,7 @@ def fetch_lyrics(artist: str, title: str, album: str = "",
     """Look up lyrics for a track.
 
     Returns {'plain': str, 'synced': str, 'instrumental': bool} or None when
-    nothing was found (or the lookup failed).
+    nothing was found. Raises ``LookupFailed`` when LRCLIB couldn't be asked.
     """
     artist = (artist or "").strip()
     title = (title or "").strip()
@@ -85,4 +90,4 @@ def fetch_lyrics(artist: str, title: str, album: str = "",
         return _search(artist, title, duration_s)
     except Exception as exc:
         log.warning("LRCLIB lookup failed for %s – %s: %s", artist, title, exc)
-        return None
+        raise LookupFailed(str(exc)) from exc

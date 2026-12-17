@@ -783,33 +783,28 @@ class TracksMixin:
         """Record a track's lyrics state (embedded/fetched/not_found/instrumental)."""
         with self._connect() as conn:
             conn.execute(
-                "UPDATE tracks SET lyrics_status = ?, lyrics_synced = ? WHERE file_path = ?",
-                (status, int(synced), file_path))
+                "UPDATE tracks SET lyrics_status = ?, lyrics_synced = ?, lyrics_checked_at = ? "
+                "WHERE file_path = ?",
+                (status, int(synced), datetime.now(timezone.utc).isoformat(), file_path))
             conn.commit()
 
-    def get_tracks_missing_lyrics(self, limit: int = 2000,
-                                  retry_not_found: bool = False) -> list[dict]:
-        """Non-deleted tracks with no lyrics yet — the bulk-fill work list.
-        Tracks without title+artist tags are skipped (nothing to look up)."""
-        skip = ("embedded", "fetched", "instrumental") if retry_not_found else \
-               ("embedded", "fetched", "instrumental", "not_found")
+    def get_tracks_missing_lyrics(self, limit: int | None = 2000, retry_not_found: bool = False,
+                                  retry_before: str | None = None) -> list[dict]:
+        """Non-deleted tracks with no lyrics yet — the bulk-fill work list,
+        never-looked-up ones first. Tracks without title+artist tags are skipped
+        (nothing to look up), and so are earlier misses, unless ``retry_not_found``
+        asks for all of them or they were last checked before ``retry_before``
+        (ISO time; misses from before check times were kept count as old)."""
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT file_path, title, artist, album, duration_ms FROM tracks "
-                f"WHERE status != 'deleted' "
-                f"AND COALESCE(title, '') != '' AND COALESCE(artist, '') != '' "
-                f"AND COALESCE(lyrics_status, '') NOT IN ({','.join('?' * len(skip))}) "
-                f"ORDER BY analyzed_at DESC LIMIT ?", (*skip, limit)
-            ).fetchall()
-        return [dict(r) for r in rows]
-
-    def get_tracks_missing_isrc(self, limit: int = 2000) -> list[dict]:
-        """Non-deleted tracks with no ISRC yet — the bulk-fill work list."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT file_path, title, artist, duration_ms FROM tracks "
-                "WHERE status != 'deleted' AND (isrc IS NULL OR isrc = '') "
-                "ORDER BY analyzed_at DESC LIMIT ?", (limit,)
+                "SELECT file_path, title, artist, album, duration_ms FROM tracks "
+                "WHERE status != 'deleted' "
+                "AND COALESCE(title, '') != '' AND COALESCE(artist, '') != '' "
+                "AND COALESCE(lyrics_status, '') NOT IN ('embedded', 'fetched', 'instrumental') "
+                "AND (COALESCE(lyrics_status, '') != 'not_found' OR ? "
+                "     OR COALESCE(lyrics_checked_at, '') < ?) "
+                "ORDER BY COALESCE(lyrics_status, '') = 'not_found', analyzed_at DESC LIMIT ?",
+                (int(retry_not_found), retry_before or "", -1 if limit is None else limit)
             ).fetchall()
         return [dict(r) for r in rows]
 

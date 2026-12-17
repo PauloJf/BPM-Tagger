@@ -472,7 +472,7 @@ curl -H "Authorization: Bearer $KEY" -d '{"path":"/music/a/b.flac","bpm":174,"dr
 
 #### Keys
 
-Keys are created by the admin in **Settings → Integrations → API keys**: give it a name and pick its scope (`ingest`, `mcp` = read only, or `mcp:write` = read and edit). The key is shown once; only its SHA-256 is stored, with a short prefix so you can tell keys apart. The list shows when each key was last used and when it expires. A key can be set to **expire** after 1, 4 or 8 hours (handy for a one-off session with an assistant), 30 or 90 days, or a year, or never; an expired key stops working at once and stays listed as *expired*. **Revoke** ends a key at any time. Make one key per program, and prefer a short expiry for a write key you only need for an afternoon. Over the API, `POST /api/api-keys` takes `expires_in_hours` (1 to 8760).
+Keys are created by the admin in **Settings → Integrations → API keys**: give it a name and pick its scope (`ingest`, `mcp` = read only, `mcp:write` = read and edit, or `jobs` = start the [bulk jobs](#scheduled-jobs)). The key is shown once; only its SHA-256 is stored, with a short prefix so you can tell keys apart. The list shows when each key was last used and when it expires. A key can be set to **expire** after 1, 4 or 8 hours (handy for a one-off session with an assistant), 30 or 90 days, or a year, or never; an expired key stops working at once and stays listed as *expired*. **Revoke** ends a key at any time. Make one key per program, and prefer a short expiry for a write key you only need for an afternoon. Over the API, `POST /api/api-keys` takes `expires_in_hours` (1 to 8760).
 
 | Variable | Default | Description |
 |---|---|---|
@@ -581,6 +581,32 @@ Query parameters: `owner=admin|guest|player:<id>` limits the listening numbers t
 | Variable | Default | Description |
 |---|---|---|
 | `LYRICS_MODE` | `embed` | Where fetched/saved lyrics go: `embed` writes them into the file's tag (`USLT` / `LYRICS=` / `©lyr` — travels with the file); `sidecar` writes a `.lrc` text file next to the audio file instead. Synced lyrics are stored as LRC text either way, which Navidrome parses for timed display. |
+
+### Scheduled jobs
+
+Two bulk jobs can run by themselves: **Fetch missing lyrics** (LRCLIB) and **Fill missing ISRCs** (Deezer + MusicBrainz; only sure matches are written, unclear ones wait in **Settings → ISRC**). Set them in **Settings → Library & scanning → Scheduled jobs**, where changes apply at once, or start from these values:
+
+| Variable | Default | Description |
+|---|---|---|
+| `LYRICS_FILL_SCHEDULE` | `off` | `off`, `daily`, `weekly` or `monthly` (every 30 days) |
+| `ISRC_FILL_SCHEDULE` | `off` | The same, for missing ISRCs |
+| `FILL_RETRY_DAYS` | `30` | A scheduled run looks again at tracks nothing was found for once their last check is this many days old. `0` = never |
+| `FILL_NOTIFY` | `false` | Send an ntfy summary after each scheduled run that had something to do (needs `NTFY_URL` and `NTFY_TOPIC`) |
+
+The time counts from a job's last run, however it was started, and is kept in the database, so restarts don't reset it. A job that has never run starts about a minute after you schedule it. If a service isn't answering, its tracks stay on the list, the run stops after ten in a row, and it is tried again six hours later. The first ISRC run on a large library takes hours: MusicBrainz allows one request per second.
+
+#### Start them from a script
+
+An API key with the `jobs` scope (**Settings → Integrations → API keys**) can start, follow and cancel these jobs, and nothing else:
+
+- `GET /api/v1/jobs`: both jobs, with progress, last run and schedule.
+- `POST /api/v1/jobs/lyrics-fill` or `/isrc-fill`: start one. `202` when started, `409` when it is already running. Send `{"retry_not_found": true}` to look again at every earlier miss.
+- `GET /api/v1/jobs/<name>/status` and `POST /api/v1/jobs/<name>/cancel`.
+
+```bash
+# crontab: every Monday at 03:00
+0 3 * * 1  curl -fsS -X POST -H "Authorization: Bearer bpt_…" https://bpm.example.com/api/v1/jobs/isrc-fill
+```
 
 ### Run Mode
 
@@ -725,7 +751,8 @@ All settings can be changed at runtime — no container restart required. Change
 - **Player access** — the shared Guest password, named player users and their playlist scopes, session length, and the **Music player (Listen)** mode that decides whether player logins get the regular Listen player next to (or instead of) Run
 - **Artwork** — opt-in online fetching of artist images (Deezer public API, rate-limited, cached on disk), and an optional **save into the library** mode that files fetched/picked artist images as `artist.jpg` in the artist's folder (Navidrome-visible; only folders exclusive to the artist)
 - **Lyrics** — embed-vs-sidecar storage, and a **Fetch missing lyrics** bulk job that fills the whole library from LRCLIB (tracks already carrying lyrics are indexed, not re-fetched; a checkbox retries previous not-founds)
-- **ISRC** — **Fill missing ISRCs** across the library (auto-writes confident duration-matched results; lists the rest to choose)
+- **ISRC** — **Fill missing ISRCs** across the library (auto-writes confident duration-matched results; tracks with several possible ISRCs stay listed until you choose, and ones nobody has are remembered and skipped)
+- **Scheduled jobs** — run the lyrics and ISRC fills every day, week or month, with each one's last and next run ([details](#scheduled-jobs))
 - **Trash** — current count + size of deleted files (duplicates, or a track deleted from its page by an admin), moved to trash, with a **Purge** button to delete them permanently
 - **Deleted tracks** — permanently purge the database records for tracks whose files are gone from the library (removed from disk, or moved to the trash during duplicate resolution). Clears stale entries only — no files on disk are touched. **Unrecoverable**, so it asks for confirmation first
 - **Version** — shows the current version with a **Check for latest** button that queries GitHub releases
@@ -943,6 +970,7 @@ Default path: `/data/bpm_tagger.db`. Mount the `/data` volume to persist it acro
 | `error_message` | TEXT | Exception detail when `status = 'error'` |
 | `lyrics_status` | TEXT | `embedded` (found/saved on the file), `fetched` (written from LRCLIB), `not_found`, `instrumental`, or `NULL` (never checked) |
 | `lyrics_synced` | INTEGER | `1` when the stored lyrics are synced (LRC timestamps), `0` otherwise |
+| `lyrics_checked_at` | TEXT | When `lyrics_status` was last set (ISO-8601 UTC) |
 
 ### Useful Queries
 

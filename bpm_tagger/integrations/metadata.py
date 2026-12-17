@@ -60,7 +60,10 @@ def deezer_search(artist: str, title: str, q: str) -> list[dict]:
     resp = requests.get("https://api.deezer.com/search",
                         params={"q": query, "limit": _SEARCH_LIMIT}, timeout=8)
     resp.raise_for_status()
-    hits = resp.json().get("data") or []
+    body = resp.json()
+    if body.get("error"):       # e.g. "Quota limit exceeded", sent with a 200
+        raise RuntimeError(f"Deezer: {body['error']}")
+    hits = body.get("data") or []
     out = []
     for h in hits[:_SEARCH_LIMIT]:
         # Search results are shallow (no track/disc/year/ISRC) — fetch details.
@@ -70,6 +73,8 @@ def deezer_search(artist: str, title: str, q: str) -> list[dict]:
                 out.append(cand)
         except Exception as exc:
             log.debug("Deezer track details failed for %s: %s", h.get("id"), exc)
+    if hits and not out:        # it has the song but gave no details: not a miss
+        raise RuntimeError("Deezer: no details for any of the hits")
     return out
 
 

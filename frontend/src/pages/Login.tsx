@@ -32,6 +32,17 @@ const WarnIcon = ({ size = 11 }: { size?: number }) => (
   </svg>
 );
 
+// Set once this browser has met the 2FA step. A password manager fills a login in
+// one go, and Bitwarden only fills a code field that is already on the page then,
+// so from the next visit the code field is there from the start. Kept per device:
+// the server doesn't tell a signed-out visitor whether 2FA is on, and devices
+// where only players sign in never see an admin code field.
+const CODE_KEY = "bpm_login_code";
+const usesCode = () => { try { return localStorage.getItem(CODE_KEY) === "1"; } catch { return false; } };
+const rememberCode = (on: boolean) => {
+  try { if (on) localStorage.setItem(CODE_KEY, "1"); else localStorage.removeItem(CODE_KEY); } catch { /* private mode */ }
+};
+
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -50,6 +61,8 @@ export default function Login() {
   // Admin 2FA: the server answers the password step with "totp_required" when a
   // code is needed. We then show a code field and resubmit password + code.
   const [totpStep, setTotpStep] = useState(false);
+  const [codeFirst, setCodeFirst] = useState(usesCode);
+  const codeShown = totpStep || codeFirst;
   const [totp, setTotp] = useState("");
   const [codeError, setCodeError] = useState(false);
 
@@ -59,7 +72,9 @@ export default function Login() {
     setError(false);
     setCodeError(false);
     try {
-      await login(password, username, totpStep ? totp : undefined);
+      const code = codeShown && totp ? totp : undefined;
+      const role = await login(password, username, code);
+      if (role === "admin" && !code) rememberCode(false);   // 2FA was turned off
       navigate(from && from !== "/login" ? from : "/home", { replace: true });
     } catch (err) {
       const code = err instanceof ApiError ? err.message : "";
@@ -67,6 +82,7 @@ export default function Login() {
         setLockedOut(true);
       } else if (code === "totp_required") {
         // Password was right; move to the code step (keep the password in state).
+        rememberCode(true);
         setTotpStep(true);
       } else if (code === "totp_invalid") {
         setCodeError(true);
@@ -76,6 +92,7 @@ export default function Login() {
       } else {
         // Wrong password (or anything else): drop back to the password step.
         setTotpStep(false);
+        setCodeFirst(usesCode());
         setTotp("");
         setError(true);
         setShake(true);
@@ -89,6 +106,7 @@ export default function Login() {
 
   function backToPassword() {
     setTotpStep(false);
+    setCodeFirst(usesCode());
     setTotp("");
     setCodeError(false);
     setError(false);
@@ -130,13 +148,11 @@ export default function Login() {
                   ? "Enter the 6-digit code from your authenticator app."
                   : "Sign in with your username and password — or password only, if you haven't set an admin username."}
               </div>
-              {/* One form for both steps. The code step deliberately KEEPS the
-                  username + password fields mounted instead of swapping them
-                  out: a password manager fills a one-time-code field only as
-                  part of filling a login form, so a lone code input (in a form
-                  with no credentials, mounted after the manager already ran its
-                  fill) never gets autofilled. Keeping all three together lets a
-                  manual fill on the second step populate the code. */}
+              {/* One form for both steps, with username + password always
+                  mounted: a password manager fills a one-time-code field only
+                  as part of filling a login form, so all three must sit
+                  together. A device that has used 2FA shows the code field from
+                  the first step (see CODE_KEY), so one fill covers everything. */}
               <form onSubmit={submit}>
                 <div className="login-field">
                   <label className="login-label" htmlFor="login-user">
@@ -194,10 +210,10 @@ export default function Login() {
                     </div>
                   )}
                 </div>
-                {totpStep && (
+                {codeShown && (
                   <div className="login-field">
                     <label className="login-label" htmlFor="login-totp">
-                      Authentication code
+                      Authentication code{!totpStep && <span style={{ color: "var(--muted)", fontWeight: 400 }}> (admin)</span>}
                     </label>
                     <div className="login-input-wrap">
                       <input
@@ -209,7 +225,7 @@ export default function Login() {
                         autoComplete="one-time-code"
                         value={totp}
                         onChange={(e) => setTotp(e.target.value.replace(/[^0-9a-zA-Z-]/g, ""))}
-                        autoFocus
+                        autoFocus={totpStep}
                         placeholder="123 456"
                         maxLength={14}
                         disabled={busy}
@@ -221,9 +237,11 @@ export default function Login() {
                         Invalid code
                       </div>
                     )}
-                    <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted)" }}>
-                      Lost your device? Enter a <strong>recovery code</strong> instead.
-                    </div>
+                    {totpStep && (
+                      <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted)" }}>
+                        Lost your device? Enter a <strong>recovery code</strong> instead.
+                      </div>
+                    )}
                   </div>
                 )}
                 <button className="login-submit" type="submit" disabled={busy}>

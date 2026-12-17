@@ -27,6 +27,7 @@ async function reachCodeStep() {
 describe("Login — two-factor step", () => {
   beforeEach(() => {
     cleanup();
+    localStorage.clear();
     h.login.mockReset();
   });
 
@@ -65,10 +66,42 @@ describe("Login — two-factor step", () => {
     expect(screen.getByText(/invalid code/i)).toBeTruthy();
   });
 
-  it("Back returns to the plain sign-in step", async () => {
+  it("shows the code field from the first step once this device has used 2FA", async () => {
+    // Bitwarden fills username, password and code in one pass, and only fields
+    // that are on the page at that moment: a field added after the password
+    // step is never filled.
+    await reachCodeStep();
+    cleanup();
+    render(<Login />);
+    const code = screen.getByLabelText(/authentication code/i) as HTMLInputElement;
+    expect(code.form).toBe(pwField().form);
+    expect(screen.getByRole("button", { name: /sign in/i })).toBeTruthy();
+    h.login.mockResolvedValueOnce("admin");
+    fireEvent.change(userField(), { target: { value: "paulo" } });
+    fireEvent.change(pwField(), { target: { value: "s3cret" } });
+    fireEvent.change(code, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    await waitFor(() => expect(h.login).toHaveBeenLastCalledWith("s3cret", "paulo", "123456"));
+  });
+
+  it("stays a plain form on a device that never used 2FA, and goes back to one when 2FA is off", async () => {
+    render(<Login />);
+    expect(screen.queryByLabelText(/authentication code/i)).toBeNull();
+    cleanup();
+    await reachCodeStep();
+    cleanup();
+    render(<Login />);
+    // The server let the admin in without a code: 2FA has been turned off.
+    h.login.mockResolvedValueOnce("admin");
+    fireEvent.change(pwField(), { target: { value: "s3cret" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    await waitFor(() => expect(localStorage.getItem("bpm_login_code")).toBeNull());
+  });
+
+  it("Back returns to the sign-in step", async () => {
     await reachCodeStep();
     fireEvent.click(screen.getByRole("button", { name: /back/i }));
-    expect(screen.queryByLabelText(/authentication code/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /verify/i })).toBeNull();
     expect(screen.getByRole("button", { name: /sign in/i })).toBeTruthy();
   });
 });

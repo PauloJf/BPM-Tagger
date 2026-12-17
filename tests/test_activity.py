@@ -7,7 +7,8 @@ from pathlib import Path
 from bpm_tagger import activity
 from bpm_tagger.bpm.pipeline import ScanProgress
 from bpm_tagger.scan.watcher import WatchHandler
-from bpm_tagger.web.api import loudness, tracks
+from bpm_tagger.integrations import bulk_fill
+from bpm_tagger.web.api import loudness
 
 
 # ── ScanProgress batch (watch mode) ──────────────────────────────────────────
@@ -112,8 +113,8 @@ def test_activity_lists_running_fills_and_syncs(client, monkeypatch):
     monkeypatch.setitem(loudness._fill, "running", True)
     monkeypatch.setitem(loudness._fill, "total", 900)
     monkeypatch.setitem(loudness._fill, "done", 120)
-    monkeypatch.setitem(tracks._isrc_fill, "running", True)   # total not known yet
-    monkeypatch.setitem(tracks._isrc_fill, "total", 0)
+    monkeypatch.setitem(bulk_fill.ISRCS._state, "running", True)   # total not known yet
+    monkeypatch.setitem(bulk_fill.ISRCS._state, "total", 0)
     with activity.track("sync", "Syncing with Navidrome"):
         items = {i["id"]: i for i in client.get("/api/activity").get_json()["items"]}
     assert items["loudness"]["done"] == 120 and items["loudness"]["total"] == 900

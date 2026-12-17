@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
-import { Toggle } from "../Toggle";
+import { Toggle, ToggleRow } from "../Toggle";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, type Saved } from "./shared";
 
 /** Settings → Library & scanning tab: public URL and paths, scan behaviour, mode, ISRC fill. */
@@ -10,9 +10,10 @@ const MODES = ["watch", "watch_all", "scan_unscanned", "scan_all", "scan_review"
 
 interface IsrcCand { source: string; isrc: string; title: string; artist: string; url: string }
 interface FillStatus {
-  running: boolean; total: number; done: number; filled: number;
-  unresolved: { file_path: string; title: string; artist: string; candidates: IsrcCand[] }[];
+  running: boolean; total: number; done: number; filled: number; not_found: number; ambiguous: number; failed: number;
+  to_review: number; known_misses: number;   // what this and earlier runs left behind
 }
+interface IsrcReviewRow { file_path: string; title: string; artist: string; candidates: IsrcCand[] }
 interface WaveformFillStatus {
   running: boolean; total: number; done: number; filled: number; failed: number; remaining: number;
 }
@@ -313,6 +314,8 @@ export function ModeCard() {
   );
 }
 
+const REVIEW_PAGE = 50;
+
 export function IsrcCard() {
   const qc = useQueryClient();
   // Bulk ISRC fill: poll status while the job runs; hide rows the user resolves.
@@ -321,9 +324,20 @@ export function IsrcCard() {
     queryFn: () => api.get<FillStatus>("/api/isrc/fill/status"),
     refetchInterval: (q) => (q.state.data?.running ? 1500 : false),
   });
+  // Unclear matches are kept in the database, so they're here after a restart
+  // and after a scheduled run too. Loaded once the job is idle.
+  const [shown, setShown] = useState(REVIEW_PAGE);
+  const toReview = fillQ.data?.to_review ?? 0;
+  const reviewQ = useQuery({
+    queryKey: ["isrc-review", shown, toReview],
+    queryFn: () => api.get<{ tracks?: IsrcReviewRow[] }>(`/api/isrc/review?limit=${shown}`),
+    enabled: toReview > 0 && !fillQ.data?.running,
+    placeholderData: (prev) => prev,
+  });
+  const [retry, setRetry] = useState(false);
   const [applied, setApplied] = useState<Record<string, string>>({});
   async function startFill() {
-    await api.post("/api/isrc/fill/start", {});
+    await api.post("/api/isrc/fill/start", { retry_not_found: retry });
     setApplied({});
     qc.invalidateQueries({ queryKey: ["isrc-fill"] });
   }
@@ -335,6 +349,7 @@ export function IsrcCard() {
     mutationFn: (v: { file_path: string; isrc: string }) => api.post("/api/track/isrc", v),
     onSuccess: (_d, v) => {
       setApplied((a) => ({ ...a, [v.file_path]: v.isrc }));
+      qc.invalidateQueries({ queryKey: ["isrc-fill"] });
       qc.invalidateQueries({ queryKey: ["duplicates"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
     },
@@ -346,11 +361,12 @@ export function IsrcCard() {
       <div id="sec-isrc" className="settings-card card">
         <div className="settings-card-header">
           <h2>Fill missing ISRCs</h2>
-          <p>Look up the ISRC for every library track that's missing one (Deezer / MusicBrainz) and write it to the tag. A confident, duration-matched single result is filled automatically; anything uncertain or not found is listed below for you to choose.</p>
+          <p>Look up the ISRC for every library track that's missing one (Deezer / MusicBrainz) and write it to the tag. A confident, duration-matched single result is filled automatically; an unclear one is listed below for you to choose. Tracks nobody had an answer for are remembered and skipped next time, until you correct their title or artist.</p>
         </div>
         {(() => {
           const f = fillQ.data;
-          const unresolved = (f?.unresolved ?? []).filter((u) => !applied[u.file_path]);
+          const unresolved = f?.running || !toReview ? [] : (reviewQ.data?.tracks ?? []).filter((u) => !applied[u.file_path]);
+          const looked = f ? f.to_review + f.known_misses : 0;
           return (
             <>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -360,12 +376,23 @@ export function IsrcCard() {
                 {f?.running && (
                   <button className="btn btn-ghost btn-sm" type="button" onClick={cancelFill}>Cancel</button>
                 )}
+                {looked > 0 && (
+                  <ToggleRow on={retry} onChange={setRetry} disabled={f?.running}>
+                    Look again at tracks checked before
+                  </ToggleRow>
+                )}
                 {f && (f.running || f.total > 0) && (
                   <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} checked · {f.filled} filled · {(f?.unresolved ?? []).length} to review
+                    {f.done}/{f.total} checked · {f.filled} filled · {f.ambiguous} to review · {f.not_found} not found{f.failed ? ` · ${f.failed} failed` : ""}
                   </span>
                 )}
               </div>
+              {f && !f.running && looked > 0 && (
+                <p style={{ fontSize: 12, color: "var(--muted)", margin: "10px 0 0", lineHeight: 1.5 }}>
+                  {f.to_review > 0 && <>{f.to_review} {f.to_review === 1 ? "track has" : "tracks have"} several possible ISRCs: pick one below. </>}
+                  {f.known_misses > 0 && <>{f.known_misses} {f.known_misses === 1 ? "track was" : "tracks were"} looked up before and not found.</>}
+                </p>
+              )}
               {unresolved.length > 0 && (
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
                   {unresolved.map((u) => (
@@ -374,25 +401,25 @@ export function IsrcCard() {
                         <span style={{ fontWeight: 500 }}>{u.title || u.file_path}</span>
                         <span style={{ color: "var(--muted)" }}> · {u.artist}</span>
                       </div>
-                      {u.candidates.length === 0 ? (
-                        <span style={{ fontSize: 11, color: "var(--muted)" }}>No candidates found — edit the track's title/artist and retry, or leave it.</span>
-                      ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                          {u.candidates.map((c) => (
-                            <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 11 }}>
-                              <span className="chip chip--neutral">{c.source}</span>
-                              <button className="btn btn-bare btn-sm" style={{ fontFamily: "var(--mono)" }} disabled={applyIsrc.isPending}
-                                onClick={() => applyIsrc.mutate({ file_path: u.file_path, isrc: c.isrc })}>
-                                {c.isrc}
-                              </button>
-                              <span style={{ color: "var(--muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.artist} – {c.title}</span>
-                              {c.url && <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)", marginLeft: "auto", flexShrink: 0 }}>open ↗</a>}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        {u.candidates.map((c) => (
+                          <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 11 }}>
+                            <span className="chip chip--neutral">{c.source}</span>
+                            <button className="btn btn-bare btn-sm" style={{ fontFamily: "var(--mono)" }} disabled={applyIsrc.isPending}
+                              onClick={() => applyIsrc.mutate({ file_path: u.file_path, isrc: c.isrc })}>
+                              {c.isrc}
+                            </button>
+                            <span style={{ color: "var(--muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.artist} – {c.title}</span>
+                            {c.url && <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)", marginLeft: "auto", flexShrink: 0 }}>open ↗</a>}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
+                  {toReview > shown && (
+                    <button className="btn btn-ghost btn-sm" type="button" style={{ alignSelf: "flex-start" }}
+                      onClick={() => setShown((n) => n + REVIEW_PAGE)}>Show more</button>
+                  )}
                 </div>
               )}
             </>

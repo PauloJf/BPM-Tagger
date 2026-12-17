@@ -11,6 +11,7 @@ export const KEY_SCOPES: { scope: string; label: string; name: string }[] = [
   { scope: "ingest", label: "ingest: upload files", name: "Music Grabber" },
   { scope: "mcp", label: "mcp: assistant, read only", name: "Claude (read)" },
   { scope: "mcp:write", label: "mcp:write: assistant, read and edit", name: "Claude" },
+  { scope: "jobs", label: "jobs: start bulk jobs", name: "Cron" },
 ];
 
 export type ApiKey = { id: number; name: string; prefix: string; scopes: string[]; created_at: string | null;
@@ -80,7 +81,8 @@ export function ApiKeysCard() {
           <code>POST /api/v1/ingest</code>: each file goes into the main folder by the path template, is analysed
           straight away, is linked to the song if the library already has it, and can be added to an account's
           library (<code>for_owner</code>). A key with <code>mcp</code> or <code>mcp:write</code> connects an AI
-          assistant to the MCP server (see below). Send it as <code>Authorization: Bearer &lt;key&gt;</code>.
+          assistant to the MCP server (see below). A key with <code>jobs</code> can start and follow the bulk jobs
+          (missing lyrics, missing ISRCs) at <code>/api/v1/jobs</code>, and nothing else. Send it as <code>Authorization: Bearer &lt;key&gt;</code>.
         </p>
       </div>
       <div className="settings-fields">
