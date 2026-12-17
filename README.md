@@ -1079,9 +1079,17 @@ Every bit helps keep this project maintained and open source.
 
 ---
 
+## Contributing
+
+Bug fixes, detection accuracy, platform support and docs are welcome. For new features, please open an issue first. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and project rules; report security problems through [SECURITY.md](SECURITY.md).
+
+---
+
 ## License
 
-BPM Tagger is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the summary and a link to the full text at [gnu.org](https://www.gnu.org/licenses/agpl-3.0.html).
+Copyright (C) 2026 Paulo Fernandes and contributors.
+
+BPM Tagger is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
 
 ---
 
