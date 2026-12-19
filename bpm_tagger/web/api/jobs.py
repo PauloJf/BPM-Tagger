@@ -36,8 +36,13 @@ def job_view(st, name: str) -> dict:
         last = {"started_at": last["started_at"], "finished_at": last["finished_at"],
                 "started_by": last["started_by"], "status": status, "result": last["result"]}
     return {"name": name, "label": job.label, "running": live.pop("running"), "progress": live,
+            "outcomes": [list(o) for o in job.outcomes],
             "last_run": last, "schedule": job_schedule.schedule_of(st.config, name),
             "next_run": due.isoformat() if due else None}
+
+
+def _jobs(st) -> list[dict]:
+    return [job_view(st, n) for n in bulk_fill.JOBS]
 
 
 # ── Settings (admin session) ─────────────────────────────────────────────────
@@ -45,8 +50,7 @@ def job_view(st, name: str) -> dict:
 @jobs_bp.route("/api/jobs")
 @login_required
 def api_jobs():
-    st = state()
-    return jsonify(jobs=[job_view(st, n) for n in bulk_fill.JOBS])
+    return jsonify(jobs=_jobs(state()), time_zone=job_schedule.zone_name())
 
 
 @jobs_bp.route("/api/settings/jobs", methods=["POST"])
@@ -59,10 +63,11 @@ def api_settings_jobs():
     updates: dict = {}
     for key in job_schedule.SCHEDULE_KEYS.values():
         if key in data:
-            value = str(data[key]).strip().lower()
-            if value != "off" and value not in job_schedule.INTERVALS:
-                return jsonify(ok=False, error="A schedule is off, daily, weekly or monthly."), 400
-            updates[key] = value
+            try:
+                parsed = job_schedule.parse(data[key])
+            except ValueError as exc:
+                return jsonify(ok=False, error=str(exc)), 400
+            updates[key] = str(parsed) if parsed else "off"
     if "fill_retry_days" in data:
         try:
             updates["fill_retry_days"] = max(0, min(MAX_RETRY_DAYS, int(data["fill_retry_days"])))
@@ -73,7 +78,7 @@ def api_settings_jobs():
     st.config.update(updates)
     save_settings(st.settings_path, updates)
     job_schedule.ensure_started(st.db, st.config)
-    return jsonify(ok=True, jobs=[job_view(st, n) for n in bulk_fill.JOBS])
+    return jsonify(ok=True, jobs=_jobs(st), time_zone=job_schedule.zone_name())
 
 
 # ── API keys ─────────────────────────────────────────────────────────────────
@@ -95,13 +100,14 @@ def api_v1_jobs():
     _key, denied = _gate()
     if denied:
         return denied
-    return jsonify(jobs=[job_view(state(), n) for n in bulk_fill.JOBS])
+    return jsonify(jobs=_jobs(state()))
 
 
 @jobs_bp.route("/api/v1/jobs/<name>", methods=["POST"])
 def api_v1_job_start(name: str):
     """Start a job: 202, or 409 when it is already running. Body (optional):
-    ``{"retry_not_found": true}`` also looks again at earlier misses."""
+    ``{"retry_not_found": true}`` also looks again at earlier misses (lyrics and
+    ISRCs; the loudness and waveform jobs ignore it)."""
     key, denied = _gate(name)
     if denied:
         return denied

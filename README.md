@@ -82,7 +82,7 @@ The short version. Every feature, explained: **[docs/features.md](docs/features.
 - **Several accounts**: members and locked-down players, each with their own library, ratings, plays and playlists
 - **Navidrome sync**: stars, ratings, play counts, scrobbles and rescans, per account. Or run **standalone**, with no Navidrome
 - **[Subsonic API](#subsonic-api-optional)** for Symfonium, Feishin, DSub and others, with the BPM in every song
-- **Tidying up**: tag editor, lyrics, cover and artist art, ISRCs, and linked or trashed duplicates, with [scheduled jobs](#scheduled-jobs) for lyrics and ISRCs
+- **Tidying up**: tag editor, lyrics, cover and artist art, ISRCs, and linked or trashed duplicates, with [scheduled jobs](#scheduled-jobs) for lyrics, ISRCs, loudness and waveforms
 - **Automation**: an [MCP server](#mcp-server-optional) for AI assistants, a [REST API](#the-same-tools-as-a-rest-api), an [ingest API](#ingest-api-optional) and a [stats feed](#stats-feed-for-dashboards)
 
 ### Deployment & security
@@ -548,23 +548,25 @@ Query parameters: `owner=admin|guest|player:<id>` limits the listening numbers t
 
 ### Scheduled jobs
 
-Two bulk jobs can run by themselves: **Fetch missing lyrics** (LRCLIB) and **Fill missing ISRCs** (Deezer + MusicBrainz; only sure matches are written, unclear ones wait in **Settings → ISRC**). Set them in **Settings → Library & scanning → Scheduled jobs**, where changes apply at once, or start from these values:
+Four bulk jobs can run by themselves: **Fetch missing lyrics** (LRCLIB), **Fill missing ISRCs** (Deezer + MusicBrainz; only sure matches are written, unclear ones wait in **Settings → ISRC**), **Measure missing loudness** and **Fill missing waveforms** (both decode the files on your server, so they are heavy on the CPU). Set them in **Settings → Library & scanning → Scheduled jobs**, where changes apply at once, or start from these values:
 
 | Variable | Default | Description |
 |---|---|---|
-| `LYRICS_FILL_SCHEDULE` | `off` | `off`, `daily`, `weekly` or `monthly` (every 30 days) |
+| `LYRICS_FILL_SCHEDULE` | `off` | `off`, `daily`, `weekly` or `monthly` (every 30 days), optionally at a time: `daily 03:00`, `weekly mon 03:00`, `monthly 1 03:00` (day 1–28) |
 | `ISRC_FILL_SCHEDULE` | `off` | The same, for missing ISRCs |
-| `FILL_RETRY_DAYS` | `30` | A scheduled run looks again at tracks nothing was found for once their last check is this many days old. `0` = never |
+| `LOUDNESS_FILL_SCHEDULE` | `off` | The same, for missing loudness values |
+| `WAVEFORM_FILL_SCHEDULE` | `off` | The same, for missing waveforms |
+| `FILL_RETRY_DAYS` | `30` | A scheduled lyrics or ISRC run looks again at tracks nothing was found for once their last check is this many days old. `0` = never |
 | `FILL_NOTIFY` | `false` | Send an ntfy summary after each scheduled run that had something to do (needs `NTFY_URL` and `NTFY_TOPIC`) |
 
-The time counts from a job's last run, however it was started, and is kept in the database, so restarts don't reset it. A job that has never run starts about a minute after you schedule it. If a service isn't answering, its tracks stay on the list, the run stops after ten in a row, and it is tried again six hours later. The first ISRC run on a large library takes hours: MusicBrainz allows one request per second.
+With a time, a job runs at that time in the container's time zone (set `TZ`, e.g. `TZ=Europe/Berlin`), at the first such time after its last run ended, so starting it by hand doesn't move it. A time missed while the container was down is caught up when it starts. Without a time, the interval counts from a job's last run, however it was started, and a job that has never run starts about a minute after you schedule it. Either way the last run is kept in the database, so restarts don't reset it. If a service isn't answering, its tracks stay on the list, the run stops after ten in a row, and it is tried again six hours later. The first ISRC run on a large library takes hours: MusicBrainz allows one request per second.
 
 #### Start them from a script
 
 An API key with the `jobs` scope (**Settings → Integrations → API keys**) can start, follow and cancel these jobs, and nothing else:
 
-- `GET /api/v1/jobs`: both jobs, with progress, last run and schedule.
-- `POST /api/v1/jobs/lyrics-fill` or `/isrc-fill`: start one. `202` when started, `409` when it is already running. Send `{"retry_not_found": true}` to look again at every earlier miss.
+- `GET /api/v1/jobs`: all four jobs, with progress, last run and schedule.
+- `POST /api/v1/jobs/lyrics-fill`, `/isrc-fill`, `/loudness-fill` or `/waveform-fill`: start one. `202` when started, `409` when it is already running. For lyrics and ISRCs, send `{"retry_not_found": true}` to look again at every earlier miss.
 - `GET /api/v1/jobs/<name>/status` and `POST /api/v1/jobs/<name>/cancel`.
 
 ```bash
@@ -718,7 +720,7 @@ All settings can be changed at runtime — no container restart required. Change
 - **Artwork** — opt-in online fetching of artist images (Deezer public API, rate-limited, cached on disk), and an optional **save into the library** mode that files fetched/picked artist images as `artist.jpg` in the artist's folder (Navidrome-visible; only folders exclusive to the artist)
 - **Lyrics** — embed-vs-sidecar storage, and a **Fetch missing lyrics** bulk job that fills the whole library from LRCLIB (tracks already carrying lyrics are indexed, not re-fetched; a checkbox retries previous not-founds)
 - **ISRC** — **Fill missing ISRCs** across the library (auto-writes confident duration-matched results; tracks with several possible ISRCs stay listed until you choose, and ones nobody has are remembered and skipped)
-- **Scheduled jobs** — run the lyrics and ISRC fills every day, week or month, with each one's last and next run ([details](#scheduled-jobs))
+- **Scheduled jobs** — run the lyrics, ISRC, loudness and waveform fills every day, week or month, optionally at a set time, with each one's last and next run ([details](#scheduled-jobs))
 - **Trash** — current count + size of deleted files (duplicates, or a track deleted from its page by an admin), moved to trash, with a **Purge** button to delete them permanently
 - **Deleted tracks** — permanently purge the database records for tracks whose files are gone from the library (removed from disk, or moved to the trash during duplicate resolution). Clears stale entries only — no files on disk are touched. **Unrecoverable**, so it asks for confirmation first
 - **Version** — shows the current version with a **Check for latest** button that queries GitHub releases

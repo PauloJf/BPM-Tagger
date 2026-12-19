@@ -1,5 +1,6 @@
-"""The bulk jobs that fill gaps in the library from the internet: missing lyrics
-(LRCLIB) and missing ISRCs (Deezer + MusicBrainz).
+"""The bulk jobs that fill gaps in the library: missing lyrics (LRCLIB) and
+missing ISRCs (Deezer + MusicBrainz) from the internet, missing loudness values
+and waveforms by decoding the files here.
 
 Each is one background thread at a time, started from Settings, by an API key
 (``/api/v1/jobs``) or by a schedule (``job_schedule.py``). No Flask here, so a
@@ -17,8 +18,10 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
+from ..bpm.loudness import analyze_loudness
 from ..bpm.lyrics import is_synced, read_lyrics, write_lyrics
 from ..bpm.tags import get_file_hash
+from ..bpm.waveform import compute_waveform_peaks
 from ..tagging import write_track_tags
 from ..text import normalize_artist, normalize_title
 from . import isrc as isrc_lookup
@@ -30,18 +33,26 @@ MAX_FAILURES = 10
 LYRICS_PAUSE_S = 0.25      # be polite to LRCLIB
 ISRC_PAUSE_S = 0.2
 
-_COUNTS = ("total", "done", "filled", "not_found", "ambiguous", "failed")
+# What a lookup job counts, and how a summary says it. The first two are always
+# said; the others only when there are some.
+LOOKUP_OUTCOMES = (("filled", "filled"), ("not_found", "not found"),
+                   ("ambiguous", "to review"), ("failed", "failed"))
 
 
 class FillJob:
-    """One bulk job: its thread, its live counters, its cancel switch."""
+    """One bulk job: its thread, its live counters, its cancel switch.
 
-    def __init__(self, name: str, label: str, activity: str, worker: Callable):
+    ``outcomes`` lists what one track can end as, with the words a summary uses."""
+
+    def __init__(self, name: str, label: str, activity: str, worker: Callable,
+                 outcomes: tuple = LOOKUP_OUTCOMES):
         self.name, self.label, self.activity = name, label, activity
+        self.outcomes = outcomes
+        self._counts = ("total", "done", *(k for k, _ in outcomes))
         self._worker = worker
         self._lock = threading.Lock()
         self._cancel = False
-        self._state = {"running": False, **dict.fromkeys(_COUNTS, 0)}
+        self._state = {"running": False, **dict.fromkeys(self._counts, 0)}
 
     # ── for callers ──────────────────────────────────────────────────────────
 
@@ -52,7 +63,7 @@ class FillJob:
             if self._state["running"]:
                 return False
             self._cancel = False
-            self._state.update(running=True, **dict.fromkeys(_COUNTS, 0))
+            self._state.update(running=True, **dict.fromkeys(self._counts, 0))
         threading.Thread(target=self._run, args=(db, config, started_by, retry_not_found, retry_before),
                          name=self.name, daemon=True).start()
         return True
@@ -82,7 +93,7 @@ class FillJob:
             self._state["total"] = n
 
     def count(self, outcome: str) -> None:
-        """One track finished with ``outcome`` (filled / not_found / ambiguous / failed)."""
+        """One track finished with ``outcome`` (one of ``outcomes``)."""
         with self._lock:
             self._state[outcome] += 1
             self._state["done"] += 1
@@ -94,7 +105,7 @@ class FillJob:
             status = self._worker(self, db, config, retry_not_found, retry_before)
         except Exception as exc:
             log.error("%s failed: %s", self.label, exc)
-        result = {k: v for k, v in self.snapshot().items() if k in _COUNTS}
+        result = {k: v for k, v in self.snapshot().items() if k in self._counts}
         try:
             db.job_finished(self.name, status, result)
         except Exception as exc:
@@ -105,7 +116,7 @@ class FillJob:
         log.info("%s (%s): %s, %s", self.label, started_by, status,
                  ", ".join(f"{v} {k}" for k, v in result.items()))
         if started_by == "schedule":
-            _notify(config, self.label, status, result)
+            _notify(config, self, status, result)
 
 
 def _walk(job: FillJob, tracks: list[dict], one: Callable[[dict], tuple[str, bool]], pause: float) -> str:
@@ -131,22 +142,24 @@ def _walk(job: FillJob, tracks: list[dict], one: Callable[[dict], tuple[str, boo
     return "done"
 
 
-def _notify(config: dict, label: str, status: str, result: dict) -> None:
+def summary(job: FillJob, result: dict) -> str:
+    """"12 filled, 3 not found, 1 failed": the first two outcomes always, the rest
+    only when there are some."""
+    return ", ".join(f"{result.get(k, 0)} {words}" for i, (k, words) in enumerate(job.outcomes)
+                     if i < 2 or result.get(k))
+
+
+def _notify(config: dict, job: FillJob, status: str, result: dict) -> None:
     """The optional ntfy summary of a scheduled run; quiet when it had nothing to do."""
     if not (config.get("fill_notify") and config.get("ntfy_url") and config.get("ntfy_topic")):
         return
     if status == "done" and not result["total"]:
         return
     from ..notify.ntfy import NotificationManager
-    parts = [f"{result['filled']} filled", f"{result['not_found']} not found"]
-    if result["ambiguous"]:
-        parts.append(f"{result['ambiguous']} to review")
-    if result["failed"]:
-        parts.append(f"{result['failed']} failed")
     how = {"done": "", "cancelled": " (cancelled)", "stopped": " (stopped: service not answering)"}
     NotificationManager(config["ntfy_url"], config["ntfy_topic"]).send_message(
-        f"BPM Tagger: {label}{how.get(status, ' (failed)')}",
-        f"{', '.join(parts)} ({result['done']} of {result['total']} checked)")
+        f"BPM Tagger: {job.label}{how.get(status, ' (failed)')}",
+        f"{summary(job, result)} ({result['done']} of {result['total']} checked)")
 
 
 # ── Lyrics ───────────────────────────────────────────────────────────────────
@@ -223,9 +236,43 @@ def _fill_isrcs(job: FillJob, db, config: dict, retry_not_found: bool, retry_bef
     return _walk(job, tracks, one, ISRC_PAUSE_S)
 
 
+# ── Loudness and waveforms (decoded here, one track at a time) ──────────────
+#
+# CPU-bound, so one thread on purpose: this is back-fill, and starving a scan of
+# workers would be a bad trade. A file that can't be read stays empty: it plays
+# at full volume / draws its waveform on demand, and the next run tries again.
+
+def _fill_loudness(job: FillJob, db, config: dict, retry_not_found: bool, retry_before: Optional[str]) -> str:
+    def one(t):
+        lufs, source = analyze_loudness(t["file_path"])
+        if lufs is None:
+            return "failed", False
+        db.save_loudness(t["file_path"], lufs, source)
+        return ("tagged" if source == "tag" else "measured"), False
+
+    tracks = [{"file_path": p} for p in db.get_unmeasured_loudness_paths(limit=None)]
+    return _walk(job, tracks, one, 0)
+
+
+def _fill_waveforms(job: FillJob, db, config: dict, retry_not_found: bool, retry_before: Optional[str]) -> str:
+    def one(t):
+        raw = compute_waveform_peaks(t["file_path"])
+        if raw is None:
+            return "failed", False
+        db.save_waveform_peaks(t["file_path"], raw)
+        return "filled", False
+
+    tracks = [{"file_path": p} for p in db.get_missing_waveform_paths(limit=None)]
+    return _walk(job, tracks, one, 0)
+
+
 LYRICS = FillJob("lyrics-fill", "Fetch missing lyrics", "Fetching lyrics", _fill_lyrics)
 ISRCS = FillJob("isrc-fill", "Fill missing ISRCs", "Looking up ISRCs", _fill_isrcs)
-JOBS: dict[str, FillJob] = {j.name: j for j in (LYRICS, ISRCS)}
+LOUDNESS = FillJob("loudness-fill", "Measure missing loudness", "Measuring loudness", _fill_loudness,
+                   (("measured", "measured"), ("tagged", "read from tags"), ("failed", "failed")))
+WAVEFORMS = FillJob("waveform-fill", "Fill missing waveforms", "Building waveforms", _fill_waveforms,
+                    (("filled", "built"), ("failed", "failed")))
+JOBS: dict[str, FillJob] = {j.name: j for j in (LYRICS, ISRCS, LOUDNESS, WAVEFORMS)}
 
 
 def retry_cutoff(config: dict) -> Optional[str]:

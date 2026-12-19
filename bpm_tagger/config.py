@@ -379,11 +379,14 @@ def build_config() -> dict:
         "artist_images_to_library":   os.environ.get("ARTIST_IMAGES_TO_LIBRARY", "false").lower() == "true",
         # Lyrics: manual per-track fetch/edit in the UI is always available.
         "lyrics_mode":                os.environ.get("LYRICS_MODE", "embed"),  # embed | sidecar
-        # Bulk jobs on a schedule: off | daily | weekly | monthly. fill_retry_days: a
-        # scheduled run looks again at misses this old (0 = never). fill_notify: an
-        # ntfy summary after each scheduled run.
+        # Bulk jobs on a schedule: off | daily | weekly | monthly, optionally at a time in
+        # TZ: "daily 03:00", "weekly mon 03:00", "monthly 1 03:00" (integrations/job_schedule.py).
+        # fill_retry_days: a scheduled run looks again at misses this old (0 = never).
+        # fill_notify: an ntfy summary after each scheduled run.
         "lyrics_fill_schedule":       os.environ.get("LYRICS_FILL_SCHEDULE", "off").strip().lower(),
         "isrc_fill_schedule":         os.environ.get("ISRC_FILL_SCHEDULE", "off").strip().lower(),
+        "loudness_fill_schedule":     os.environ.get("LOUDNESS_FILL_SCHEDULE", "off").strip().lower(),
+        "waveform_fill_schedule":     os.environ.get("WAVEFORM_FILL_SCHEDULE", "off").strip().lower(),
         "fill_retry_days":            int(os.environ.get("FILL_RETRY_DAYS", "30")),
         "fill_notify":                os.environ.get("FILL_NOTIFY", "false").lower() == "true",
         "ui_port":                    int(os.environ.get("UI_PORT", "5000")),

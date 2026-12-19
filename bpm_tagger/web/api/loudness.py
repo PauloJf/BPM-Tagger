@@ -1,23 +1,20 @@
-"""Loudness endpoints: a bulk back-fill job + a single-track re-measure.
+"""Loudness endpoints: the bulk back-fill job + a single-track re-measure.
 
-New scans measure loudness inline (scanner → `analyze_loudness`), so this exists
-for libraries that were already scanned before the feature landed: the back-fill
-walks every track with no `loudness_lufs` yet and measures it.
-
-Mirrors the bulk lyrics fill's background-job shape (module-level progress dict
-behind a lock, start/cancel/status). Unlike that one this work is CPU-bound
-rather than network-bound, so it deliberately runs on a single thread — it is
-back-fill, and starving an in-flight scan of workers would be a bad trade.
+New scans measure loudness inline (scanner → `analyze_loudness`), so the back-fill
+exists for libraries scanned before the feature landed, or with it off: it walks
+every track with no `loudness_lufs` yet and measures it. The job itself is
+``bulk_fill.LOUDNESS``, so it can also run on a schedule or from an API key
+(``web/api/jobs.py``); these routes are the Settings button.
 """
 
 import logging
-import threading
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request
 
 from ...activity import track as track_activity
 from ...bpm.loudness import analyze_loudness
+from ...integrations import bulk_fill
 from ..auth import _check_csrf, login_required
 from ..state import _assert_in_music_dir, state
 
@@ -25,61 +22,14 @@ log = logging.getLogger(__name__)
 
 loudness_bp = Blueprint("api_loudness", __name__)
 
-# How many tracks one job pass will look at. Matches the lyrics fill's cap so a
-# huge library can't build an unbounded work list in memory.
-_FILL_LIMIT = 5000
-
-_fill = {"running": False, "total": 0, "done": 0,
-         "measured": 0, "tagged": 0, "failed": 0, "cancel": False}
-_fill_lock = threading.Lock()
-
-
-def _run_loudness_fill(st):
-    try:
-        paths = st.db.get_unmeasured_loudness_paths(limit=_FILL_LIMIT)
-        with _fill_lock:
-            _fill.update(running=True, total=len(paths), done=0,
-                         measured=0, tagged=0, failed=0, cancel=False)
-        for path in paths:
-            with _fill_lock:
-                if _fill["cancel"]:
-                    break
-            try:
-                lufs, source = analyze_loudness(path)
-                if lufs is None:
-                    # Unreadable / too short / silent. Left NULL, so it plays at
-                    # full volume and a later pass will retry it.
-                    with _fill_lock:
-                        _fill["failed"] += 1
-                else:
-                    st.db.save_loudness(path, lufs, source)
-                    with _fill_lock:
-                        _fill["tagged" if source == "tag" else "measured"] += 1
-            except Exception as exc:
-                log.warning("Loudness back-fill failed for %s: %s", Path(path).name, exc)
-                with _fill_lock:
-                    _fill["failed"] += 1
-            with _fill_lock:
-                _fill["done"] += 1
-    except Exception as exc:
-        log.error("Loudness back-fill job failed: %s", exc)
-    finally:
-        with _fill_lock:
-            _fill["running"] = False
-
 
 @loudness_bp.route("/api/loudness/fill/start", methods=["POST"])
 @login_required
 def api_loudness_fill_start():
     _check_csrf()
     st = state()
-    with _fill_lock:
-        if _fill["running"]:
-            return jsonify(ok=False, error="already_running"), 409
-        _fill.update(running=True, total=0, done=0,
-                     measured=0, tagged=0, failed=0, cancel=False)
-    threading.Thread(target=_run_loudness_fill, args=(st,),
-                     name="loudness-fill", daemon=True).start()
+    if not bulk_fill.LOUDNESS.start(st.db, st.config):
+        return jsonify(ok=False, error="already_running"), 409
     return jsonify(ok=True)
 
 
@@ -87,8 +37,7 @@ def api_loudness_fill_start():
 @login_required
 def api_loudness_fill_cancel():
     _check_csrf()
-    with _fill_lock:
-        _fill["cancel"] = True
+    bulk_fill.LOUDNESS.cancel()
     return jsonify(ok=True)
 
 
@@ -96,11 +45,10 @@ def api_loudness_fill_cancel():
 @login_required
 def api_loudness_fill_status():
     st = state()
+    s = bulk_fill.LOUDNESS.snapshot()
     remaining = st.db.count_unmeasured_loudness() if st.db else 0
-    with _fill_lock:
-        return jsonify(running=_fill["running"], total=_fill["total"], done=_fill["done"],
-                       measured=_fill["measured"], tagged=_fill["tagged"],
-                       failed=_fill["failed"], remaining=remaining)
+    return jsonify(running=s["running"], total=s["total"], done=s["done"], measured=s["measured"],
+                   tagged=s["tagged"], failed=s["failed"], remaining=remaining)
 
 
 @loudness_bp.route("/api/track/loudness/measure", methods=["POST"])

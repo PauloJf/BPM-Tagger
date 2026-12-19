@@ -197,23 +197,23 @@ class TracksMixin:
                 "WHERE status = 'done' AND waveform_peaks IS NULL"
             ).fetchone()[0]
 
-    def get_missing_waveform_paths(self, limit: int) -> list[str]:
+    def get_missing_waveform_paths(self, limit: Optional[int] = None) -> list[str]:
         """Paths of analyzed tracks still missing a waveform, oldest first."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
                 "WHERE status = 'done' AND waveform_peaks IS NULL "
-                "ORDER BY analyzed_at LIMIT ?", (limit,)
+                "ORDER BY analyzed_at LIMIT ?", (-1 if limit is None else limit,)
             ).fetchall()
         return [r["file_path"] for r in rows]
 
-    def get_unmeasured_loudness_paths(self, limit: int) -> list[str]:
+    def get_unmeasured_loudness_paths(self, limit: Optional[int] = None) -> list[str]:
         """Paths of live tracks still missing a loudness value, oldest first."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
                 "WHERE status != 'deleted' AND loudness_lufs IS NULL "
-                "ORDER BY analyzed_at LIMIT ?", (limit,)
+                "ORDER BY analyzed_at LIMIT ?", (-1 if limit is None else limit,)
             ).fetchall()
         return [r["file_path"] for r in rows]
 
