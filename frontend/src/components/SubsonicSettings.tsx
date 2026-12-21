@@ -27,6 +27,7 @@ interface SubsonicStatus {
   transcode: boolean;
   ffmpeg_available: boolean;
   run_playlists: boolean;
+  run_api: boolean;
   fetch_lyrics: boolean;
   artist_info: boolean;
   accounts: Account[];
@@ -34,7 +35,7 @@ interface SubsonicStatus {
 
 type Kind = "api-key" | "password";
 type SettingKey = "subsonic_enabled" | "subsonic_allow_plain_password" | "subsonic_transcode"
-  | "subsonic_run_playlists" | "subsonic_fetch_lyrics" | "subsonic_artist_info";
+  | "subsonic_run_playlists" | "subsonic_run_api" | "subsonic_fetch_lyrics" | "subsonic_artist_info";
 
 function Label({ label, hint }: { label: string; hint?: string }) {
   return (
@@ -186,6 +187,12 @@ export default function SubsonicSettings() {
                hint="Each Run preset appears in apps as a read-only “Run · …” playlist: tracks within 4 % of its BPM (half/double time too), picked by your ratings. Apps play them at native speed." />
         <Toggle on={s.run_playlists} onChange={(v) => void save({ subsonic_run_playlists: v })}
                 label="Run presets as playlists" />
+      </div>
+      <div className="field-row">
+        <Label label="Run mode for apps"
+               hint="Lets running apps such as BPM Run build queues on your cadence, save their runs to your Run journal and mark songs you dislike, the way Run mode does here (OpenSubsonic extension bpmTaggerRun)." />
+        <Toggle on={s.run_api} onChange={(v) => void save({ subsonic_run_api: v })}
+                label="Run mode for apps" />
       </div>
       <div className="field-row">
         <Label label="Artist info"

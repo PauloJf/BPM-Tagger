@@ -17,6 +17,7 @@ Design notes and history are in [`plans/subsonic-api.md`](plans/subsonic-api.md)
 | `SUBSONIC_ALLOW_PLAIN_PASSWORD` | `false` | Accept `p=` (plain or `enc:` hex) from any address. Off: only over https (`UI_PUBLIC_URL` https) or from a private/loopback address. |
 | `SUBSONIC_TRANSCODE` | `false` | Re-encode `stream` on request (ffmpeg → Opus/MP3). |
 | `SUBSONIC_RUN_PLAYLISTS` | `true` | Expose each Run preset as a read-only playlist. |
+| `SUBSONIC_RUN_API` | `true` | The `bpmTaggerRun` extension: Run mode for apps (see Run mode below). Off, its methods answer error `0` and it isn't advertised. |
 | `SUBSONIC_ARTIST_INFO` | `true` | Biography and similar artists for `getArtistInfo2` (online lookups, cached 24 h). |
 | `SUBSONIC_FETCH_LYRICS` | `false` | Look up lyrics a file doesn't have on LRCLIB when an app asks, and save them. |
 | `UI_THREADS` | `0` (auto) | Server threads: 12, or 24 while the API is on. |
@@ -91,9 +92,11 @@ invalid API key · `50` not authorized · `70` not found.
 
 ### OpenSubsonic extensions
 
-`apiKeyAuthentication` v1 · `formPost` v1 · `songLyrics` v1 · `indexBasedQueue` v1. Song objects also
-carry OpenSubsonic fields: **`bpm`** (the detected tempo), `genres[]`, and
-`isrc[]`.
+`apiKeyAuthentication` v1 · `formPost` v1 · `songLyrics` v1 · `indexBasedQueue` v1 ·
+`bpmTaggerRun` v1 (BPM Tagger's own, while `SUBSONIC_RUN_API` is on). Song objects also
+carry OpenSubsonic fields: **`bpm`** (the detected tempo), `genres[]`, `isrc[]`, and
+`replayGain.trackGain` (from the measured loudness, `-18 − LUFS` dB; omitted until
+measured). With `bpmTaggerRun`, `disliked: true` marks a song **you** disliked.
 
 ## Methods
 
@@ -195,7 +198,28 @@ lyrics from the web UI's per-track fetch or **Settings → Lyrics** bulk fill.
 | `star` / `unstar` | `id` (songs), `albumId`, `artistId` (all repeatable). A song star/unstar sets **your own** derived star (rating ≥ 4 / 3 — see Ratings below); `albumId` / `artistId` stars are stored separately in `subsonic_stars` and stay library-wide. |
 | `setRating` | OpenSubsonic. `id` (a song only — `tr-`) + `rating` 0–5, `0` clears it. Sets **your own** rating (`db/ratings.py`); an album or artist id, or an out-of-range/missing `rating`, is error `0` or `10`. |
 | `getStarred2` / `getStarred` | Artists and albums starred library-wide, plus songs **you've** starred (your rating ≥ 4). |
-| `scrobble` | `id`… with `time`… (ms). `submission=true` (default) counts a play (play count + per-account play event, forwarded to Navidrome when `NAVIDROME_SCROBBLE` is on, and submitted to ListenBrainz when `LISTENBRAINZ_ENABLED` is on). `submission=false` is "now playing": nothing recorded, but it feeds Connected apps and `getNowPlaying` (and ListenBrainz's *playing now* when enabled). |
+| `scrobble` | `id`… with `time`… (ms). `submission=true` (default) counts a play (play count + per-account play event, forwarded to Navidrome when `NAVIDROME_SCROBBLE` is on, and submitted to ListenBrainz when `LISTENBRAINZ_ENABLED` is on). `submission=false` is "now playing": nothing recorded, but it feeds Connected apps and `getNowPlaying` (and ListenBrainz's *playing now* when enabled). With `bpmTaggerRun`, `runSource` and/or `runTargetBpm` (see Run mode) attribute the play to your open run in the Run journal. |
+
+### Run mode (`bpmTaggerRun` extension)
+
+The web Run page for running apps such as BPM Run, built on the same engine: a track is
+*runnable* at a target cadence when its BPM (halved or doubled with the octave fold) can
+be stretched onto the target within your max-stretch limit, and among runnable tracks the
+pick is rating-weighted for you and skips your dislikes. Scoped like everything else: a
+player draws only from its own playlists. Presets, stretch limit and octave fold are
+**per account** (the admin's are the install-wide Settings → Run values). `playlistId`
+takes `pl-<n>`, or `mine` / `library` / nothing for your whole pool.
+
+| Method | Notes |
+|---|---|
+| `getRunSettings` | `runSettings`: `preset[]` (`index`, `name`, `bpm`; up to 4), `stretchLimitPct`, `octaveFold`, `queueSize`, `useRatings`, `minBpm`/`maxBpm` (30/300). |
+| `updateRunSettings` | Your own settings: `presetName`…/`presetBpm`… pairs (up to 4, in order; missing ones fall back to the defaults), `stretchLimitPct` (1–50), `octaveFold`. Omitted ones stay as they are. Returns `runSettings`. |
+| `getRunQueue` | `targetBpm` (30–300, required), `count` (1–200, default your queue size), `playlistId`, `excludeId`… (≤ 500 songs already queued, so a refill brings new ones), `maxStretchPct` (may only tighten your limit). `runQueue`: `entry`… in playback order, each a song plus `runBpm` (after the octave fold), `rate` (the playback rate that lands it on the target) and `fromPlaylist` (false for a top-up). A playlist that can't fill the queue is topped up from your pool (`toppedUp`); if `excludeId` leaves nothing, the exclusion is dropped (`recycled`). Also `targetBpm`, `octaveFold`, `stretchLimitPct`, `useRatings`, `playlistId`. Each call draws fresh. |
+| `getRunnableSongs` | Every song runnable at `targetBpm` (in `playlistId`, if given), closest tempo first: `size` ≤ 500, `offset`, `totalCount`. Entries carry `runBpm` and `rate`. |
+| `getRunReadiness` | How many songs are runnable at each preset (plus up to 8 extra `targetBpm`…), for your pool (`library`) and each playlist you can see (`playlist`…): `counts` of `{bpm, count}`, and `songCount` (songs with a BPM). |
+| `reportRun` | Run statistics since the last report, as the web player sends them every ~20 s: `wallMs`, `shiftedMs`, `nativeMs`, `cadenceWeighted`, `tracksPlayed`, and `cadenceBin`…/`cadenceBinMs`… pairs (ms spent at each cadence). `source` (`library`, `mine` or `pl-<n>`) and `targetBpm` name the run; a run idle for 30 min, or a report from another source, starts a new one. `end=true` closes it. Counts toward Stats and your Run journal. `runReport`: `runId` while the run is open. |
+| `getRunHistory` | Your Run journal, newest first (`size` ≤ 100, `offset`): each `run` has `id`, `startedAt`, `endedAt`, `open`, `durationMs`, `playedMs`, `source`, `sourceName`, `targetBpm`, `avgCadence`, `tracksPlayed`, `stretchedPct`. With `id`, that one run and its songs (`entry`…, each with `playedAt`). |
+| `setDislike` | `id`… (songs) + `disliked` (`true`/`false`). Your own dislike (see Ratings below). |
 
 ### Ratings and rating-weighted picking
 
@@ -205,8 +229,8 @@ Ratings are **per account** (`docs/plans/ratings-weighted-picking.md`): your `se
 playlists, `getStarred(2)`, `getSimilarSongs(2)`, `getTopSongs`, the play queue,
 `getNowPlaying`…) are always **yours** — a star is a rating ≥ 4, and `userRating` is
 omitted when you haven't rated the song. Dislike is a separate, per-account flag; it
-excludes a song from `getRandomSongs`, `getSimilarSongs(2)` and the "Run · <preset>"
-playlists for you, but never hides it from another account, and doesn't stop you playing
+excludes a song from `getRandomSongs`, `getSimilarSongs(2)`, the "Run · <preset>"
+playlists and `getRunQueue` for you (set it with `setDislike`), but never hides it from another account, and doesn't stop you playing
 it directly.
 
 `getRandomSongs`, `getSimilarSongs(2)` and the "Run · <preset>" playlists all draw from a

@@ -78,7 +78,7 @@ INSTALL_WIDE = frozenset("""
     preserve_mtime report_path review_confidence_threshold review_disagree_threshold
     run_password run_password_hash run_queue_size run_session_days segment_duration
     server_mode stats_api_token subsonic_allow_plain_password subsonic_artist_info
-    subsonic_enabled subsonic_fetch_lyrics subsonic_run_playlists subsonic_transcode
+    subsonic_enabled subsonic_fetch_lyrics subsonic_run_api subsonic_run_playlists subsonic_transcode
     sync_interval_minutes totp_enabled totp_recovery_hashes totp_secret
     ui_account_max_login_attempts ui_force_secure_cookie ui_global_lockout_seconds
     ui_global_max_login_attempts ui_lockout_seconds ui_max_login_attempts ui_password
