@@ -305,7 +305,7 @@ export interface Stats {
 
 export type SettingsMap = Record<string, unknown>;
 
-export type PlaylistSource = "spotify" | "navidrome" | "local";
+export type PlaylistSource = "spotify" | "navidrome" | "local" | "smart";
 
 export interface Playlist {
   id: number;
@@ -334,6 +334,12 @@ export interface Playlist {
   mine?: boolean;
   editable?: boolean;
   owner_name?: string | null;
+  /** Smart playlists: the saved Library filter (JSON). */
+  rule?: string | null;
+  /** For the Playlists page filters: kiosk players it is given to, the last play of any of its tracks. */
+  assigned_count?: number;
+  last_played?: string | null;
+  play_count?: number;
 }
 
 export interface NavidromePlaylist {

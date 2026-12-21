@@ -236,3 +236,30 @@ describe("Playlists — member role", () => {
     expect(screen.queryByRole("button", { name: /pin/i })).toBeNull();
   });
 });
+
+describe("Playlists — list filters and smart playlists", () => {
+  it("filters the list, counting each filter", () => {
+    h.playlists = [
+      pl({ id: 1, name: "Full", have_count: 3, last_played: "2026-01-01", assigned_count: 1 }),
+      pl({ id: 2, name: "Hollow", have_count: 0 }),
+      pl({ id: 3, name: "Gaps", have_count: 2, missing_count: 4, source: "navidrome", last_played: "2026-02-01" }),
+    ];
+    render(<Playlists />);
+    fireEvent.click(screen.getByRole("button", { name: "Empty 1" }));
+    expect(screen.getByText("Hollow")).toBeTruthy();
+    expect(screen.queryByText("Full")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Missing tracks 1" }));
+    expect(screen.getByText("Gaps")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Never played 1" }));
+    expect(screen.getByText("Hollow")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not given to a player 2" })).toBeTruthy();
+  });
+
+  it("marks a smart playlist and offers to refresh it", () => {
+    h.playlists = [pl({ id: 9, name: "Needs lyrics", source: "smart", editable: true })];
+    render(<Playlists />);
+    expect(screen.getByTitle("Smart playlist")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(api.post).toHaveBeenCalledWith("/api/playlists/9/sync");
+  });
+});

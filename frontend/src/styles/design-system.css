@@ -917,6 +917,10 @@ a.segmented-btn { text-decoration: none; display: inline-flex; align-items: cent
 .filter-more-chips:last-child { margin-bottom: 0; }
 .filter-more-chips .filter-pill { border: 1px solid var(--border); }
 .filter-more-chips .filter-pill.active { border-color: var(--accent-border); }
+/* "Combine filters": pills add up (AND) instead of replacing each other. */
+.filter-combine { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: 0 0 12px; cursor: pointer; }
+.filter-combined { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 12px; color: var(--muted); }
+.filter-combined .filter-pill { border: 1px solid var(--accent-border); }
 
 /* Library: picking tracks and acting on them (BulkBar). */
 .bulk-bar {
@@ -1431,6 +1435,7 @@ a.pl-card:hover { border-color: var(--border-strong); background: var(--row-hove
 }
 .pl-src--spotify   { color: #1db954; border-color: rgba(29, 185, 84, 0.35); }
 .pl-src--navidrome { color: var(--accent-2); border-color: var(--accent-border); }
+.pl-src--smart { color: var(--ok-fg); border-color: var(--ok-fg); }
 
 .pl-track-row {
   display: grid; grid-template-columns: 32px 1fr 90px; gap: 12px; align-items: center;

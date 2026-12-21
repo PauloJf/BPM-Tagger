@@ -67,7 +67,10 @@ def test_health_filters(db):
                  lyrics_synced=0, play_count=3)
     assert _paths(db, "no_art") == {bare}
     assert art not in _paths(db, "no_art") and folder not in _paths(db, "no_art")
-    assert _paths(db, "missing_tags") == {untagged}
+    full = _add(db, "/m/full", has_cover=1, genre="Pop", year=2001)
+    assert untagged in _paths(db, "missing_tags") and full not in _paths(db, "missing_tags")
+    # No year or genre counts as missing too.
+    assert art in _paths(db, "missing_tags")
     assert _paths(db, "odd_length") == {short}
     assert short not in _paths(db, "no_loudness") and bare in _paths(db, "no_loudness")
     assert _paths(db, "unsynced") == {short}
@@ -225,7 +228,7 @@ def test_bulk_tag_edit_and_tempo_fix(web, monkeypatch):
     _app, st, admin, csrf, m = web
     a, b = _add(st.db, m("a"), album="Old"), _add(st.db, m("b"), album="New")
     written = []
-    monkeypatch.setattr(bulk, "write_tag_edit", lambda st_, p, tags, *_: (written.append((p, tags)), (p, None))[1])
+    monkeypatch.setattr(bulk, "write_tag_edit", lambda st_, p, tags, *_, **__: (written.append((p, tags)), (p, None))[1])
     r = admin.post("/api/tracks/bulk", headers=csrf,
                    json={"action": "tags", "paths": [a, b], "fields": {"album": " New ", "year": "1999"}})
     assert r.status_code == 202

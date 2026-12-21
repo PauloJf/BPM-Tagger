@@ -153,6 +153,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_playlists.import_into_local", "api_playlists.reorder_local_playlist",
     "api_playlists.remove_local_track", "api_playlists.set_playlist_cover",
     "api_playlists.delete_playlist_cover",
+    # Refresh their own smart playlists (the guard refuses synced ones).
+    "api_playlists.sync_playlist",
+    # Export or preview the tracks they picked on the Library page.
+    "api_bulk.api_tracks_bulk_export", "api_bulk.api_tracks_bulk_preview",
     "api_related.related_artists", "api_related.related_tracks",
     "api_related.related_description", "api_related.deezer_artist",
     "api_related.deezer_album", "api_related.deezer_resolve",
@@ -407,6 +411,8 @@ def start(config: dict, progress=None, tagger=None):
     st = app.extensions["state"]
     st.progress = progress
     st.tagger = tagger
+    from .api.playlists import start_smart_refresher
+    start_smart_refresher(st.db)
 
     from waitress import serve
     port = int(config.get("ui_port", 5000))

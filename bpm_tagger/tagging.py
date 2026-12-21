@@ -44,8 +44,20 @@ def sniff_image_mime(data: bytes) -> str:
     return "image/jpeg"
 
 
-def write_track_tags(file_path: str, meta: dict, preserve_mtime: bool = True) -> str | None:
+# Tag keys -> the ID3 frame and the easy-tag name that hold them (for clearing).
+_CLEARABLE = {"title": ("TIT2", "title"), "artist": ("TPE1", "artist"), "album": ("TALB", "album"),
+              "album_artist": ("TPE2", "albumartist"), "track_no": ("TRCK", "tracknumber"),
+              "disc_no": ("TPOS", "discnumber"), "year": ("TDRC", "date"),
+              "isrc": ("TSRC", "isrc"), "genre": ("TCON", "genre")}
+
+
+def write_track_tags(file_path: str, meta: dict, preserve_mtime: bool = True,
+                     clear=()) -> str | None:
     """Write descriptive tags (title/artist/album/album_artist/track/disc/year/isrc/genre).
+
+    An empty value leaves the file's tag as it is, unless its key is in clear:
+    then the tag is removed (a batch edit that empties a field, or an undo
+    putting back a tag that was not there).
 
     Returns None on success, or a short warning string on failure so callers can
     surface it (the download itself still succeeded).
@@ -70,6 +82,9 @@ def write_track_tags(file_path: str, meta: dict, preserve_mtime: bool = True) ->
             if meta.get("year"):         tags["TDRC"] = TDRC(encoding=3, text=str(meta["year"]))
             if meta.get("isrc"):         tags["TSRC"] = TSRC(encoding=3, text=meta["isrc"])
             if meta.get("genre"):        tags["TCON"] = TCON(encoding=3, text=meta["genre"])
+            for key in clear:
+                if key in _CLEARABLE and not meta.get(key):
+                    tags.delall(_CLEARABLE[key][0])
             tags.save(file_path)
         else:
             audio = mutagen.File(file_path, easy=True)
@@ -87,6 +102,9 @@ def write_track_tags(file_path: str, meta: dict, preserve_mtime: bool = True) ->
             setk("date", meta.get("year"))
             setk("isrc", meta.get("isrc"))
             setk("genre", meta.get("genre"))
+            for key in clear:
+                if key in _CLEARABLE and not meta.get(key) and _CLEARABLE[key][1] in audio:
+                    del audio[_CLEARABLE[key][1]]
             audio.save()
         if st is not None:
             os.utime(file_path, (st.st_atime, st.st_mtime))
@@ -209,4 +227,39 @@ def embed_cover(file_path: str, image_bytes: bytes, mime: str | None = None,
     except Exception as exc:
         log.warning("Cover embed failed for %s: %s", os.path.basename(file_path), exc)
         return f"cover embed failed: {exc}"
+    return None
+
+
+def remove_cover(file_path: str, preserve_mtime: bool = True) -> str | None:
+    """Remove the embedded cover art (undoing a cover the app added). Returns None
+    on success or a warning string."""
+    ext = os.path.splitext(file_path)[1].lower()
+    try:
+        st = os.stat(file_path) if preserve_mtime else None
+        if ext == ".mp3":
+            try:
+                tags = ID3(file_path)
+            except ID3NoHeaderError:
+                return None
+            tags.delall("APIC")
+            tags.save(file_path)
+        elif ext == ".flac":
+            audio = FLAC(file_path)
+            audio.clear_pictures()
+            audio.save()
+        elif ext in (".m4a", ".aac", ".mp4"):
+            audio = MP4(file_path)
+            if audio.tags is not None and "covr" in audio.tags:
+                del audio.tags["covr"]
+                audio.save()
+        elif ext in (".ogg", ".opus"):
+            audio = mutagen.File(file_path)
+            if audio is not None and audio.tags is not None and "metadata_block_picture" in audio.tags:
+                del audio.tags["metadata_block_picture"]
+                audio.save()
+        if st is not None:
+            os.utime(file_path, (st.st_atime, st.st_mtime))
+    except Exception as exc:
+        log.warning("Cover removal failed for %s: %s", os.path.basename(file_path), exc)
+        return f"cover removal failed: {exc}"
     return None

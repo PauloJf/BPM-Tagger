@@ -24,7 +24,7 @@ def can_see(pl: dict, owner: str, allowed: Optional[list] = None) -> bool:
 
 
 def can_edit(pl: dict, owner: str) -> bool:
-    if pl.get("source") != "local":
+    if pl.get("source") not in ("local", "smart"):
         return False
     return owner == ADMIN or (pl.get("owner") is not None and pl.get("owner") == owner)
 

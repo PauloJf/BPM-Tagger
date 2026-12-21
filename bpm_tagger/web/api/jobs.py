@@ -108,7 +108,11 @@ def api_v1_jobs():
 def api_v1_job_start(name: str):
     """Start a job: 202, or 409 when it is already running. Body (optional):
     ``{"retry_not_found": true}`` also looks again at earlier misses (lyrics and
-    ISRCs and covers; the loudness and waveform jobs ignore it)."""
+    ISRCs and covers; the loudness and waveform jobs ignore it).
+
+    "filter" (a Library filter name, or several comma-separated), with
+    "genre" / "decade" / "q", runs the job on just the tracks that filter
+    shows (up to 5000), earlier misses included."""
     key, denied = _gate(name)
     if denied:
         return denied
@@ -117,11 +121,28 @@ def api_v1_job_start(name: str):
         return jsonify(error="bad_request",
                        message="Send a JSON object; retry_not_found is true or false."), 400
     st = state()
+    paths = None
+    if body.get("filter") is not None or body.get("genre") or body.get("decade") or body.get("q"):
+        from ...db.tracks import KNOWN_FILTERS, split_filters
+        filters = split_filters(body.get("filter"))
+        unknown = [f for f in filters if f not in KNOWN_FILTERS]
+        if unknown or not isinstance(body.get("q", ""), str):
+            return jsonify(error="bad_request",
+                           message=f"Unknown filter {', '.join(unknown)}." if unknown
+                           else "q is a string."), 400
+        decade = body.get("decade")
+        paths = [r["file_path"] for r in st.db.get_track_paths(
+            body.get("q") or "", filter=",".join(filters), genre=body.get("genre") or None,
+            decade=int(decade) // 10 * 10 if str(decade or "").isdigit() else None)]
+        if not paths:
+            return jsonify(ok=True, name=name, count=0, message="No tracks match."), 200
     if not bulk_fill.JOBS[name].start(st.db, st.config, "api",
-                                      retry_not_found=body.get("retry_not_found", False)):
+                                      retry_not_found=body.get("retry_not_found", False),
+                                      paths=paths):
         return jsonify(error="already_running", message=f"{name} is already running."), 409
-    log.info("Job %s started via key %r (%s)", name, key["name"], key["prefix"])
-    return jsonify(ok=True, name=name), 202
+    log.info("Job %s started via key %r (%s)%s", name, key["name"], key["prefix"],
+             f" on {len(paths)} filtered track(s)" if paths is not None else "")
+    return jsonify(ok=True, name=name, **({"count": len(paths)} if paths is not None else {})), 202
 
 
 @jobs_bp.route("/api/v1/jobs/<name>/status", methods=["GET"])

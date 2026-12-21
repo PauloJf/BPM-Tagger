@@ -500,7 +500,8 @@ class _DBBase:
         # so they're safe on mirrors of Spotify and Navidrome playlists too.
         pl_cols = {row[1] for row in conn.execute("PRAGMA table_info(playlists)")}
         for col, coldef in (("description", "TEXT DEFAULT ''"),
-                            ("pinned", "INTEGER DEFAULT 0")):
+                            ("pinned", "INTEGER DEFAULT 0"),
+                            ("rule", "TEXT")):      # smart playlists: the saved filter (JSON)
             if col not in pl_cols:
                 conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} {coldef}")
         # Membership state (is_new / removed_at) is independent of local availability

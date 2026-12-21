@@ -10,6 +10,7 @@ import { useAuth } from "../lib/auth";
 import { GrabberRequestControl, useGrabberRequests, useGrabberStatus, useRequestFromGrabber } from "../lib/grabber";
 import { ArtistLinks } from "../components/ArtistLinks";
 import { QueueActions } from "../components/QueueActions";
+import { ruleToSearch } from "../components/SmartSave";
 import PlaylistStats from "../components/PlaylistStats";
 import AddToPlaylistMenu from "../components/AddToPlaylistMenu";
 import PlaylistSplit from "../components/PlaylistSplit";
@@ -477,7 +478,9 @@ export default function PlaylistDetail() {
               )}
               <span className="chip chip--neutral">{pl.track_count} total</span>
               <span className="chip chip--neutral" style={{ textTransform: "none" }}>
-                {isLocal ? "local playlist" : syncedLabel(pl.last_synced_at)}
+                {pl.source === "smart"
+                  ? <>smart playlist · <Link to={`/tracks?${ruleToSearch(pl.rule)}`}>its Library filter</Link></>
+                  : isLocal ? "local playlist" : syncedLabel(pl.last_synced_at)}
               </span>
             </div>
           )}

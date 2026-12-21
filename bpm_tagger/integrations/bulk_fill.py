@@ -22,7 +22,7 @@ from typing import Callable, Optional
 
 from ..bpm.loudness import analyze_loudness
 from ..bpm.lyrics import is_synced, read_lyrics, write_lyrics
-from ..bpm.tags import COVER_EMBEDDED, folder_cover_path, get_file_hash
+from ..bpm.tags import COVER_EMBEDDED, folder_cover_path, get_file_hash, has_embedded_cover
 from ..bpm.waveform import compute_waveform_peaks
 from ..tagging import embed_cover, fetch_cover, resize_cover, write_track_tags
 from ..text import normalize_artist, normalize_title
@@ -299,10 +299,14 @@ def _fill_waveforms(job: FillJob, db, config: dict, retry_not_found: bool, retry
 
 # ── Covers ───────────────────────────────────────────────────────────────────
 
-def apply_cover(db, config: dict, paths: list[str], image: bytes) -> tuple[int, list[str]]:
+def apply_cover(db, config: dict, paths: list[str], image: bytes,
+                undo_batch: Optional[int] = None) -> tuple[int, list[str]]:
     """Embed one image in each track; (how many took it, the paths that failed).
-    Records the artwork and the new file hash, and forgets old misses."""
+    Records the artwork and the new file hash, and forgets old misses. With an
+    undo batch, each track that had no picture of its own is noted there, so
+    the cover can be taken out again."""
     done, failed = [], []
+    had = {p: has_embedded_cover(p) for p in paths} if undo_batch else {}
     for path in paths:
         try:
             warn = embed_cover(path, image, preserve_mtime=config.get("preserve_mtime", True))
@@ -314,6 +318,8 @@ def apply_cover(db, config: dict, paths: list[str], image: bytes) -> tuple[int, 
             continue
         db.refresh_track_hash(path, get_file_hash(path))
         done.append(path)
+        if undo_batch and not had.get(path):
+            db.undo_note(undo_batch, path, "cover", {"had": False})
     if done:
         db.set_has_cover(done, COVER_EMBEDDED)
         db.forget_cover_lookups(done)
@@ -337,6 +343,15 @@ def _cover_groups(tracks: list[dict]) -> list[tuple[dict, list[dict]]]:
 def _fill_covers(job: FillJob, db, config: dict, retry_not_found: bool, retry_before: Optional[str]) -> str:
     """Embed the album's folder image when it has one by now; else search Deezer
     and embed a clear match. Unclear ones are kept for the admin to pick."""
+    batch = job.params.get("undo") or db.undo_open("covers", job.label)
+    try:
+        return _cover_run(job, db, config, retry_not_found, retry_before, batch)
+    finally:
+        db.undo_set_status(batch, "done")
+
+
+def _cover_run(job: FillJob, db, config: dict, retry_not_found: bool, retry_before: Optional[str],
+               batch: int) -> str:
     tracks = job.only(db.get_tracks_missing_cover(retry_not_found=retry_not_found,
                                                   retry_before=retry_before))
     job.set_total(len(tracks))
@@ -353,7 +368,7 @@ def _fill_covers(job: FillJob, db, config: dict, retry_not_found: bool, retry_be
         folder = folder_cover_path(os.path.dirname(paths[0]))
         if folder:
             with open(folder, "rb") as f:
-                done, failed = apply_cover(db, config, paths, resize_cover(f.read()))
+                done, failed = apply_cover(db, config, paths, resize_cover(f.read()), batch)
             count(done, "filled")
             count(len(failed), "failed")
             continue
@@ -371,7 +386,7 @@ def _fill_covers(job: FillJob, db, config: dict, retry_not_found: bool, retry_be
         pick = cover_search.pick_confident(candidates, want["artist"], want["album"])
         image = fetch_cover(pick["image_url"]) if pick else None
         if image:
-            done, failed = apply_cover(db, config, paths, image)
+            done, failed = apply_cover(db, config, paths, image, batch)
             count(done, "filled")
             count(len(failed), "failed")
         elif pick:
