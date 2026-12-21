@@ -35,6 +35,7 @@ def job_view(st, name: str) -> dict:
         status = "interrupted" if last["status"] == "running" and not live["running"] else last["status"]
         last = {"started_at": last["started_at"], "finished_at": last["finished_at"],
                 "started_by": last["started_by"], "status": status, "result": last["result"]}
+    live.pop("selection", None)
     return {"name": name, "label": job.label, "running": live.pop("running"), "progress": live,
             "outcomes": [list(o) for o in job.outcomes],
             "last_run": last, "schedule": job_schedule.schedule_of(st.config, name),
@@ -107,7 +108,7 @@ def api_v1_jobs():
 def api_v1_job_start(name: str):
     """Start a job: 202, or 409 when it is already running. Body (optional):
     ``{"retry_not_found": true}`` also looks again at earlier misses (lyrics and
-    ISRCs; the loudness and waveform jobs ignore it)."""
+    ISRCs and covers; the loudness and waveform jobs ignore it)."""
     key, denied = _gate(name)
     if denied:
         return denied

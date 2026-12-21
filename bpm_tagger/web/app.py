@@ -21,6 +21,7 @@ from flask.sessions import SecureCookieSessionInterface
 from ..db import BPMDatabase
 from .api.activity import activity_bp
 from .api.auth import api_auth_bp
+from .api.bulk import bulk_bp
 from .api.grabber import grabber_bp
 from .api.images import images_bp
 from .api.listen import listen_bp
@@ -136,6 +137,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own library (step 5): view it, add and remove pool tracks.
     "api_library.api_library", "api_library.api_library_items",
     "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
+    # The filters' genre/decade menus, and "select every track this filter shows".
+    "api_tracks.api_library_facets", "api_tracks.api_track_paths",
+    # Rate, star or dislike many picked tracks at once (their own marks).
+    "api_bulk.api_tracks_bulk_mark",
     "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
     "api_lyrics.api_track_lyrics_get",
     "api_playlists.list_playlists", "api_playlists.playlist_tracks",
@@ -294,7 +299,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp):
+               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp, bulk_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install

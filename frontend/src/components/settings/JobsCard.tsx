@@ -5,7 +5,7 @@ import { Toggle } from "../Toggle";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, type Saved } from "./shared";
 
 /** Settings → Library & scanning → Scheduled jobs: run the bulk fills (lyrics,
- *  ISRCs, loudness, waveforms) by themselves (integrations/job_schedule.py), each
+ *  ISRCs, loudness, waveforms, covers) by themselves (integrations/job_schedule.py), each
  *  optionally at a set time, with its last and next run. */
 
 export type Job = {
@@ -28,12 +28,13 @@ const ENDED: Record<string, string> = {
   error: "failed", interrupted: "cut short by a restart",
 };
 /** The jobs that look things up online and remember what they didn't find. */
-const LOOKUPS = new Set(["lyrics-fill", "isrc-fill"]);
+const LOOKUPS = new Set(["lyrics-fill", "isrc-fill", "cover-fill"]);
 const ROWS: [string, string, string][] = [
   ["lyrics-fill", "Fetch missing lyrics", "From LRCLIB, stored the way Lyrics is set."],
   ["isrc-fill", "Fill missing ISRCs", "From Deezer and MusicBrainz. Only sure matches are written; unclear ones wait for you under ISRC."],
   ["loudness-fill", "Measure missing loudness", "Decodes each track here, so it is heavy on the CPU: a night-time slot suits it."],
   ["waveform-fill", "Fill missing waveforms", "Decodes each track here, like loudness."],
+  ["cover-fill", "Find missing covers", "Uses the album's folder image when there is one, else searches Deezer. Only clear matches are embedded; unclear ones wait for you under Covers."],
 ];
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });

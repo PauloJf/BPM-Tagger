@@ -392,6 +392,23 @@ class BPMTagger:
         self._finish_scan(counts, "scan_review", full_rescan=True)
         return counts
 
+    def reanalyze_paths(self, paths: list[str]) -> dict:
+        """Re-analyze the tracks picked on the Library page (locked ones are left
+        alone). Runs as a scan, so the scan card shows its progress."""
+        self._stop_event.clear()
+        self._pause_event.set()
+        self.progress.set_paused(False)
+
+        queue = [p for p in paths if os.path.exists(p)
+                 and not (self.db.get_track(p) or {}).get("locked")]
+        log.info("reanalyze: %d picked tracks queued for re-analysis", len(queue))
+
+        self.progress.start(len(queue))
+        counts = self._process_files_parallel(queue, force=True)
+        self.progress.finish()
+        self._finish_scan(counts, "reanalyze", full_rescan=True)
+        return counts
+
     def retry_errors(self) -> dict:
         """Re-analyze only tracks with status='error'."""
         self._stop_event.clear()

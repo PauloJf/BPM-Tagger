@@ -32,8 +32,18 @@ from ..state import _assert_in_music_dir, state
 log = logging.getLogger(__name__)
 
 # Library filters only the admin sees (the Tracks page hides them for members too).
+# Library-health filters are admin tools; "never played" and "stale" are for everyone.
 ADMIN_TRACK_FILTERS = frozenset({"review", "locked", "problems", "no_isrc", "unplaylisted", "deleted",
-                                 "orphan"})
+                                 "orphan", "no_art", "no_lyrics", "unsynced", "missing_tags", "no_bpm",
+                                 "no_loudness", "low_conf", "odd_length"})
+
+
+def _parse_facets(args) -> dict:
+    """?genre= and ?decade= (e.g. 1990): the Library page's genre and decade filters."""
+    genre = str(args.get("genre", "")).strip() or None
+    raw = str(args.get("decade", "")).strip()
+    decade = int(raw) // 10 * 10 if raw.isdigit() and 1000 <= int(raw) <= 2999 else None
+    return {"genre": genre, "decade": decade}
 
 tracks_bp = Blueprint("api_tracks", __name__)
 
@@ -875,6 +885,7 @@ def api_track_cover_put():
         # MIME sniffed from the actual bytes
         embed_cover(path, image, preserve_mtime=st.preserve_mtime)
         st.db.refresh_track_hash(path, get_file_hash(path))  # hash only; keep tags
+        st.db.set_has_cover([path], 1)
         return jsonify(ok=True)
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
@@ -923,7 +934,8 @@ def api_tracks():
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
                                         bpm_cadence=cadence, sort=sort,
                                         folder_id=_parse_folder(request.args),
-                                        scope=_library_filter(request.args))
+                                        scope=_library_filter(request.args),
+                                        **_parse_facets(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
     if session.get("role") in ("member", "admin"):
         # Step 5: members and the admin browse the whole pool; mark what is in
@@ -951,7 +963,18 @@ def api_tracks():
                    disliked_count=stats.get("disliked", 0),
                    unplaylisted_count=stats.get("unplaylisted", 0),
                    problems_count=stats.get("decode_problems", 0),
-                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0)
+                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0,
+                   # {no_art: n, no_lyrics: n, …}: the library-health filters' counts.
+                   health_counts={k: v for k, v in stats.get("health", {}).items()
+                                  if session.get("role") == "admin" or k not in ADMIN_TRACK_FILTERS})
+
+
+@tracks_bp.route("/api/library/facets")
+@login_required
+def api_library_facets():
+    """Genres and decades in the library, for the Library page's filter menus."""
+    st = state()
+    return jsonify(genres=st.db.list_genres(), decades=st.db.list_decades())
 
 
 @tracks_bp.route("/api/tracks/paths")
@@ -969,5 +992,6 @@ def api_track_paths():
     rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
                                  bpm_cadence=cadence, sort=_parse_sort(request.args),
                                  folder_id=_parse_folder(request.args),
-                                 scope=_library_filter(request.args))
+                                 scope=_library_filter(request.args),
+                                 **_parse_facets(request.args))
     return jsonify(tracks=rows, count=len(rows))

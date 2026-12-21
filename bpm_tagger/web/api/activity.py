@@ -15,9 +15,10 @@ activity_bp = Blueprint("api_activity", __name__)
 
 
 def _fills() -> list[dict]:
-    from ...integrations.bulk_fill import JOBS
+    from ...integrations.bulk_fill import JOBS, TASKS
     # "lyrics-fill" -> "lyrics": the ids the sidebar has always used.
-    fills = [(name.removesuffix("-fill"), job.activity, job.snapshot()) for name, job in JOBS.items()]
+    fills = [(name.removesuffix("-fill"), job.activity, job.snapshot())
+             for name, job in {**JOBS, **TASKS}.items()]
     return [{"id": key, "label": label, "done": int(f.get("done") or 0),
              "total": int(f.get("total") or 0) or None}     # None: still counting, show no bar
             for key, label, f in fills if f.get("running")]

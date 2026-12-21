@@ -146,6 +146,9 @@ export interface TracksPage {
   problems_count: number;
   // Songs in no account's library (admin only; 0 for everyone else).
   orphan_count?: number;
+  // The library-health and listening filters' counts ({no_art: 12, …}); members
+  // get the listening ones only.
+  health_counts?: Record<string, number>;
 }
 
 export interface AudioQuality {

@@ -127,13 +127,17 @@ class _DBBase:
             ("decode_warnings", "TEXT"),
             # Genre tag (all values, "; "-joined). Split per genre in track_genres.
             ("genre",          "TEXT"),
+            # Artwork, read with the tags: 1 embedded, 2 only a folder image
+            # (cover.jpg…), 0 none; NULL = not read yet.
+            ("has_cover",      "INTEGER"),
         ]:
             if col not in existing:
                 conn.execute(f"ALTER TABLE tracks ADD COLUMN {col} {coldef}")
-        if "genre" not in existing:
-            # Existing libraries were indexed before genres were read: forget the
-            # tag-index hashes so the next index_tags() pass re-reads every file's
-            # tags (a cheap metadata read, no audio decode) and fills them in.
+        if "genre" not in existing or "has_cover" not in existing:
+            # Existing libraries were indexed before genres (and later artwork)
+            # were read: forget the tag-index hashes so the next index_tags() pass
+            # re-reads every file's tags (a cheap metadata read, no audio decode)
+            # and fills them in.
             conn.execute("UPDATE tracks SET tags_indexed_hash = NULL")
         # Pre-v1.0.4 lock_track() didn't clear needs_review; fix stale rows.
         conn.execute(

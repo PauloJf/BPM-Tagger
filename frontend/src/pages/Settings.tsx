@@ -10,6 +10,7 @@ import { FoldersCard } from "../components/settings/FoldersCard";
 import { PlaybackCard, RatingsCard, RunCard } from "../components/settings/PlaybackCards";
 import { ApiKeysCard } from "../components/settings/ApiKeysCard";
 import { JobsCard } from "../components/settings/JobsCard";
+import { CoversCard } from "../components/settings/CoversCard";
 import { McpCard } from "../components/settings/McpCard";
 import { GrabberCard, ListenBrainzCard, NavidromeCard, NotificationsCard, SubsonicCard } from "../components/settings/IntegrationCards";
 import { DeletedCard, RestartCard, TrashCard, VersionCard } from "../components/settings/MaintenanceCards";
@@ -29,7 +30,7 @@ export const SETTINGS_GROUPS: { id: string; label: string; sections: [string, st
   ] },
   { id: "library", label: "Library & scanning", sections: [
     ["sec-folders", "Folders"], ["sec-library", "Library"], ["sec-scan", "Scan Behavior"], ["sec-mode", "Operating Mode"], ["sec-isrc", "ISRC"],
-    ["sec-jobs", "Scheduled jobs"],
+    ["sec-covers", "Covers"], ["sec-jobs", "Scheduled jobs"],
   ] },
   // Run first (the app's pillar), then how tracks are picked, then the player.
   { id: "playback", label: "Playback & Run", sections: [
@@ -53,7 +54,7 @@ const CARDS: Record<string, () => JSX.Element | null> = {
   "sec-appearance": AppearanceCard, "sec-artwork": ArtworkCard, "sec-lyrics": LyricsCard,
   "sec-run-access": PeopleCard, "sec-password": AdminSignInCard, "sec-2fa": TwoFactorCard,
   "sec-login-protection": LoginProtectionCard,
-  "sec-folders": FoldersCard, "sec-library": LibraryCard, "sec-scan": ScanCard, "sec-mode": ModeCard, "sec-isrc": IsrcCard, "sec-jobs": JobsCard,
+  "sec-folders": FoldersCard, "sec-library": LibraryCard, "sec-scan": ScanCard, "sec-mode": ModeCard, "sec-isrc": IsrcCard, "sec-covers": CoversCard, "sec-jobs": JobsCard,
   "sec-run": RunCard, "sec-ratings": RatingsCard, "sec-playback": PlaybackCard,
   "sec-navidrome": NavidromeCard, "sec-subsonic": SubsonicCard, "sec-listenbrainz": ListenBrainzCard,
   "sec-grabber": GrabberCard, "sec-ntfy": NotificationsCard, "sec-apikeys": ApiKeysCard, "sec-mcp": McpCard,

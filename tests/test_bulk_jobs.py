@@ -348,7 +348,7 @@ def test_jobs_api_runs_a_job_with_a_key(web, monkeypatch):
     _answers(monkeypatch, lambda t: ([], []))
     c = app.test_client()
     assert [j["name"] for j in c.get("/api/v1/jobs", headers=auth).get_json()["jobs"]] == [
-        "lyrics-fill", "isrc-fill", "loudness-fill", "waveform-fill"]
+        "lyrics-fill", "isrc-fill", "loudness-fill", "waveform-fill", "cover-fill"]
     r = c.post("/api/v1/jobs/isrc-fill", headers=auth)
     assert r.status_code == 202 and "Set-Cookie" not in r.headers
     _wait(bulk_fill.ISRCS)

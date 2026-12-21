@@ -66,7 +66,7 @@ describe("JobsCard", () => {
     expect((screen.getByLabelText("Look again for misses") as HTMLSelectElement).value).toBe("45");
     fireEvent.click(screen.getByText("Save Schedules"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/settings/jobs", {
-      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly", loudness_fill_schedule: "off", waveform_fill_schedule: "off",
+      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly", loudness_fill_schedule: "off", waveform_fill_schedule: "off", cover_fill_schedule: "off",
       fill_retry_days: 45, fill_notify: false }));
   });
 

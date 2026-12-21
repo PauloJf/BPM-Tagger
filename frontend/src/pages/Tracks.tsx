@@ -16,6 +16,7 @@ import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { useTitle } from "../hooks/useTitle";
 import PageHeader from "../components/PageHeader";
 import OrphanAssign from "../components/OrphanAssign";
+import BulkBar from "../components/BulkBar";
 import { usePlayer, type PlayerTrack } from "../lib/player";
 
 const STEPS = ["deeprhythm", "essentia", "librosa"];
@@ -92,6 +93,13 @@ export default function Tracks() {
   // Folder filter (step 3): shown only when the library has more than one folder.
   const folder = params.get("folder") || "";
   const library = params.get("library") || "";
+  const genre = params.get("genre") || "";
+  const decade = params.get("decade") || "";
+  const facetsQ = useQuery({
+    queryKey: ["library-facets"],
+    queryFn: () => api.get<{ genres: { name: string; count: number }[]; decades: { decade: number; count: number }[] }>("/api/library/facets"),
+    staleTime: 60_000,
+  });
   const foldersQ = useQuery({
     queryKey: ["folders"],
     queryFn: () => api.get<{ folders: { id: number; name: string; enabled?: boolean }[] }>("/api/folders"),
@@ -229,6 +237,17 @@ export default function Tracks() {
     });
   }
 
+  /** The genre and decade menus (?genre=, ?decade=). */
+  function setFacet(key: "genre" | "decade", v: string) {
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (v) p.set(key, v);
+      else p.delete(key);
+      p.set("page", "1");
+      return p;
+    });
+  }
+
   function setFilter(f: string) {
     setParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -249,6 +268,8 @@ export default function Tracks() {
     if (sort) sp.set("sort", sort);
     if (folder) sp.set("folder", folder);
     if (library) sp.set("library", library);
+    if (genre) sp.set("genre", genre);
+    if (decade) sp.set("decade", decade);
     const res = await api.get<{ tracks: { file_path: string; title: string | null; artist: string | null;
       loudness_lufs: number | null; disliked?: number | null }[] }>(
       `/api/tracks/paths?${sp.toString()}`);
@@ -297,6 +318,53 @@ export default function Tracks() {
   const data = tracksQ.data;
   const tracks = data?.tracks ?? [];
 
+  // Picking tracks to act on (BulkBar): rows ticked by hand, or "all" — every
+  // track the filter shows. A new filter, search or tempo starts over; paging
+  // keeps what was ticked.
+  const canPick = isAdmin || isMember;
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [allPicked, setAllPicked] = useState(false);
+  const viewKey = (() => {
+    const p = new URLSearchParams(params);
+    p.delete("page");
+    p.delete("per_page");
+    return p.toString();
+  })();
+  useEffect(() => { setPicked(new Set()); setAllPicked(false); }, [viewKey]);
+  function togglePicked(path: string) {
+    if (allPicked) {
+      // From "all" back to a hand-picked set: everything on this page but this one.
+      setAllPicked(false);
+      setPicked(new Set(tracks.map((t) => t.file_path).filter((p) => p !== path)));
+      return;
+    }
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }
+  const pageAllPicked = tracks.length > 0 && (allPicked || tracks.every((t) => picked.has(t.file_path)));
+  function togglePage() {
+    if (pageAllPicked) {
+      setAllPicked(false);
+      setPicked((prev) => {
+        const next = new Set(prev);
+        tracks.forEach((t) => next.delete(t.file_path));
+        return next;
+      });
+    } else {
+      setPicked((prev) => new Set([...prev, ...tracks.map((t) => t.file_path)]));
+    }
+  }
+  function stopPicking() {
+    setPicking(false);
+    setPicked(new Set());
+    setAllPicked(false);
+  }
+
   async function setRating(path: string, rating: number | null) {
     // Optimistic flip in the cache; the invalidate reconciles with the server.
     qc.setQueryData<TracksPage>(["tracks", search], (d) => d && {
@@ -338,7 +406,9 @@ export default function Tracks() {
   // thresholds and the library-health checks) live behind "More filters".
   interface Pill { key: string; label: string; count?: number }
   // Curation filters are admin tools (the server ignores them for other roles).
-  const ADMIN_ONLY = new Set(["review", "locked", "problems", "no_isrc", "unplaylisted", "orphan", "deleted"]);
+  const ADMIN_ONLY = new Set(["review", "locked", "problems", "no_isrc", "unplaylisted", "orphan", "deleted",
+    "no_art", "no_lyrics", "unsynced", "missing_tags", "no_bpm", "no_loudness", "low_conf", "odd_length"]);
+  const hc = data?.health_counts ?? {};
   const visible = (pl: Pill) => isAdmin || !ADMIN_ONLY.has(pl.key);
   const primaryPills: Pill[] = [
     { key: "", label: "All", count: data?.all_count },
@@ -355,6 +425,14 @@ export default function Tracks() {
     { key: "disliked", label: "Disliked", count: data?.disliked_count },
   ];
   const healthPills: Pill[] = [
+    { key: "no_art", label: "No artwork", count: hc.no_art },
+    { key: "no_lyrics", label: "No lyrics", count: hc.no_lyrics },
+    { key: "unsynced", label: "Unsynced lyrics", count: hc.unsynced },
+    { key: "missing_tags", label: "Missing tags", count: hc.missing_tags },
+    { key: "no_bpm", label: "No BPM", count: hc.no_bpm },
+    { key: "low_conf", label: "Low confidence", count: hc.low_conf },
+    { key: "no_loudness", label: "No loudness", count: hc.no_loudness },
+    { key: "odd_length", label: "Very short or long", count: hc.odd_length },
     { key: "locked", label: "Locked", count: data?.locked_count },
     { key: "problems", label: "Problems", count: data?.problems_count },
     { key: "no_isrc", label: "No ISRC", count: data?.no_isrc_count },
@@ -363,8 +441,12 @@ export default function Tracks() {
     { key: "orphan", label: "No owner", count: data?.orphan_count },
     { key: "deleted", label: "Deleted", count: data?.deleted_count },
   ].filter(visible);
+  const listeningPills: Pill[] = [
+    { key: "never_played", label: "Never played", count: hc.never_played },
+    { key: "stale", label: "Not played in 6 months" },
+  ];
   // When the active filter is one of the hidden ones, the More button says so.
-  const hiddenActive = [...ratingPills, ...healthPills].find((p) => p.key === filter);
+  const hiddenActive = [...ratingPills, ...listeningPills, ...healthPills].find((p) => p.key === filter);
 
   function pillButton(pl: Pill) {
     return (
@@ -437,6 +519,8 @@ export default function Tracks() {
             <div className="filter-more-panel" role="group" aria-label="More filters">
               <div className="filter-more-title">Rating</div>
               <div className="filter-more-chips">{ratingPills.map(pillButton)}</div>
+              <div className="filter-more-title">Listening</div>
+              <div className="filter-more-chips">{listeningPills.map(pillButton)}</div>
               {healthPills.length > 0 && <>
                 <div className="filter-more-title">Library health</div>
                 <div className="filter-more-chips">{healthPills.map(pillButton)}</div>
@@ -462,6 +546,17 @@ export default function Tracks() {
               }}
             />
           </div>
+          {canPick && (
+            <button
+              type="button"
+              className={"btn btn-sm " + (picking ? "btn-soft" : "btn-ghost")}
+              aria-pressed={picking}
+              title="Pick tracks to fill what they're missing, edit, rate or add to a playlist"
+              onClick={() => (picking ? stopPicking() : setPicking(true))}
+            >
+              {picking ? "Done" : "Select"}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-ghost btn-sm lib-filters-toggle"
@@ -475,7 +570,7 @@ export default function Tracks() {
         </div>
         <div className={"lib-adv-filters" + (filtersOpen ? " open" : "")}>
           <ArtToggle show={showArt} onToggle={toggleArt} />
-          {(q || bpm) && (
+          {(q || bpm || genre || decade) && (
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => {
@@ -485,6 +580,18 @@ export default function Tracks() {
             >
               Clear
             </button>
+          )}
+          {(facetsQ.data?.genres.length ?? 0) > 0 && (
+            <select aria-label="Genre" value={genre} onChange={(e) => setFacet("genre", e.target.value)} style={{ fontSize: 12, maxWidth: 180 }}>
+              <option value="">All genres</option>
+              {facetsQ.data!.genres.map((g) => <option key={g.name} value={g.name}>{g.name} ({g.count})</option>)}
+            </select>
+          )}
+          {(facetsQ.data?.decades.length ?? 0) > 0 && (
+            <select aria-label="Decade" value={decade} onChange={(e) => setFacet("decade", e.target.value)} style={{ fontSize: 12 }}>
+              <option value="">All years</option>
+              {facetsQ.data!.decades.map((d) => <option key={d.decade} value={String(d.decade)}>{d.decade}s ({d.count})</option>)}
+            </select>
           )}
           {folderOptions.length > 1 && (
             <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: 12 }}>
@@ -510,9 +617,35 @@ export default function Tracks() {
         />
       )}
 
+      {picking && (
+        <BulkBar
+          count={picked.size}
+          total={data?.total ?? 0}
+          allMatching={allPicked}
+          resolvePaths={async () => (allPicked ? (await fetchFilteredTracks()).map((t) => t.path) : [...picked])}
+          filter={filter}
+          isAdmin={isAdmin}
+          hasOwnLibrary={hasOwnLibrary}
+          onSelectAll={() => setAllPicked(true)}
+          onClear={() => { setPicked(new Set()); setAllPicked(false); }}
+          onDone={(started) => {
+            void qc.invalidateQueries({ queryKey: ["tracks"] });
+            void qc.invalidateQueries({ queryKey: ["library"] });
+            void qc.invalidateQueries({ queryKey: ["activity"] });
+            if (started) { setPicked(new Set()); setAllPicked(false); }
+          }}
+        />
+      )}
+
       <div className="tracks-table">
         <div className="tracks-header">
-          <span>Track</span>
+          {picking ? (
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <input type="checkbox" className="row-pick" aria-label="Pick every track on this page"
+                checked={pageAllPicked} onChange={togglePage} />
+              Track
+            </span>
+          ) : <span>Track</span>}
           <span style={{ textAlign: "right" }}>BPM</span>
           <span>Conf.</span>
           <button
@@ -554,8 +687,19 @@ export default function Tracks() {
               const meta = { path: t.file_path, title, artist: t.artist || "", bpm: t.bpm,
                 loudnessLufs: t.loudness_lufs };
               return (
-                <Link key={t.file_path} to={trackHref(t.file_path)} className={"tracks-row" + (flagged ? " flagged" : "")}>
+                <Link key={t.file_path} to={trackHref(t.file_path)}
+                  className={"tracks-row" + (flagged ? " flagged" : "") + (picking && (allPicked || picked.has(t.file_path)) ? " picked" : "")}>
                   <div className="col-track" style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10 }}>
+                    {picking && (
+                      <input
+                        type="checkbox"
+                        className="row-pick"
+                        aria-label={`Pick ${title}`}
+                        checked={allPicked || picked.has(t.file_path)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => togglePicked(t.file_path)}
+                      />
+                    )}
                     <button
                       className="row-play"
                       aria-label="Play"
