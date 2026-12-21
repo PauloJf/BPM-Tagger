@@ -26,6 +26,8 @@ Source & full docs: [github.com/PauloJf/BPM-Tagger](https://github.com/PauloJf/B
 | `full` | deeprhythm (CNN) + essentia + librosa | ~1.8 GB | Servers with spare RAM |
 | `beta` / `beta-full` | as `latest` / `full` | as above | Testing the next release early (see the GitHub pre-releases; back up `/data` first) |
 
+Every tag is built for **`linux/amd64` and `linux/arm64`** (Raspberry Pi 4/5, ARM servers). On arm64 essentia isn't included (no arm64 build exists), so `latest` uses librosa alone and `full` deeprhythm + librosa.
+
 ---
 
 ## Quick Start
