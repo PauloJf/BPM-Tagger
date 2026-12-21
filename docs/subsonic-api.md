@@ -19,6 +19,7 @@ Design notes and history are in [`plans/subsonic-api.md`](plans/subsonic-api.md)
 | `SUBSONIC_RUN_PLAYLISTS` | `true` | Expose each Run preset as a read-only playlist. |
 | `SUBSONIC_ARTIST_INFO` | `true` | Biography and similar artists for `getArtistInfo2` (online lookups, cached 24 h). |
 | `SUBSONIC_FETCH_LYRICS` | `false` | Look up lyrics a file doesn't have on LRCLIB when an app asks, and save them. |
+| `SUBSONIC_USER_MANAGEMENT` | `false` | Let the admin's Subsonic login create, change and delete accounts (`createUser`, `updateUser`, `deleteUser`, another account's `changePassword`). Off: a leaked admin app password can stream but not touch accounts. Also a toggle in **Settings → Subsonic API**. |
 | `UI_THREADS` | `0` (auto) | Server threads: 12, or 24 while the API is on. |
 
 In the app, choose **OpenSubsonic** (or Subsonic) as the server type, **not
@@ -106,7 +107,6 @@ carry OpenSubsonic fields: **`bpm`** (the detected tempo), `genres[]`, and
 | `tokenInfo` | OpenSubsonic: the username an API key belongs to (apps call it after an API-key login). |
 | `getOpenSubsonicExtensions` | The extensions above. |
 | `getMusicFolders` | One folder, id `1`. |
-| `getUser` | Your own user only; roles reflect the account (`adminRole`, `playlistRole` for the admin). |
 | `getScanStatus` | `scanning` + `count` (tracks visible to you). |
 | `startScan` | Admin. Starts BPM Tagger's own incremental scan (the web UI's Scan button). `fullScan=true` forces a re-analysis. |
 
@@ -125,6 +125,7 @@ carry OpenSubsonic fields: **`bpm`** (the detected tempo), `genres[]`, and
 | `getRandomSongs` | `size` ≤ 500, `fromYear`, `toYear`, `genre`. Analyzed tracks only, rating-weighted for the caller and skipping its own dislikes (see Ratings below). |
 | `search3` | `query` across title/artist/album; separate artist/album/song `*Count` / `*Offset`. **An empty query (or `""`) pages through everything**, the full-library sync some apps use. |
 | `search2` | Same as `search3`, legacy element name. |
+| `search` | Subsonic 1.x: `artist`, `album`, `title`, `any` (each a substring; all given ones must match), `newerThan` (ms since epoch, against when the track was analyzed), `count` ≤ 1000, `offset`. Returns `searchResult` with `totalHits` and `match`… songs. |
 | `getArtistInfo2` / `getArtistInfo` | `biography` (MusicBrainz → Wikidata → Wikipedia), `similarArtist`… (Deezer's related artists that are **in your library** and visible to you; `count` ≤ 100), and `small`/`medium`/`largeImageUrl` (the artist's Deezer photo, only when **Fetch artist images online** is on in Settings → Artwork, because apps load it straight from Deezer). Shares the web UI's 24 h cache. Waits up to 3 s for a lookup; a slower one finishes in the background for the next visit. Off with `SUBSONIC_ARTIST_INFO=false`. |
 | `getAlbumInfo2` / `getAlbumInfo` | Empty info. |
 | `getNowPlaying` | What connected apps are playing, from their now-playing scrobbles, or inferred from streams for apps that don't send them. |
@@ -154,6 +155,44 @@ carry OpenSubsonic fields: **`bpm`** (the detected tempo), `genres[]`, and
 | `getPlayQueue` | The saved queue: `entry`…, `current`, `position`, `changed`, `changedBy` (the app that saved it), `username`. No `playQueue` element when nothing is saved. |
 | `savePlayQueueByIndex` | OpenSubsonic `indexBasedQueue`: like `savePlayQueue`, but `currentIndex` names the current *position*, which stays right when a song is queued twice. |
 | `getPlayQueueByIndex` | The same saved queue with `currentIndex`. Both pairs read and write one queue per account. Songs deleted since are dropped, and the current position moves to the next surviving song. |
+
+### Bookmarks
+
+| Method | Notes |
+|---|---|
+| `createBookmark` | `id` (a song), `position` (ms), optional `comment`. One bookmark per song per account; saving again replaces it. |
+| `getBookmarks` | This account's bookmarks, newest first: `position`, `comment`, `created`, `changed`, `username`, `entry` (the song). Songs deleted since or outside a player's scope are left out. |
+| `deleteBookmark` | `id`. |
+
+### Internet radio
+
+The server only keeps the list of stations; apps play `streamUrl` straight from
+the station, so no audio passes through BPM Tagger. One list for every account.
+
+| Method | Notes |
+|---|---|
+| `getInternetRadioStations` | `id`, `name`, `streamUrl`, `homePageUrl`, sorted by name. Every account. |
+| `createInternetRadioStation` | Admin. `name`, `streamUrl`, optional `homepageUrl`. Addresses must be `http` or `https`. |
+| `updateInternetRadioStation` | Admin. `id` plus the same fields (all replaced). |
+| `deleteInternetRadioStation` | Admin. `id`. |
+
+### Users
+
+Accounts are the admin and the named accounts in **Settings → Users**. Subsonic
+passwords are separate from the web login (see Authentication), and a new password
+sent here follows the same rule as `p=`: https, a private network, or
+`SUBSONIC_ALLOW_PLAIN_PASSWORD`, otherwise error 42. `enc:` hex is accepted.
+Passwords need 8 characters and must differ from the admin's web password.
+
+| Method | Notes |
+|---|---|
+| `getUser` | Your own user; the admin may look up anyone. Roles reflect the account (`adminRole`, `playlistRole` for the admin). |
+| `getUsers` | Admin. The admin and every enabled account. |
+| `changePassword` | `username`, `password`. Changes the **Subsonic** password only, never the web login. Your own always works; another account's needs `SUBSONIC_USER_MANAGEMENT`. |
+| `createUser` | Admin, needs `SUBSONIC_USER_MANAGEMENT`. `username`, `password` (`email` and role flags are accepted and ignored). Creates a **member** (whole library, no admin tools); the password becomes both its web login and its Subsonic password. `adminRole=true` gives error 50: there is one admin. |
+| `updateUser` | Admin, needs `SUBSONIC_USER_MANAGEMENT`. `username` + optional `password` (Subsonic password). Role flags are ignored; the admin account can't be changed here. |
+| `deleteUser` | Admin, needs `SUBSONIC_USER_MANAGEMENT`. Deletes the account with its ratings, queue, bookmarks and credentials. Not the admin. |
+| `getAvatar` | `username`. A generated PNG: the initial on a colour stable per user (no uploaded avatars). |
 
 ### Lyrics
 
@@ -220,6 +259,6 @@ library-wide star, since album and artist browsing isn't per-account.
 ## Not implemented
 
 Any other method returns error `0` ("not supported by this server"). Notably:
-podcasts, internet radio, shares, jukebox control, chat, bookmarks, user management (`getUsers`,
-`createUser`…), video, rating albums or artists, and avatars. `getAlbumInfo2` returns no
-content yet.
+podcasts, shares, jukebox control, chat, HLS, video, and rating albums or artists.
+`getAlbumInfo2` returns no content yet. Shares are left out on purpose: each one is a
+public link that streams without a login.

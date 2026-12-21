@@ -122,6 +122,7 @@ Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around firs
 | `MCP_ENABLED` | `false` | Serve an MCP server at `/api/mcp` so Claude Code / Claude Desktop can search the library, compare detector BPMs, fix tempos and tags, rate and build playlists (API key with the `mcp` read or `mcp:write` scope from Settings → API keys; every edit has a dry run). The same tools are a plain REST API at `/api/v1/tools` for scripts. Also a toggle in Settings → Integrations → MCP & tools API |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
+| `SUBSONIC_USER_MANAGEMENT` | `false` | Let the admin's Subsonic login create, change and delete accounts from an app (off: web UI only) |
 | `LYRICS_FILL_SCHEDULE` / `ISRC_FILL_SCHEDULE` / `COVER_FILL_SCHEDULE` / `LOUDNESS_FILL_SCHEDULE` / `WAVEFORM_FILL_SCHEDULE` | `off` | Fill missing lyrics / ISRCs / covers / loudness / waveforms by itself: `off`, `daily`, `weekly` or `monthly`, optionally at a time in `TZ` (`daily 03:00`, `weekly mon 03:00`, `monthly 1 03:00`). Also in Settings, or start them from a script with a `jobs` API key (`/api/v1/jobs`) |
 | `FILL_RETRY_DAYS` | `30` | Scheduled runs look again at earlier misses after this many days (`0` = never) |
 | `FILL_NOTIFY` | `false` | ntfy summary after each scheduled run |

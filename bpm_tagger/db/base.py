@@ -601,6 +601,29 @@ class _DBBase:
                 changed_by    TEXT                     -- the app (Subsonic `c`)
             )
         """)
+        # Subsonic bookmarks: a saved position in one song, per account.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subsonic_bookmarks (
+                owner       TEXT NOT NULL,
+                track_id    INTEGER NOT NULL,
+                position_ms INTEGER NOT NULL DEFAULT 0,
+                comment     TEXT,
+                created_at  TEXT,
+                changed_at  TEXT,
+                PRIMARY KEY (owner, track_id)
+            )
+        """)
+        # Subsonic internet radio stations, shared by every account. The server
+        # only keeps the list: apps play stream_url straight from the station.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subsonic_radio_stations (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                name          TEXT NOT NULL,
+                stream_url    TEXT NOT NULL,
+                home_page_url TEXT,
+                created_at    TEXT
+            )
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS subsonic_meta (
                 key   TEXT PRIMARY KEY,

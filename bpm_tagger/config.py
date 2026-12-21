@@ -507,6 +507,9 @@ def build_config() -> dict:
         "subsonic_artist_info":       os.environ.get("SUBSONIC_ARTIST_INFO", "true").lower() == "true",
         # Expose each Run preset as a read-only "Run · <name>" playlist.
         "subsonic_run_playlists":     os.environ.get("SUBSONIC_RUN_PLAYLISTS", "true").lower() == "true",
+        # Let the admin's Subsonic credential create, change and delete accounts
+        # (createUser / updateUser / deleteUser). Off: a leaked admin key can't.
+        "subsonic_user_management":   os.environ.get("SUBSONIC_USER_MANAGEMENT", "false").lower() == "true",
         "index_tags":                 os.environ.get("INDEX_TAGS", "true").lower() == "true",
         # Chromaprint fingerprints link copies of one song (step 4); needs fpcalc.
         "fingerprint_enabled":        os.environ.get("FINGERPRINT_ENABLED", "true").lower() == "true",
