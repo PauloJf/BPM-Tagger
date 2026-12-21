@@ -543,7 +543,12 @@ def _playlist_or_404(st, who, raw: str) -> dict:
 
 def _playlist_view(st, who, row, names=None) -> dict:
     o = row.get("owner")
-    if o is None:
+    if who.playlists is not None and row.get("id") in who.playlists:
+        # A playlist-scoped player's assigned playlists are listed as its own,
+        # so apps show them under the user's playlists rather than "shared".
+        # Display only: they stay read-only (can_edit checks the real owner).
+        owner_name = who.username
+    elif o is None:
         from .auth import subsonic_username
         owner_name = subsonic_username()
     elif o == who.owner:
