@@ -160,6 +160,8 @@ Two image variants are published to Docker Hub:
 | `latest` _(default)_ | essentia + librosa | ~400 MB | slim, no PyTorch |
 | `full` | deeprhythm (CNN) + essentia + librosa | ~1.8 GB | with PyTorch CPU |
 
+**ARM64** (Raspberry Pi 4/5, Ampere and other ARM servers): every tag is published for both `linux/amd64` and `linux/arm64`, and Docker pulls the right one by itself. On arm64 essentia isn't included, because it ships no Linux arm64 build, so `latest` detects with librosa alone and `full` with deeprhythm + librosa. On a Pi, `full` is the better pick if it has the RAM.
+
 For the `full` image, peak RAM scales with workers:
 
 | `WORKERS` | Peak RAM |
@@ -876,7 +878,7 @@ Six Python BPM detection libraries were considered before choosing this stack. T
 - Produced by the Music Technology Group (MTG) at Universitat Pompeu Fabra — one of the leading MIR research labs; `RhythmExtractor2013(method="multifeature")` is a well-validated algorithm with a long publication record
 - Completely independent algorithmic approach from deeprhythm (no shared CNN, no shared feature extraction) — when both agree, confidence is genuinely high
 - Returns confidence-per-beat, making it a natural complement to librosa's beat-consistency score
-- Active maintenance (September 2024 beta release), pre-built manylinux wheels on PyPI — `pip install essentia` works cleanly inside Docker on Linux x86_64
+- Active maintenance (September 2024 beta release), pre-built manylinux wheels on PyPI — `pip install essentia` works cleanly inside Docker on Linux x86_64 (there's no Linux arm64 wheel, so the arm64 images go without it)
 - Requires 44 100 Hz audio — handled automatically via `EasyLoader`
 
 ### Why librosa (kept as third detector)

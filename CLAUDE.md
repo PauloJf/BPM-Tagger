@@ -146,6 +146,8 @@ Batches ntfy pushes: fires on `NTFY_BATCH_SIZE` tracks accumulated **or** `NTFY_
 
 `USE_DEEPRHYTHM` env var controls runtime usage (detector must also be present in the image).
 
+Both variants (and the betas) are multi-arch: `linux/amd64` + `linux/arm64`, built under QEMU in `docker-publish.yml` / `docker-beta.yml`. essentia has no Linux arm64 wheel, so the Dockerfile installs it wheels-only and arm64 images run without it. The frontend stage builds on `$BUILDPLATFORM` (the bundle is arch-independent).
+
 ---
 
 ## Key Commands
