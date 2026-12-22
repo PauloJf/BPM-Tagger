@@ -38,6 +38,7 @@
 - **Better on a phone.** The player bar's close button was pushed off the screen; the bar now fits, with more room for the title (time and waveform are on the full player, one tap away); small buttons, chips and filters are taller on touch screens; the Cadences presets are no longer cut off; long file paths wrap.
 - **The Run page fits narrower windows.** With the sidebar open on a laptop-sized window, the preset buttons ran under the queue.
 - **Titles instead of file names** at the top of a track's page and in BPM Review (the file name is still shown below), and a detector reading below 60 or above 200 BPM stays on the review scale instead of falling off its edge.
+- **The sidebar's Listen entry is now Run & Listen**, since it opens both and stays lit on either.
 - **Standalone servers stop mentioning Navidrome** under the logo, on About and on the Playlists page.
 - **Playlists load fast with a long history.** With 30,000 recorded plays on a 20,000-track library, the Playlists page took about 19 seconds to answer, and it asks every 10; it now takes well under a tenth of a second. The pace counts on Home came from the same query and are fixed with it.
 - Fixed: a member's smart playlist hid the songs the **admin** had disliked instead of their own, and hid them after counting its limit, so it could come up short. Smart playlists are also no longer rewritten every 15 minutes when nothing in them changed.
