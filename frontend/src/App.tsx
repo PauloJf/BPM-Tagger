@@ -1,34 +1,40 @@
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { consumeBootRestore, lastPage, rememberPage } from "./lib/lastPage";
+import { lazyPage, prefetchPages } from "./lib/lazyPage";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Nav, { PlayerNav, PlayerMobileBar } from "./components/Nav";
 import PlayerBar from "./components/PlayerBar";
 import InstallPingCard from "./components/InstallPingCard";
 import WhatsNew from "./components/WhatsNew";
 import Login from "./pages/Login";
-import Home from "./pages/Home";
-import Tracks from "./pages/Tracks";
-import TrackDetail from "./pages/TrackDetail";
-import TrackCompare from "./pages/TrackCompare";
-import Duplicates from "./pages/Duplicates";
-import Artist from "./pages/Artist";
-import Artists from "./pages/Artists";
-import Album from "./pages/Album";
-import Albums from "./pages/Albums";
-import Playlists from "./pages/Playlists";
-import PlaylistDetail from "./pages/PlaylistDetail";
-import PlaylistDiff from "./pages/PlaylistDiff";
-import Review from "./pages/Review";
 import Run from "./pages/Run";
 import Listen from "./pages/Listen";
 import Player from "./pages/Player";
-import Cadence from "./pages/Cadence";
-import Stats from "./pages/Stats";
-import Settings from "./pages/Settings";
-import About from "./pages/About";
-import Account from "./pages/Account";
 import PlayerAbout from "./pages/PlayerAbout";
+
+// Loaded on demand, then in the background once the app is idle (prefetchPages).
+// The players above ship with the app: someone out on a run may have no signal
+// by the time they open one.
+const Home = lazyPage(() => import("./pages/Home"));
+const Tracks = lazyPage(() => import("./pages/Tracks"));
+const TrackDetail = lazyPage(() => import("./pages/TrackDetail"));
+const TrackCompare = lazyPage(() => import("./pages/TrackCompare"));
+const Duplicates = lazyPage(() => import("./pages/Duplicates"));
+const Artist = lazyPage(() => import("./pages/Artist"));
+const Artists = lazyPage(() => import("./pages/Artists"));
+const Album = lazyPage(() => import("./pages/Album"));
+const Albums = lazyPage(() => import("./pages/Albums"));
+const Playlists = lazyPage(() => import("./pages/Playlists"));
+const PlaylistDetail = lazyPage(() => import("./pages/PlaylistDetail"));
+const PlaylistDiff = lazyPage(() => import("./pages/PlaylistDiff"));
+const Review = lazyPage(() => import("./pages/Review"));
+const Cadence = lazyPage(() => import("./pages/Cadence"));
+const Stats = lazyPage(() => import("./pages/Stats"));
+const Settings = lazyPage(() => import("./pages/Settings"));
+const About = lazyPage(() => import("./pages/About"));
+const Account = lazyPage(() => import("./pages/Account"));
 
 // The installed PWA always launches at its start_url (/run) — bounce that one
 // entry to the last page the user had open (see lib/lastPage.ts; browser tabs
@@ -52,11 +58,18 @@ function Layout({ children }: { children: React.ReactNode }) {
   // one-screen mobile layout is budgeted against.
   const pathname = useLocation().pathname;
   const ownTransport = pathname === "/run" || pathname === "/listen";
+  useEffect(() => prefetchPages(), []);
   return (
     <>
       <Nav />
       <div className="app-main">
-        <div className={"container page-enter" + (ownTransport ? " container--run" : "")}>{children}</div>
+        <div className={"container page-enter" + (ownTransport ? " container--run" : "")}>
+          {/* A page that fails (or whose code can't be fetched) leaves the
+              navigation and whatever is playing alone. */}
+          <ErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<PageLoader />}>{children}</Suspense>
+          </ErrorBoundary>
+        </div>
       </div>
       {!ownTransport && <PlayerBar />}
       <InstallPingCard />
@@ -103,6 +116,14 @@ function PlayerLayout() {
         </div>
       </div>
     </>
+  );
+}
+
+function PageLoader() {
+  return (
+    <div role="status" style={{ padding: "64px 0", textAlign: "center", color: "var(--muted)", fontFamily: "var(--mono)", fontSize: 13 }}>
+      Loading…
+    </div>
   );
 }
 

@@ -287,7 +287,8 @@ def test_jobs_api_runs_a_job_with_a_key(web, monkeypatch):
     _add(st.db, "a")
     _answers(monkeypatch, lambda t: ([], []))
     c = app.test_client()
-    assert [j["name"] for j in c.get("/api/v1/jobs", headers=auth).get_json()["jobs"]] == ["lyrics-fill", "isrc-fill"]
+    assert [j["name"] for j in c.get("/api/v1/jobs", headers=auth).get_json()["jobs"]] == [
+        "lyrics-fill", "isrc-fill", "loudness-fill", "waveform-fill"]
     r = c.post("/api/v1/jobs/isrc-fill", headers=auth)
     assert r.status_code == 202 and "Set-Cookie" not in r.headers
     _wait(bulk_fill.ISRCS)
@@ -363,3 +364,35 @@ def test_fetching_lyrics_during_an_outage_marks_nothing(web, monkeypatch):
     r = admin.post("/api/track/lyrics/fetch", json={"file_path": path}, headers=csrf).get_json()
     assert r["ok"] is False and "didn't answer" in r["error"]
     assert st.db.get_track(path)["lyrics_status"] is None
+
+
+# ── the jobs that decode audio (loudness, waveforms) ─────────────────────────
+
+def test_loudness_and_waveforms_run_as_jobs(db, monkeypatch):
+    paths = [_add(db, n) for n in ("tag", "measure", "broken")]
+    loud = {paths[0]: (-14.0, "tag"), paths[1]: (-9.0, "measured"), paths[2]: (None, None)}
+    monkeypatch.setattr(bulk_fill, "analyze_loudness", lambda p: loud[p])
+    monkeypatch.setattr(bulk_fill, "compute_waveform_peaks",
+                        lambda p: None if p == paths[2] else '{"peaks": [1]}')
+    s = _run(bulk_fill.LOUDNESS, db)
+    assert (s["total"], s["done"], s["measured"], s["tagged"], s["failed"]) == (3, 3, 1, 1, 1)
+    s = _run(bulk_fill.WAVEFORMS, db)
+    assert (s["total"], s["filled"], s["failed"]) == (3, 2, 1)
+    # Only the file that failed is left for the next run.
+    assert _run(bulk_fill.LOUDNESS, db)["total"] == _run(bulk_fill.WAVEFORMS, db)["total"] == 1
+    assert db.get_job_state("loudness-fill")["result"]["failed"] == 1
+
+
+def test_a_failing_file_never_stops_a_local_job(db, monkeypatch):
+    for i in range(bulk_fill.MAX_FAILURES + 3):
+        _add(db, str(i))
+    monkeypatch.setattr(bulk_fill, "analyze_loudness", lambda p: (None, None))
+    assert _run(bulk_fill.LOUDNESS, db)["done"] == bulk_fill.MAX_FAILURES + 3
+
+
+def test_the_scheduler_starts_the_audio_jobs(db, monkeypatch):
+    monkeypatch.setattr(bulk_fill, "compute_waveform_peaks", lambda p: None)
+    sched = job_schedule.JobScheduler(db, {"waveform_fill_schedule": "weekly"})
+    assert sched.tick() == ["waveform-fill"]
+    _wait(bulk_fill.WAVEFORMS)
+    assert sched.tick() == []

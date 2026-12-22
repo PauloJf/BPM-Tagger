@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../lib/auth";
+import { useProgress } from "../hooks/useScan";
 import { api } from "../lib/api";
 import { basename, parentName } from "../lib/paths";
 import type { Progress, TracksPage } from "../lib/types";
@@ -272,12 +273,7 @@ export default function Tracks() {
   });
 
   // Scan progress banner + live table refresh while scanning.
-  const progressQ = useQuery({
-    queryKey: ["progress"],
-    queryFn: () => api.get<Progress>("/api/progress"),
-    refetchInterval: 1500,
-  });
-  const prog = progressQ.data;
+  const prog = useProgress().data;
   const lastFileRef = useRef("");
   const wasScanningRef = useRef(false);
   useEffect(() => {

@@ -23,7 +23,8 @@ from .. import playlist_access as access
 from ..state import _assert_in_music_dir
 from . import ids, views
 from .dirs import dir_index, library_roots, real_dir
-from . import artist_info, covers, lyrics_fetch, transcode
+from .. import covers
+from . import artist_info, lyrics_fetch, transcode
 from .activity import registry as activity
 from .envelope import E_GENERIC, E_MISSING_PARAM, E_NOT_AUTHORIZED, E_NOT_FOUND, SubsonicError, ok
 
@@ -920,39 +921,23 @@ def _cover_candidates(st, who, cid: str) -> list:
     return []
 
 
-def _artist_photo(st, name: str):
-    """The artist's own image, if there is one locally — the same order the web
-    UI uses: a custom pick → artist.jpg beside the music → the downloaded cache.
-    (Online lookups stay the web UI's job; this never goes to the network.)"""
-    from ..api.tracks import _ARTIST_IMG_NAMES, _artist_image_cache
-    _dir, custom, cached, _miss = _artist_image_cache(name)
-    if os.path.isfile(custom):
-        return custom
-    seen = set()
-    for t in st.db.get_artist_tracks(name)[:50]:
-        d = os.path.dirname(t["file_path"])
-        for folder in (d, os.path.dirname(d)):
-            if folder in seen:
-                continue
-            seen.add(folder)
-            for fname in _ARTIST_IMG_NAMES:
-                p = os.path.join(folder, fname)
-                if os.path.isfile(p):
-                    return p
-    return cached if os.path.isfile(cached) else None
+def _cover_response(cover):
+    cache = "private, max-age=86400" if cover.final else "private, no-cache"
+    return Response(cover.data, mimetype=cover.mime, headers={"Cache-Control": cache})
 
 
 def get_cover_art(st, who):
     """Cached, capped cover rendering — see covers.py for why it matters."""
     cid = _req("id")
     if cid.startswith("ar-"):
+        from ..api.tracks import local_artist_photo
         row = artists_index.by_id(st.db, who.scope, cid)
-        photo = _artist_photo(st, row["name"]) if row else None
+        # Local photos only: online lookups stay the web UI's job.
+        photo = local_artist_photo(row["name"]) if row else None
         if photo:
             cover = covers.image_file(st.config, photo, _opt_int("size"))
             if cover:
-                return Response(cover[0], mimetype=cover[1],
-                                headers={"Cache-Control": "private, max-age=86400"})
+                return _cover_response(cover)
     tracks = _cover_candidates(st, who, cid)
     for t in tracks:
         _assert_in_music_dir(t["file_path"])
@@ -960,8 +945,7 @@ def get_cover_art(st, who):
     if cover is None:
         # Spec: 404 with no body is what clients expect for "no art".
         return Response(status=404)
-    data, mime = cover
-    return Response(data, mimetype=mime, headers={"Cache-Control": "private, max-age=86400"})
+    return _cover_response(cover)
 
 
 # ── Annotation ────────────────────────────────────────────────────────────────

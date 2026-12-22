@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { coverSrc } from "../lib/cover";
 
 // path -> "r, g, b" (average cover color) | null (no cover / extraction failed).
 // Module-level cache: covers rarely change mid-session, so a revisited track
@@ -54,7 +55,7 @@ function useCoverColor(path: string | null): string | null {
       colorCache.set(path, null);
       setColor(null);
     };
-    img.src = `/api/track/cover?path=${encodeURIComponent(path)}`;
+    img.src = coverSrc(path, 32);
     return () => { cancelled = true; };
   }, [path]);
 

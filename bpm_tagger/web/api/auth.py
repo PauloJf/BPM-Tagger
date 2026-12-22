@@ -22,13 +22,19 @@ log = logging.getLogger(__name__)
 api_auth_bp = Blueprint("api_auth", __name__)
 
 
+# Longest username looked at: a login attempt's name is kept as a lockout key.
+MAX_USERNAME = 256
+
+
 @api_auth_bp.route("/api/login", methods=["POST"])
 def api_login():
     """Authenticate via JSON. Reuses the same lockout counters as the form login."""
     st = state()
-    data = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        data = {}
     password = data.get("password", "")
-    username = str(data.get("username", "") or "").strip()
+    username = str(data.get("username", "") or "").strip()[:MAX_USERNAME]
     ip = request.remote_addr or "unknown"
     # Does this attempt name the admin account (optional UI_USERNAME)? When it
     # does, the username is just an identifier for the same admin credential —
@@ -214,7 +220,7 @@ def api_me():
     # is a locked-down kiosk and never sees them.
     if is_admin and st.db is not None:
         try:
-            resp["review_count"] = st.db.get_stats().get("needs_review", 0)
+            resp["review_count"] = st.db.count_needs_review()
         except Exception:
             resp["review_count"] = 0
     else:

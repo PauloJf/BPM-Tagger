@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { artistImageSrc, coverSrc } from "../lib/cover";
 
 const ART_KEY = "bpmtagger.showArtwork";
 
@@ -42,7 +43,7 @@ export function ArtistImage({ name, fallbackPath, size, style, v }: { name: stri
   return (
     <img
       className="art-thumb art-thumb--round"
-      src={`/api/artist/image?name=${encodeURIComponent(name)}${v ? `&v=${v}` : ""}`}
+      src={artistImageSrc(name, size, v)}
       alt=""
       loading="lazy"
       style={{ width: size, height: size, ...style }}
@@ -123,7 +124,7 @@ export function Cover({ path, size, round, style, v }: { path: string; size: num
   return (
     <img
       className={cls}
-      src={`/api/track/cover?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ""}`}
+      src={coverSrc(path, size, v)}
       alt=""
       loading="lazy"
       style={box}

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Optional
 from watchdog.observers import Observer
 
 from .. import hooks
-from ..bpm.loudness import analyze_loudness
+from ..bpm.loudness import analyze_loudness, shared_decode
 from ..bpm.pipeline import ScanProgress, detect_bpm
 from ..bpm.tags import get_file_hash, write_bpm_tag
 from ..bpm.waveform import compute_waveform_peaks
@@ -94,18 +94,23 @@ class BPMTagger:
                 # and re-analyzes an already-tagged file.
                 file_hash = get_file_hash(file_path)
 
-            # Compute waveform while the file is still warm in the OS page cache —
-            # only when something will show it (COMPUTE_WAVEFORMS; auto = UI on).
-            # Skipped rows stay NULL: the UI recomputes on demand, and the upsert's
-            # COALESCE never wipes peaks a previous scan stored.
-            waveform_peaks = (compute_waveform_peaks(file_path)
-                              if waveforms_enabled(self.config) else None)
-
-            # Same rationale — and an existing ReplayGain tag short-circuits the
-            # decode entirely, so most already-tagged libraries pay nothing here.
+            # Loudness, while the file is still warm in the OS page cache. An
+            # existing ReplayGain tag short-circuits the decode entirely, so most
+            # already-tagged libraries pay nothing here.
+            audio = shared_decode(file_path)
             lufs = source = None
             if self.config.get("measure_loudness", True):
-                lufs, source = analyze_loudness(file_path)
+                lufs, source = analyze_loudness(file_path, audio=audio)
+
+            # The waveform, only when something will show it (COMPUTE_WAVEFORMS;
+            # auto = UI on), from the audio decoded above if it was.
+            # Skipped rows stay NULL: the UI recomputes on demand, and the upsert's
+            # COALESCE never wipes peaks a previous scan stored.
+            waveform_peaks = None
+            if waveforms_enabled(self.config):
+                waveform_peaks = (compute_waveform_peaks(file_path, audio=audio) if audio.loaded
+                                  else compute_waveform_peaks(file_path))
+            del audio       # tens of MB per file; the rest doesn't need it
 
             # Empty when clean — never store the literal "[]" (see the "problems"
             # filter/count, which key off NULL rather than parsing empty arrays).

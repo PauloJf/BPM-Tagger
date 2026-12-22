@@ -28,9 +28,17 @@ _UNATTRIBUTED = "unattributed"
 @stats_bp.route("/api/stats")
 @login_required
 def api_stats():
+    """Everything the Stats page shows. Two callers need one slice of it:
+    ``?part=summary`` (the library counts, for Home) and ``?part=bpm`` (the tempo
+    histogram, for the library's tempo filter)."""
     st = state()
     try:
+        part = request.args.get("part")
+        if part == "bpm":
+            return jsonify(bpm_distribution=st.db.get_bpm_distribution())
         summary = st.db.get_stats()
+        if part == "summary":
+            return jsonify(summary=summary)
         run = st.db.get_run_stats()
         # One extra row per leaderboard tells the UI whether Show more applies,
         # without a separate COUNT query.

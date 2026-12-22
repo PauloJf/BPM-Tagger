@@ -15,6 +15,7 @@ from ...integrations import bulk_fill
 from ...integrations.lrclib import LookupFailed, fetch_lyrics
 from ..auth import _check_csrf, login_required
 from ..state import _assert_in_music_dir, state
+from .jobs import add_fill_routes
 
 log = logging.getLogger(__name__)
 
@@ -106,27 +107,4 @@ def api_track_lyrics_put():
 
 # ── Bulk lyrics fill (background job: integrations/bulk_fill.py) ─────────────
 
-@lyrics_bp.route("/api/lyrics/fill/start", methods=["POST"])
-@login_required
-def api_lyrics_fill_start():
-    _check_csrf()
-    st = state()
-    retry = bool((request.get_json(force=True, silent=True) or {}).get("retry_not_found"))
-    if not bulk_fill.LYRICS.start(st.db, st.config, retry_not_found=retry):
-        return jsonify(ok=False, error="already_running"), 409
-    return jsonify(ok=True)
-
-
-@lyrics_bp.route("/api/lyrics/fill/cancel", methods=["POST"])
-@login_required
-def api_lyrics_fill_cancel():
-    _check_csrf()
-    bulk_fill.LYRICS.cancel()
-    return jsonify(ok=True)
-
-
-@lyrics_bp.route("/api/lyrics/fill/status")
-@login_required
-def api_lyrics_fill_status():
-    s = bulk_fill.LYRICS.snapshot()
-    return jsonify({k: s[k] for k in ("running", "total", "done", "filled", "not_found", "failed")})
+add_fill_routes(lyrics_bp, "lyrics", bulk_fill.LYRICS)

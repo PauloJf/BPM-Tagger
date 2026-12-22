@@ -24,9 +24,9 @@ def _start_periodic_sync(config, tagger):
 
 
 def _start_job_schedules(config, tagger):
-    """Launch the bulk-job schedules (missing lyrics / ISRCs), if any is set. Called
+    """Launch the bulk-job schedules (missing lyrics, ISRCs…), if any is set. Called
     once the first scan is done, so new tracks are indexed before a job looks."""
-    if all((config.get(k) or "off") == "off" for k in ("lyrics_fill_schedule", "isrc_fill_schedule")):
+    if all((v or "off") == "off" for k, v in config.items() if k.endswith("_fill_schedule")):
         return
     from .integrations.job_schedule import ensure_started
     ensure_started(tagger.db, config)

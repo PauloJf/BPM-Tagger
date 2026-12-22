@@ -44,6 +44,10 @@ class _DBBase:
         # connection, so it must be set on every connect. Schema setup/migration
         # deliberately turns it OFF (see _init_db).
         conn.execute("PRAGMA foreign_keys=ON")
+        # In WAL mode NORMAL cannot corrupt the database: only a power cut can
+        # lose the last commits, and it skips an fsync per write (a scan makes
+        # several per track, which is what a NAS disk is slowest at).
+        conn.execute("PRAGMA synchronous=NORMAL")
         return conn
 
     def _init_db(self):
@@ -73,9 +77,10 @@ class _DBBase:
                     locked         INTEGER DEFAULT 0
                 )
             """)
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_path    ON tracks(file_path)")
+            # file_path is UNIQUE, so SQLite already indexes it; older versions
+            # kept a second, identical index up to date on every write.
+            conn.execute("DROP INDEX IF EXISTS idx_path")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_status  ON tracks(status)")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_review  ON tracks(needs_review)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_locked  ON tracks(locked)")
             self._migrate(conn)
             conn.commit()
@@ -84,6 +89,7 @@ class _DBBase:
         """Add columns/tables that may be absent in older databases. Additive only."""
         existing = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
         for col, coldef in [
+            ("analyzed_at",    "TEXT"),
             ("bpm_dr",         "REAL"),
             ("bpm_es",         "REAL"),
             ("bpm_lb",         "REAL"),
@@ -139,6 +145,14 @@ class _DBBase:
         conn.execute(
             "UPDATE tracks SET needs_review = 0 WHERE locked = 1 AND needs_review = 1"
         )
+        # The default Tracks order (newest analyzed first), the review counter shown
+        # on every page load (answered from the index alone; it replaces the
+        # single-column idx_review), and the album page.
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_analyzed ON tracks(analyzed_at)")
+        conn.execute("DROP INDEX IF EXISTS idx_review")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_review "
+                     "ON tracks(needs_review, status, locked, reviewed)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_norm ON tracks(norm_artist, norm_title)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_isrc ON tracks(isrc)")
         # Exact grabbed-track identity: library_match matches a grabbed file back
@@ -177,6 +191,11 @@ class _DBBase:
         create_api_keys_schema(conn)
         create_account_settings_schema(conn)
         create_jobs_schema(conn)
+        # What the listings select: every column except the waveform (~2 KB of
+        # JSON per row that no list shows; /api/waveform serves it).
+        self._track_list_cols = ", ".join(
+            f"tracks.{row[1]}" for row in conn.execute("PRAGMA table_info(tracks)")
+            if row[1] != "waveform_peaks")
         self._fix_normalize_artist_word_boundary_bug(conn)
 
         # Orphan sweep: DBs created before FK enforcement have no ON DELETE CASCADE.

@@ -4,8 +4,8 @@ import { api } from "../../lib/api";
 import { Toggle } from "../Toggle";
 import { SaveButton, fieldLabel, readers, useSaveSection, useSettings, type Saved } from "./shared";
 
-/** Settings → Library & scanning → Scheduled jobs: run the lyrics and ISRC bulk
- *  fills by themselves (integrations/job_schedule.py), with each one's last and
+/** Settings → Library & scanning → Scheduled jobs: run the bulk fills
+ *  by themselves (integrations/job_schedule.py), with each one's last and
  *  next run. */
 
 export type Job = {
@@ -13,7 +13,7 @@ export type Job = {
   progress: { total: number; done: number };
   last_run: {
     started_at: string; finished_at: string | null; started_by: string; status: string;
-    result: { total: number; filled: number; not_found: number; ambiguous: number; failed: number } | null;
+    result: ({ total: number } & Partial<Record<string, number>>) | null;
   } | null;
 };
 
@@ -23,6 +23,20 @@ const ENDED: Record<string, string> = {
   cancelled: "cancelled", stopped: "stopped, the service wasn't answering",
   error: "failed", interrupted: "cut short by a restart",
 };
+
+// What a job counts, in the order it is told; the ones marked are worth a zero.
+const OUTCOMES: [key: string, text: string, always?: boolean][] = [
+  ["filled", "filled", true], ["measured", "measured", true], ["tagged", "read from tags"],
+  ["not_found", "not found", true], ["ambiguous", "to review"], ["failed", "failed"],
+];
+
+/** The jobs, in order. ``lookup``: it asks a service, so it can miss. */
+const ROWS = [
+  { name: "lyrics-fill", key: "lyrics_fill_schedule", lookup: true, label: "Fetch missing lyrics", hint: "From LRCLIB, stored the way Lyrics is set." },
+  { name: "isrc-fill", key: "isrc_fill_schedule", lookup: true, label: "Fill missing ISRCs", hint: "From Deezer and MusicBrainz. Only sure matches are written; unclear ones wait for you under ISRC." },
+  { name: "loudness-fill", key: "loudness_fill_schedule", lookup: false, label: "Measure missing loudness", hint: "For songs scanned while Measure loudness was off." },
+  { name: "waveform-fill", key: "waveform_fill_schedule", lookup: false, label: "Build missing waveforms", hint: "For songs scanned without them." },
+];
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
@@ -35,8 +49,7 @@ export function jobSummary(job: Job, now = Date.now()): string {
   } else if (last) {
     const r = last.result;
     const counts = !r ? "" : r.total === 0 ? "nothing to do"
-      : [`${r.filled} filled`, `${r.not_found} not found`, r.ambiguous ? `${r.ambiguous} to review` : "",
-         r.failed ? `${r.failed} failed` : ""].filter(Boolean).join(", ");
+      : OUTCOMES.filter(([k, , always]) => r[k] !== undefined && (always || r[k])).map(([k, text]) => `${r[k]} ${text}`).join(", ");
     const ended = ENDED[last.status];
     const detail = [ended, counts].filter(Boolean).join("; ");
     parts.push(`Last run ${when(last.started_at)}${detail ? `: ${detail}` : ""}.`);
@@ -53,12 +66,12 @@ export function JobsCard() {
   const qc = useQueryClient();
   const { cfg } = useSettings();
   const saveSection = useSaveSection();
-  const [form, setForm] = useState({ lyrics: "off", isrc: "off", retryDays: 30, notify: false });
+  const [form, setForm] = useState({ schedules: {} as Record<string, string>, retryDays: 30, notify: false });
   const [saved, setSaved] = useState<Saved>("");
   useEffect(() => {
     if (!cfg) return;
     const { s, n, b } = readers(cfg);
-    setForm({ lyrics: s("lyrics_fill_schedule", "off"), isrc: s("isrc_fill_schedule", "off"),
+    setForm({ schedules: Object.fromEntries(ROWS.map((r) => [r.key, s(r.key, "off")])),
               retryDays: n("fill_retry_days", 30), notify: b("fill_notify", false) });
   }, [cfg]);
   const jobsQ = useQuery({
@@ -70,19 +83,20 @@ export function JobsCard() {
 
   async function save() {
     await saveSection("/api/settings/jobs", {
-      lyrics_fill_schedule: form.lyrics, isrc_fill_schedule: form.isrc,
+      ...form.schedules,
       fill_retry_days: form.retryDays, fill_notify: form.notify,
     }, setSaved);
     qc.invalidateQueries({ queryKey: ["jobs"] });
   }
 
-  const row = (name: string, label: string, hint: string, value: string, set: (v: string) => void) => {
+  const row = ({ name, key, label, hint }: (typeof ROWS)[number]) => {
     const j = job(name);
     return (
-      <div className="field-row">
+      <div className="field-row" key={name}>
         {fieldLabel(label, hint)}
         <div>
-          <select aria-label={label} value={value} onChange={(e) => set(e.target.value)}>
+          <select aria-label={label} value={form.schedules[key] ?? "off"}
+            onChange={(e) => setForm({ ...form, schedules: { ...form.schedules, [key]: e.target.value } })}>
             {SCHEDULES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
           </select>
           {j && <p data-testid={`job-${name}`} style={{ fontSize: 12, color: "var(--muted)", margin: "6px 0 0", lineHeight: 1.5 }}>{jobSummary(j)}</p>}
@@ -90,7 +104,8 @@ export function JobsCard() {
       </div>
     );
   };
-  const scheduled = form.lyrics !== "off" || form.isrc !== "off";
+  const isOn = (r: (typeof ROWS)[number]) => (form.schedules[r.key] ?? "off") !== "off";
+  const scheduled = ROWS.some(isOn);
   const ntfyReady = Boolean(cfg?.ntfy_url && cfg?.ntfy_topic);
   // An env var can hold any number of days: keep it selectable.
   const days: (readonly [number, string])[] = RETRY_DAYS.some(([d]) => d === form.retryDays)
@@ -108,21 +123,20 @@ export function JobsCard() {
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="settings-fields">
-          {row("lyrics-fill", "Fetch missing lyrics", "From LRCLIB, stored the way Lyrics is set.", form.lyrics, (v) => setForm({ ...form, lyrics: v }))}
-          {row("isrc-fill", "Fill missing ISRCs", "From Deezer and MusicBrainz. Only sure matches are written; unclear ones wait for you under ISRC.", form.isrc, (v) => setForm({ ...form, isrc: v }))}
+          {ROWS.map(row)}
+          {ROWS.some((r) => r.lookup && isOn(r)) && (
+            <div className="field-row">
+              {fieldLabel("Look again for misses", "When a scheduled run tries again for tracks nothing was found for.")}
+              <select aria-label="Look again for misses" value={form.retryDays} onChange={(e) => setForm({ ...form, retryDays: Number(e.target.value) })}>
+                {days.map(([d, text]) => <option key={d} value={d}>{text}</option>)}
+              </select>
+            </div>
+          )}
           {scheduled && (
-            <>
-              <div className="field-row">
-                {fieldLabel("Look again for misses", "When a scheduled run tries again for tracks nothing was found for.")}
-                <select aria-label="Look again for misses" value={form.retryDays} onChange={(e) => setForm({ ...form, retryDays: Number(e.target.value) })}>
-                  {days.map(([d, text]) => <option key={d} value={d}>{text}</option>)}
-                </select>
-              </div>
-              <div className="field-row">
-                {fieldLabel("Send a summary", ntfyReady ? "An ntfy notification after each scheduled run that had something to do." : "Needs ntfy set up under Integrations → Notifications.")}
-                <Toggle on={form.notify} onChange={(v) => setForm({ ...form, notify: v })} label="Send a summary" />
-              </div>
-            </>
+            <div className="field-row">
+              {fieldLabel("Send a summary", ntfyReady ? "An ntfy notification after each scheduled run that had something to do." : "Needs ntfy set up under Integrations → Notifications.")}
+              <Toggle on={form.notify} onChange={(v) => setForm({ ...form, notify: v })} label="Send a summary" />
+            </div>
           )}
           <div>
             <SaveButton state={saved} label="Save Schedules" />

@@ -36,7 +36,7 @@ export default function Home() {
   const readinessQ = useRunReadiness();
   const statsQ = useQuery({
     queryKey: ["stats", "home"],
-    queryFn: () => api.get<StatsSummary>("/api/stats"),
+    queryFn: () => api.get<StatsSummary>("/api/stats?part=summary"),
     staleTime: 30_000,
     retry: false,
   });

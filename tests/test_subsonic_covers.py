@@ -1,4 +1,4 @@
-"""getCoverArt's cached, capped cover pipeline (web/subsonic/covers.py)."""
+"""getCoverArt's cached, capped cover pipeline (web/covers.py)."""
 
 import io
 import os
@@ -10,7 +10,7 @@ import soundfile as sf
 from mutagen.flac import FLAC, Picture
 from PIL import Image
 
-from bpm_tagger.web.subsonic import covers
+from bpm_tagger.web import covers
 
 
 def _jpeg(px=1200):
@@ -41,14 +41,14 @@ def _size(data):
 
 
 def test_resizes_and_caches(lib, monkeypatch):
-    data, mime = covers.cover_for(lib["config"], [lib["track"]], 300)
+    data, mime, _ = covers.cover_for(lib["config"], [lib["track"]], 300)
     assert mime == "image/jpeg" and _size(data) <= 300
     files = os.listdir(covers.cache_dir(lib["config"]))
     assert len(files) == 1 and files[0].endswith(".jpg")
 
     # A second request is served from disk: the source is never re-read.
     monkeypatch.setattr(covers, "_source", lambda p: pytest.fail("re-read the source"))
-    again, _ = covers.cover_for(lib["config"], [lib["track"]], 300)
+    again, *_ = covers.cover_for(lib["config"], [lib["track"]], 300)
     assert again == data
 
 
@@ -61,18 +61,18 @@ def test_a_changed_file_invalidates_the_cache(lib):
 def test_busy_render_slots_serve_the_original(lib, monkeypatch):
     monkeypatch.setattr(covers, "_render_slots", threading.BoundedSemaphore(1))
     covers._render_slots.acquire()   # every slot taken
-    data, _ = covers.cover_for(lib["config"], [lib["track"]], 300)
+    data, *_ = covers.cover_for(lib["config"], [lib["track"]], 300)
     assert _size(data) == 1200      # original, not resized
     assert not os.path.exists(covers.cache_dir(lib["config"]))
 
 
 def test_no_size_serves_the_original(lib):
-    data, _ = covers.cover_for(lib["config"], [lib["track"]], None)
+    data, *_ = covers.cover_for(lib["config"], [lib["track"]], None)
     assert _size(data) == 1200
 
 
 def test_small_art_is_not_upscaled_or_cached(lib):
-    data, _ = covers.cover_for(lib["config"], [lib["track"]], 2000)
+    data, *_ = covers.cover_for(lib["config"], [lib["track"]], 2000)
     assert _size(data) == 1200
     assert not os.path.exists(covers.cache_dir(lib["config"]))
 
@@ -92,7 +92,7 @@ def test_no_art_is_remembered(lib, tmp_path, monkeypatch):
 def test_falls_through_to_the_next_track_with_art(lib, tmp_path):
     bare = tmp_path / "music" / "none.flac"
     sf.write(str(bare), np.zeros(2205, dtype="float32"), 22050, format="FLAC")
-    data, _ = covers.cover_for(lib["config"], [{"file_path": str(bare), "file_hash": "x"},
+    data, *_ = covers.cover_for(lib["config"], [{"file_path": str(bare), "file_hash": "x"},
                                                lib["track"]], 200)
     assert _size(data) <= 200
 

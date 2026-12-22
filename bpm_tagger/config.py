@@ -384,6 +384,8 @@ def build_config() -> dict:
         # ntfy summary after each scheduled run.
         "lyrics_fill_schedule":       os.environ.get("LYRICS_FILL_SCHEDULE", "off").strip().lower(),
         "isrc_fill_schedule":         os.environ.get("ISRC_FILL_SCHEDULE", "off").strip().lower(),
+        "loudness_fill_schedule":     os.environ.get("LOUDNESS_FILL_SCHEDULE", "off").strip().lower(),
+        "waveform_fill_schedule":     os.environ.get("WAVEFORM_FILL_SCHEDULE", "off").strip().lower(),
         "fill_retry_days":            int(os.environ.get("FILL_RETRY_DAYS", "30")),
         "fill_notify":                os.environ.get("FILL_NOTIFY", "false").lower() == "true",
         "ui_port":                    int(os.environ.get("UI_PORT", "5000")),

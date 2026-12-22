@@ -33,6 +33,9 @@ describe("jobSummary", () => {
     expect(jobSummary(job({ next_run: "2026-12-11T00:00:00+00:00" }), now)).toContain("within a minute");
     expect(jobSummary(job({ last_run: ran("done", { total: 0 }) }))).toContain("nothing to do");
     expect(jobSummary(job({ last_run: ran("stopped") }))).toContain("wasn't answering");
+    // A job that asks nobody counts other things, and says nothing about misses.
+    const loud = { ...ran("done"), result: { total: 4, measured: 0, tagged: 3, failed: 1 } };
+    expect(jobSummary(job({ last_run: loud }))).toContain("0 measured, 3 read from tags, 1 failed.");
     expect(jobSummary(job({ running: true, progress: { total: 10, done: 4 } }))).toBe("Running now: 4 of 10.");
   });
 });
@@ -52,7 +55,8 @@ describe("JobsCard", () => {
     expect((screen.getByLabelText("Look again for misses") as HTMLSelectElement).value).toBe("45");
     fireEvent.click(screen.getByText("Save Schedules"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/settings/jobs", {
-      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly", fill_retry_days: 45, fill_notify: false }));
+      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly",
+      loudness_fill_schedule: "off", waveform_fill_schedule: "off", fill_retry_days: 45, fill_notify: false }));
   });
 });
 

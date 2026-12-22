@@ -15,7 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, abort, jsonify, request, send_file, session
 from flask.sessions import SecureCookieSessionInterface
 
 from ..db import BPMDatabase
@@ -48,6 +48,7 @@ from .api.mcp import mcp_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
+from . import transport
 from .state import AppState
 
 log = logging.getLogger(__name__)
@@ -170,6 +171,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
 }
 
 
+# Files anyone may load: no session is read or refreshed for them.
+_STATIC_ENDPOINTS = ("static", "spa_assets")
+
+
 class _RoleSessionInterface(SecureCookieSessionInterface):
     """Give the player ("Run-only") role a longer cookie lifetime than the admin.
 
@@ -184,6 +189,11 @@ class _RoleSessionInterface(SecureCookieSessionInterface):
             if secs > 0:
                 return datetime.now(timezone.utc) + timedelta(seconds=secs)
         return super().get_expiration_time(app, session)
+
+    def should_set_cookie(self, app, session):
+        # A hashed asset is cached publicly and for good; it must never carry
+        # anyone's session cookie along (Flask re-sends a sliding one everywhere).
+        return request.endpoint not in _STATIC_ENDPOINTS and super().should_set_cookie(app, session)
 
 
 def create_app(config: dict) -> Flask:
@@ -314,7 +324,7 @@ def create_app(config: dict) -> Flask:
     # ── SPA serving ─────────────────────────────────────────────────────────
     @app.route("/assets/<path:filename>")
     def spa_assets(filename):
-        return send_from_directory(_FRONTEND_DIST / "assets", filename)
+        return transport.send_asset(_FRONTEND_DIST / "assets", filename)
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
@@ -352,9 +362,13 @@ def create_app(config: dict) -> Flask:
             "script-src 'self'; "
             "img-src 'self' data: https://i.scdn.co https://*.scdn.co "
             "https://*.spotifycdn.com https://*.dzcdn.net; "
-            "media-src 'self' https://*.dzcdn.net;"
+            "media-src 'self' https://*.dzcdn.net; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         )
         return resp
+
+    app.before_request(transport.limit_body)
+    app.after_request(transport.compress)
 
     @app.before_request
     def _ensure_csrf():
@@ -366,6 +380,8 @@ def create_app(config: dict) -> Flask:
         # Confine run-only sessions to the Run page's endpoints. SPA/static
         # routes still load (so the client router can redirect to /run); any
         # other API endpoint is refused. Admin sessions are unaffected.
+        if request.endpoint in _STATIC_ENDPOINTS:
+            return
         role = session.get("role")
         if role not in ("player", "member"):
             return
@@ -411,4 +427,8 @@ def start(config: dict, progress=None, tagger=None):
     # thread busy waits in Waitress's queue — for an audio stream, that's a
     # playback stall. So the default doubles while the API is on.
     threads = int(config.get("ui_threads") or (24 if config.get("subsonic_enabled") else 12))
-    serve(app, host="0.0.0.0", port=port, threads=max(4, min(64, threads)))
+    # Waitress spools a request body to disk before the app sees it, up to 1 GB by
+    # default. The largest one accepted here is an audio upload.
+    max_body = max(transport.MAX_BODY, (int(config.get("ingest_max_mb") or 300) + 1) << 20)
+    serve(app, host="0.0.0.0", port=port, threads=max(4, min(64, threads)),
+          max_request_body_size=max_body)

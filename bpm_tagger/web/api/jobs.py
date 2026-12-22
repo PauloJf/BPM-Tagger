@@ -40,6 +40,34 @@ def job_view(st, name: str) -> dict:
             "next_run": due.isoformat() if due else None}
 
 
+def add_fill_routes(bp, kind: str, job, extra=None) -> None:
+    """The three routes behind a job's own Settings card:
+    ``/api/<kind>/fill/{start,cancel,status}``. ``extra(db)`` adds to the status."""
+
+    @bp.route(f"/api/{kind}/fill/start", methods=["POST"], endpoint=f"api_{kind}_fill_start")
+    @login_required
+    def start():
+        _check_csrf()
+        st = state()
+        body = request.get_json(force=True, silent=True)
+        retry = isinstance(body, dict) and bool(body.get("retry_not_found"))
+        if not job.start(st.db, st.config, retry_not_found=retry):
+            return jsonify(ok=False, error="already_running"), 409
+        return jsonify(ok=True)
+
+    @bp.route(f"/api/{kind}/fill/cancel", methods=["POST"], endpoint=f"api_{kind}_fill_cancel")
+    @login_required
+    def cancel():
+        _check_csrf()
+        job.cancel()
+        return jsonify(ok=True)
+
+    @bp.route(f"/api/{kind}/fill/status", endpoint=f"api_{kind}_fill_status")
+    @login_required
+    def status():
+        return jsonify(**job.snapshot(), **(extra(state().db) if extra else {}))
+
+
 # ── Settings (admin session) ─────────────────────────────────────────────────
 
 @jobs_bp.route("/api/jobs")

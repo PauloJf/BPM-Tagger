@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { coverSrc } from "../lib/cover";
 import { api } from "../lib/api";
 import type { Track, TrackDetailResponse } from "../lib/types";
 import { usePlayer } from "../lib/player";
@@ -90,7 +91,7 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <img
-          src={`/api/track/cover?path=${encodeURIComponent(track.file_path)}`}
+          src={coverSrc(track.file_path, 48)}
           alt=""
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
           style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", background: "var(--chip-bg)", flexShrink: 0 }}

@@ -47,6 +47,7 @@ The core is **BPM detection + tag writing + the SQLite record** (`bpm/`, `scan/`
 | `bpm_tagger/integrations/` | `navidrome.py` (Subsonic rescan), `isrc.py`, `musicbrainz.py` |
 | `bpm_tagger/notify/` | `ntfy.py` — `NotificationManager` |
 | `bpm_tagger/web/` | Flask app factory (`app.py`), `auth.py` (CSRF), `state.py`, and JSON API blueprints under `api/` |
+| `bpm_tagger/web/covers.py`, `web/transport.py` | Resized, disk-cached cover art (web UI `?size=` and Subsonic `getCoverArt`) · gzip, asset caching and request-body limits |
 | `bpm_tagger/text.py` | Stdlib-only title/artist normalizers (`normalize_artist`, `split_artist_credits`, …) — used by the core; `matching.py` re-exports them and adds the rapidfuzz scoring |
 | `bpm_tagger/matching.py`, `tagging.py`, `path_template.py` | Shared helpers used by the optional layers (fuzzy match scoring, tag/cover writing, path templates). Root-level and free of grabber/web/integrations imports (`tests/test_core_isolation.py` enforces it, and that nothing imports `bpm_tagger.grabber`) |
 | `bpm_tagger/library_artists.py` | `build_library_artists` — which artists the library holds, for the Related panel |

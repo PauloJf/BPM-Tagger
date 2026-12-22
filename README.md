@@ -82,7 +82,7 @@ The short version. Every feature, explained: **[docs/features.md](docs/features.
 - **Several accounts**: members and locked-down players, each with their own library, ratings, plays and playlists
 - **Navidrome sync**: stars, ratings, play counts, scrobbles and rescans, per account. Or run **standalone**, with no Navidrome
 - **[Subsonic API](#subsonic-api-optional)** for Symfonium, Feishin, DSub and others, with the BPM in every song
-- **Tidying up**: tag editor, lyrics, cover and artist art, ISRCs, and linked or trashed duplicates, with [scheduled jobs](#scheduled-jobs) for lyrics and ISRCs
+- **Tidying up**: tag editor, lyrics, cover and artist art, ISRCs, and linked or trashed duplicates, with [scheduled jobs](#scheduled-jobs) for lyrics, ISRCs, loudness and waveforms
 - **Automation**: an [MCP server](#mcp-server-optional) for AI assistants, a [REST API](#the-same-tools-as-a-rest-api), an [ingest API](#ingest-api-optional) and a [stats feed](#stats-feed-for-dashboards)
 
 ### Deployment & security
@@ -250,7 +250,7 @@ With several folders (or one untidy one) the same song often exists twice: an MP
 | `DB_PATH` | `/data/bpm_tagger.db` | SQLite database path inside the container |
 | `WRITE_TAGS` | `true` | Write the detected BPM back to each audio file's metadata tag |
 | `PRESERVE_MTIME` | `true` | Restore each file's modified time after any write — BPM tags, lyrics, metadata edits and cover art — so Navidrome, backups and sort-by-date aren't disturbed. Setting this in docker-compose locks the toggle in the web UI |
-| `COMPUTE_WAVEFORMS` | `auto` | Store waveform peaks during the scan, for the player's scrubber and the track pages. That is a second decode per track, so `auto` does it only when the web UI is on (`ENABLE_UI=true`). `true` always computes them (e.g. a headless scan you'll browse later), `false` never does. Tracks without stored peaks are computed on demand when played, and **Settings → Scan → Fill missing waveforms** back-fills them all |
+| `COMPUTE_WAVEFORMS` | `auto` | Store waveform peaks during the scan, for the player's scrubber and the track pages. With loudness measuring on they come from that same decode; otherwise it is one more decode per track. `auto` does it only when the web UI is on (`ENABLE_UI=true`). `true` always computes them (e.g. a headless scan you'll browse later), `false` never does. Tracks without stored peaks are computed on demand when played, and **Settings → Scan → Fill missing waveforms** back-fills them all |
 | `AUDIO_EXTENSIONS` | `.mp3,.flac,.ogg,.m4a,.aac,.wav,.opus,.wv` | Comma-separated list of file extensions to process |
 | `WORKERS` | `1` | Number of parallel worker threads for BPM analysis. Each worker loads its own deeprhythm model instance (~500 MB RAM each). Keep at `1` on NAS/low-memory devices; raise to `2`–`4` on a server with ample RAM. |
 | `REFRESH_HASHES` | `false` | Before the scan starts, recompute the stored `size:mtime` hash for every already-analyzed track. Set to `true` after upgrading from a version that saved the pre-tag hash (causing every tagged file to be re-analyzed on every restart). Safe to leave enabled permanently — it adds a few seconds on large libraries but never triggers re-analysis by itself. |
@@ -475,7 +475,7 @@ Keys are created by the admin in **Settings → Integrations → API keys**: giv
 
 **Connected apps.** Settings → Subsonic API lists the apps that used the API in the last hour, grouped by account: app and version, address, when it connected and was last seen, how many requests it made, and what each one is playing right now (cover, album, BPM and a progress bar), or what it last played. **Recent** opens the last ten tracks each app moved on from. The admin's **Home** page shows the same thing in short (a **Subsonic** card with who is connected and what's playing) whenever an app has connected in the last hour. "Now playing" comes from the app's own reports; for an app that never sends them, it's inferred from its last stream, marked as such, since some apps download upcoming tracks ahead. The same data serves Subsonic's `getNowPlaying`: the admin sees everyone, and a player user sees only its own apps. The list is live and in memory, so it isn't kept across restarts.
 
-**Cover art** is resized once per size and cached under `/data/subsonic_covers`, so a busy cover grid can't hold up audio streams.
+**Cover art** is resized once per size and cached under `/data/subsonic_covers` (shared with the web UI, which asks for thumbnails too), so a busy cover grid can't hold up audio streams.
 
 Album lists come from a precomputed album index that's kept up to date while the API is on (during a scan it refreshes at most every 15 seconds). With the API off, nothing maintains it and scans pay nothing for it. Every implemented method, with its parameters and behaviour, is listed in [`docs/subsonic-api.md`](docs/subsonic-api.md). The design history is in `docs/plans/subsonic-api.md`.
 
@@ -548,12 +548,14 @@ Query parameters: `owner=admin|guest|player:<id>` limits the listening numbers t
 
 ### Scheduled jobs
 
-Two bulk jobs can run by themselves: **Fetch missing lyrics** (LRCLIB) and **Fill missing ISRCs** (Deezer + MusicBrainz; only sure matches are written, unclear ones wait in **Settings → ISRC**). Set them in **Settings → Library & scanning → Scheduled jobs**, where changes apply at once, or start from these values:
+Four bulk jobs can run by themselves: **Fetch missing lyrics** (LRCLIB), **Fill missing ISRCs** (Deezer + MusicBrainz; only sure matches are written, unclear ones wait in **Settings → ISRC**), and, from the files alone, **Measure missing loudness** and **Build missing waveforms** for songs scanned while those were off. Set them in **Settings → Library & scanning → Scheduled jobs**, where changes apply at once, or start from these values:
 
 | Variable | Default | Description |
 |---|---|---|
 | `LYRICS_FILL_SCHEDULE` | `off` | `off`, `daily`, `weekly` or `monthly` (every 30 days) |
 | `ISRC_FILL_SCHEDULE` | `off` | The same, for missing ISRCs |
+| `LOUDNESS_FILL_SCHEDULE` | `off` | The same, for missing loudness values |
+| `WAVEFORM_FILL_SCHEDULE` | `off` | The same, for missing waveforms |
 | `FILL_RETRY_DAYS` | `30` | A scheduled run looks again at tracks nothing was found for once their last check is this many days old. `0` = never |
 | `FILL_NOTIFY` | `false` | Send an ntfy summary after each scheduled run that had something to do (needs `NTFY_URL` and `NTFY_TOPIC`) |
 
@@ -563,8 +565,8 @@ The time counts from a job's last run, however it was started, and is kept in th
 
 An API key with the `jobs` scope (**Settings → Integrations → API keys**) can start, follow and cancel these jobs, and nothing else:
 
-- `GET /api/v1/jobs`: both jobs, with progress, last run and schedule.
-- `POST /api/v1/jobs/lyrics-fill` or `/isrc-fill`: start one. `202` when started, `409` when it is already running. Send `{"retry_not_found": true}` to look again at every earlier miss.
+- `GET /api/v1/jobs`: the jobs, with progress, last run and schedule.
+- `POST /api/v1/jobs/<name>`: start one (`lyrics-fill`, `isrc-fill`, `loudness-fill` or `waveform-fill`). `202` when started, `409` when it is already running. For lyrics and ISRCs, send `{"retry_not_found": true}` to look again at every earlier miss.
 - `GET /api/v1/jobs/<name>/status` and `POST /api/v1/jobs/<name>/cancel`.
 
 ```bash
@@ -718,7 +720,7 @@ All settings can be changed at runtime — no container restart required. Change
 - **Artwork** — opt-in online fetching of artist images (Deezer public API, rate-limited, cached on disk), and an optional **save into the library** mode that files fetched/picked artist images as `artist.jpg` in the artist's folder (Navidrome-visible; only folders exclusive to the artist)
 - **Lyrics** — embed-vs-sidecar storage, and a **Fetch missing lyrics** bulk job that fills the whole library from LRCLIB (tracks already carrying lyrics are indexed, not re-fetched; a checkbox retries previous not-founds)
 - **ISRC** — **Fill missing ISRCs** across the library (auto-writes confident duration-matched results; tracks with several possible ISRCs stay listed until you choose, and ones nobody has are remembered and skipped)
-- **Scheduled jobs** — run the lyrics and ISRC fills every day, week or month, with each one's last and next run ([details](#scheduled-jobs))
+- **Scheduled jobs** — run the lyrics, ISRC, loudness and waveform fills every day, week or month, with each one's last and next run ([details](#scheduled-jobs))
 - **Trash** — current count + size of deleted files (duplicates, or a track deleted from its page by an admin), moved to trash, with a **Purge** button to delete them permanently
 - **Deleted tracks** — permanently purge the database records for tracks whose files are gone from the library (removed from disk, or moved to the trash during duplicate resolution). Clears stale entries only — no files on disk are touched. **Unrecoverable**, so it asks for confirmation first
 - **Version** — shows the current version with a **Check for latest** button that queries GitHub releases

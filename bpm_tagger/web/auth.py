@@ -13,7 +13,7 @@ import secrets
 from typing import Optional
 
 from flask import abort, current_app, g, jsonify, request, session
-from functools import wraps
+from functools import lru_cache, wraps
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +87,13 @@ def verify_run_password(candidate: str) -> bool:
     return bool(expected) and hmac.compare_digest(candidate, expected)
 
 
+@lru_cache(maxsize=1)
+def _decoy_hash() -> str:
+    """A hash no password matches, made the way account passwords are."""
+    from werkzeug.security import generate_password_hash
+    return generate_password_hash(secrets.token_hex(16))
+
+
 def verify_player(username: str, candidate: str) -> Optional[dict]:
     """Return the enabled player-user row whose username+password match, else None.
 
@@ -102,9 +109,12 @@ def verify_player(username: str, candidate: str) -> Optional[dict]:
     if db is None:
         return None
     row = db.get_player_by_username(username)
-    if not row or not row.get("enabled"):
-        return None
     from werkzeug.security import check_password_hash
+    if not row or not row.get("enabled"):
+        # Do the same work as for a real account, so the response time doesn't
+        # tell a stranger which usernames exist.
+        check_password_hash(_decoy_hash(), candidate)
+        return None
     try:
         if check_password_hash(row["password_hash"], candidate):
             return row

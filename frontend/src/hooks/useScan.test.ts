@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deriveState } from "./useScan";
+import { deriveState, pollInterval } from "./useScan";
 import type { Progress } from "../lib/types";
 
 const base: Progress = {
@@ -21,5 +21,14 @@ describe("deriveState", () => {
     expect(deriveState({ ...base, is_scanning: true, watching: true })).toBe("analysing");
     expect(deriveState({ ...base, is_scanning: true, is_paused: true })).toBe("paused");
     expect(deriveState({ ...base, is_scanning: true, is_stopping: true })).toBe("stopping");
+  });
+});
+
+describe("pollInterval", () => {
+  it("asks often only while something runs", () => {
+    expect(pollInterval({ ...base, is_scanning: true })).toBe(2000);
+    expect(pollInterval({ ...base, watching: true })).toBe(2000);
+    expect(pollInterval(base)).toBe(5000);
+    expect(pollInterval(undefined)).toBe(5000);
   });
 });

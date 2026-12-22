@@ -102,28 +102,30 @@ class PlaylistsMixin:
         removed / indexed) on the dict in place. Tombstones (removed_at set) are out of
         the coverage totals. `queued_count` stays in the payload, always 0, for clients
         that still read it: downloads no longer happen here."""
-        rows = conn.execute(
-            "SELECT match_status, is_new, removed_at "
-            "FROM playlist_tracks WHERE playlist_id = ?",
-            (p["id"],),
-        ).fetchall()
-        have = miss = new = removed = 0
-        for r in rows:
-            if r["removed_at"]:            # tombstone: out of coverage totals
-                removed += 1
-                continue
-            if r["is_new"]:
-                new += 1
-            if r["match_status"] == "have":
-                have += 1
-            else:
-                miss += 1
+        self._fold_counts(p, self._coverage(conn, p["id"]).get(p["id"]))
+
+    @staticmethod
+    def _coverage(conn, playlist_id: Optional[int] = None) -> dict:
+        """{playlist_id: (live, have, new, removed)} for one playlist or all of
+        them, counted in SQL so listing playlists doesn't load every row of each."""
+        where, params = ("", ()) if playlist_id is None else ("WHERE playlist_id = ? ", (playlist_id,))
+        live = "COALESCE(removed_at, '') = ''"      # else a tombstone
+        return {r[0]: tuple(r)[1:] for r in conn.execute(
+            f"SELECT playlist_id, COUNT(CASE WHEN {live} THEN 1 END), "
+            f"COUNT(CASE WHEN {live} AND match_status = 'have' THEN 1 END), "
+            f"COUNT(CASE WHEN {live} AND is_new THEN 1 END), "
+            f"COUNT(CASE WHEN NOT ({live}) THEN 1 END) "
+            f"FROM playlist_tracks {where}GROUP BY playlist_id", params)}
+
+    @staticmethod
+    def _fold_counts(p: dict, coverage: Optional[tuple]) -> None:
+        live, have, new, removed = coverage or (0, 0, 0, 0)
         p["have_count"] = have
-        p["missing_count"] = miss
+        p["missing_count"] = live - have
         p["queued_count"] = 0
         p["new_count"] = new
         p["removed_count"] = removed
-        p["indexed_count"] = have + miss   # live tracks only
+        p["indexed_count"] = live
 
     def list_playlists(self) -> list[dict]:
         with self._connect() as conn:
@@ -133,8 +135,9 @@ class PlaylistsMixin:
             playlists = [dict(r) for r in conn.execute(
                 "SELECT * FROM playlists ORDER BY pinned DESC, name COLLATE NOCASE"
             ).fetchall()]
+            coverage = self._coverage(conn)
             for p in playlists:
-                self._attach_counts(conn, p)
+                self._fold_counts(p, coverage.get(p["id"]))
         return playlists
 
     def playlist_names(self) -> dict:

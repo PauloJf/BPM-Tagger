@@ -20,7 +20,8 @@ from .bulk_fill import JOBS, retry_cutoff
 log = logging.getLogger(__name__)
 
 INTERVALS = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "monthly": timedelta(days=30)}
-SCHEDULE_KEYS = {"lyrics-fill": "lyrics_fill_schedule", "isrc-fill": "isrc_fill_schedule"}
+SCHEDULE_KEYS = {"lyrics-fill": "lyrics_fill_schedule", "isrc-fill": "isrc_fill_schedule",
+                 "loudness-fill": "loudness_fill_schedule", "waveform-fill": "waveform_fill_schedule"}
 RETRY_AFTER = timedelta(hours=6)
 TICK_S = 60
 

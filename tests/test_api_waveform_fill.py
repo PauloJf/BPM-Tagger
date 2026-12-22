@@ -65,7 +65,7 @@ def test_status_counts_only_analyzed_tracks_without_peaks(base_config):
 
 
 def test_fill_computes_missing_and_skips_filled(base_config, monkeypatch):
-    import bpm_tagger.web.api.waveform as wf
+    from bpm_tagger.integrations import bulk_fill as wf
 
     seen = []
     monkeypatch.setattr(wf, "compute_waveform_peaks",
@@ -84,7 +84,7 @@ def test_fill_computes_missing_and_skips_filled(base_config, monkeypatch):
 
 
 def test_fill_counts_unreadable_files_as_failed(base_config, monkeypatch):
-    import bpm_tagger.web.api.waveform as wf
+    from bpm_tagger.integrations import bulk_fill as wf
 
     monkeypatch.setattr(wf, "compute_waveform_peaks", lambda path: None)
     app = _app(base_config)

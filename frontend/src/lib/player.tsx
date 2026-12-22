@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { coverSrc } from "./cover";
 import { api, audioUrl, notifyUnauthorized } from "./api";
 import { useAuthOptional } from "./auth";
 import { setLookahead, touchCached } from "./offline";
@@ -1394,7 +1395,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           // so skip the cover fetch (it would 403) rather than 404-tolerate it.
           artwork: current.ephemeral
             ? []
-            : [{ src: `/api/track/cover?path=${encodeURIComponent(current.path)}`, sizes: "512x512" }],
+            : [{ src: coverSrc(current.path, 512), sizes: "512x512" }],
         })
       : null;
   }, [current]);

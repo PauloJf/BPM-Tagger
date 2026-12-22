@@ -306,8 +306,8 @@ def playlist_stats(pid):
     return jsonify(
         matched=_matched_rollup(_viewer_rows(st.db.get_playlist_matched_rows(pid), "file_path")),
         presets=presets,
-        runnable=preset_counts(_viewer_rows(st.db.get_run_candidates(pid), "file_path"),
-                               presets, octave, limit),
+        runnable=preset_counts(_viewer_rows(st.db.get_run_candidates(pid, owner=session_owner()),
+                                            "file_path"), presets, octave, limit),
         stretch_limit_pct=limit * 100,
         octave_fold=octave,
         source=pl.get("source") or "spotify",

@@ -197,8 +197,8 @@ class TracksMixin:
                 "WHERE status = 'done' AND waveform_peaks IS NULL"
             ).fetchone()[0]
 
-    def get_missing_waveform_paths(self, limit: int) -> list[str]:
-        """Paths of analyzed tracks still missing a waveform, oldest first."""
+    def get_missing_waveform_paths(self, limit: int = -1) -> list[str]:
+        """Paths of analyzed tracks still missing a waveform, oldest first (-1 = all)."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
@@ -207,8 +207,8 @@ class TracksMixin:
             ).fetchall()
         return [r["file_path"] for r in rows]
 
-    def get_unmeasured_loudness_paths(self, limit: int) -> list[str]:
-        """Paths of live tracks still missing a loudness value, oldest first."""
+    def get_unmeasured_loudness_paths(self, limit: int = -1) -> list[str]:
+        """Paths of live tracks still missing a loudness value, oldest first (-1 = all)."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
@@ -228,7 +228,7 @@ class TracksMixin:
         return track["file_hash"] != file_hash
 
     # The admin's rating for a tracks row — a correlated subquery rather than a
-    # LEFT JOIN so it works unchanged in both the paged listing (SELECT tracks.*)
+    # LEFT JOIN so it works unchanged in both the paged listing (every column)
     # and the plain path list (a different, narrower column list): both just
     # reference this expression, in the WHERE/ORDER BY or as a SELECT alias.
     _ADMIN_RATING_SUBQ = ("(SELECT r.rating FROM track_ratings r "
@@ -319,7 +319,7 @@ class TracksMixin:
                 f"SELECT COUNT(*) FROM tracks {where}", params
             ).fetchone()[0]
             rows = conn.execute(
-                f"SELECT tracks.*, {self._ADMIN_RATING_SUBQ} AS rating FROM tracks {where} "
+                f"SELECT {self._track_list_cols}, {self._ADMIN_RATING_SUBQ} AS rating FROM tracks {where} "
                 f"ORDER BY {order} LIMIT ? OFFSET ?",
                 params + [limit, offset]
             ).fetchall()
@@ -553,10 +553,13 @@ class TracksMixin:
     # by file_path (two source tracks can resolve to one local file). Shared by
     # the run-queue builder and its per-playlist availability count. Params:
     # (playlist_id, owner).
+    _PLAYLIST_RUN_WHERE = (
+        "pt.removed_at IS NULL AND pt.match_status = 'have' "
+        "AND t.status != 'deleted' AND t.bpm IS NOT NULL AND " + not_disliked_sql("t")
+    )
     _PLAYLIST_RUN_JOIN = (
         "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
-        "WHERE pt.playlist_id = ? AND pt.removed_at IS NULL AND pt.match_status = 'have' "
-        "AND t.status != 'deleted' AND t.bpm IS NOT NULL AND " + not_disliked_sql("t")
+        "WHERE pt.playlist_id = ? AND " + _PLAYLIST_RUN_WHERE
     )
     _RUN_COLS = ("t.file_path, t.title, t.artist, t.bpm, t.starred, t.play_count, "
                  "t.loudness_lufs ")
@@ -596,9 +599,7 @@ class TracksMixin:
         placeholders = ",".join("?" * len(ids))
         join = (
             "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
-            f"WHERE pt.playlist_id IN ({placeholders}) AND pt.removed_at IS NULL "
-            "AND pt.match_status = 'have' AND t.status != 'deleted' AND t.bpm IS NOT NULL "
-            "AND " + not_disliked_sql("t")
+            f"WHERE pt.playlist_id IN ({placeholders}) AND " + self._PLAYLIST_RUN_WHERE
         )
         with self._connect() as conn:
             rows = conn.execute(
@@ -632,6 +633,25 @@ class TracksMixin:
             ).fetchone()
         return int(row["n"] or 0)
 
+    def count_run_candidates_by_playlist(self, owner: str = "admin") -> dict[int, int]:
+        """count_run_candidates() for every playlist in one query:
+        {playlist_id: count}, leaving out playlists with nothing runnable."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT pt.playlist_id AS pid, COUNT(DISTINCT t.file_path) AS n "
+                "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
+                "WHERE " + self._PLAYLIST_RUN_WHERE + " GROUP BY pt.playlist_id", (owner,)
+            ).fetchall()
+        return {r["pid"]: r["n"] for r in rows}
+
+    def get_artist_paths(self, name: str) -> list[str]:
+        """Just the file paths of get_artist_tracks(), for finding artist images."""
+        with self._connect() as conn:
+            return [r[0] for r in conn.execute(
+                "SELECT t.file_path FROM track_artists ta JOIN tracks t ON t.id = ta.track_id "
+                "WHERE ta.norm_name = ? AND t.status != 'deleted' ORDER BY t.file_path",
+                (normalize_artist_name(name),))]
+
     def get_artist_tracks(self, name: str) -> list[dict]:
         """Every non-deleted track crediting this artist — via track_artists,
         so a featured/collab credit (e.g. "Argy, SOLANCE") links back to both
@@ -639,9 +659,10 @@ class TracksMixin:
         norm = normalize_artist_name(name)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT t.* FROM tracks t JOIN track_artists ta ON ta.track_id = t.id "
-                "WHERE t.status != 'deleted' AND ta.norm_name = ? "
-                "ORDER BY t.album, t.disc_no, t.track_no, t.file_path", (norm,)
+                f"SELECT {self._track_list_cols} FROM tracks "
+                "JOIN track_artists ta ON ta.track_id = tracks.id "
+                "WHERE tracks.status != 'deleted' AND ta.norm_name = ? "
+                "ORDER BY tracks.album, tracks.disc_no, tracks.track_no, tracks.file_path", (norm,)
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -663,11 +684,13 @@ class TracksMixin:
         with self._connect() as conn:
             if album_artist:
                 rows = conn.execute(
-                    "SELECT * FROM tracks WHERE status != 'deleted' AND album = ? AND album_artist = ? "
+                    f"SELECT {self._track_list_cols} FROM tracks "
+                    "WHERE status != 'deleted' AND album = ? AND album_artist = ? "
                     "ORDER BY disc_no, track_no, file_path", (album, album_artist)).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM tracks WHERE status != 'deleted' AND album = ? "
+                    f"SELECT {self._track_list_cols} FROM tracks "
+                    "WHERE status != 'deleted' AND album = ? "
                     "ORDER BY disc_no, track_no, file_path", (album,)).fetchall()
         return [dict(r) for r in rows]
 
@@ -924,6 +947,14 @@ class TracksMixin:
                 "SELECT file_path FROM tracks WHERE status = 'pending' AND locked = 0 ORDER BY file_path"
             ).fetchall()
         return [r["file_path"] for r in rows]
+
+    def count_needs_review(self) -> int:
+        """get_stats()['needs_review'] on its own, answered from idx_tracks_review
+        instead of a pass over the whole table: every page load asks for it."""
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM tracks WHERE needs_review = 1 AND status = 'done' "
+                "AND locked = 0 AND reviewed = 0").fetchone()[0]
 
     def get_stats(self) -> dict:
         with self._connect() as conn:

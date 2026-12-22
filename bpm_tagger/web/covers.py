@@ -1,8 +1,7 @@
-"""Cover art for Subsonic ``getCoverArt`` — cheap enough that a grid of covers
-can't starve audio streams.
+"""Resized cover art for the web UI (``?size=``) and Subsonic ``getCoverArt``,
+cheap enough that a grid of covers can't starve audio streams.
 
-Apps load album/artist grids with dozens of parallel ``getCoverArt?size=``
-calls. Decoding and resizing a large embedded JPEG costs tens of milliseconds
+Pages and apps load album/artist grids with dozens of parallel cover requests. Decoding and resizing a large embedded JPEG costs tens of milliseconds
 per call on a desktop and several times that on a NAS, and Python runs that
 work one core at a time — so an uncached grid used to occupy every server
 thread for seconds, and the app's next audio request queued behind it
@@ -14,8 +13,9 @@ thread for seconds, and the app's next audio request queued behind it
 * **Fast resize**: JPEGs are decoded at reduced scale (PIL ``draft``) instead of
   decoding the full image and then shrinking it.
 * **A cap on concurrent first-time resizes** (``MAX_RENDERS``). Over the cap the
-  original image is sent immediately — more bytes, no CPU — so a cold grid
-  never ties up the threads streams need. It's resized on a later request.
+  original image is sent — more bytes, no CPU — so a cold grid never ties up
+  the threads streams need, and it's resized on a later request. Subsonic apps
+  get it at once; a few web UI requests may wait for a slot first (``wait``).
 
 "No art" results are remembered for a while too, so an unillustrated album
 isn't re-parsed on every scroll.
@@ -24,15 +24,22 @@ isn't re-parsed on every scroll.
 import hashlib
 import io
 import logging
+import mimetypes
 import os
 import threading
 import time
-from typing import Optional
+from typing import NamedTuple, Optional
 
 log = logging.getLogger(__name__)
 
 MAX_RENDERS = 2
 _render_slots = threading.BoundedSemaphore(MAX_RENDERS)
+# The web UI can wait a moment for a slot: a browser opens few connections, and a
+# full-size original per thumbnail costs a phone far more than the wait. Few
+# enough may wait at once that streams still find a free thread.
+WAIT_S = 2.0
+MAX_WAITERS = 5
+_wait_slots = threading.BoundedSemaphore(MAX_WAITERS)
 MIN_SIZE, MAX_SIZE = 32, 2048
 MAX_CACHE_FILES = 20_000
 NO_ART_TTL = 600
@@ -60,7 +67,7 @@ def _folder_cover(directory: str):
 
 def _source(path: str):
     """(bytes, mime) of a track's art — embedded first, then a folder image."""
-    from ...tagging import read_cover
+    from ..tagging import read_cover
     cover = read_cover(path) or _folder_cover(os.path.dirname(path))
     if cover and not (cover[1] or "").lower().startswith("image/"):
         cover = (cover[0], "application/octet-stream")
@@ -101,51 +108,92 @@ def _prune(directory: str) -> None:
             pass
 
 
-def image_file(config: dict, path: str, size: Optional[int]):
-    """(bytes, mime) of an image file (an artist photo), resized and cached like
-    track art. Keyed on the file's mtime, so replacing the photo refreshes it."""
+class Cover(NamedTuple):
+    data: bytes
+    mime: str
+    # False: the original, sent because every render slot was busy. The next
+    # request for this size may get the small one, so don't cache this for long.
+    final: bool = True
+
+
+def _clamp(size: Optional[int]) -> Optional[int]:
+    return None if size is None else max(MIN_SIZE, min(MAX_SIZE, size))
+
+
+def _cache_file(config: dict, ident: str, size: int) -> str:
+    name = hashlib.sha1(f"{ident}|{size}".encode("utf-8")).hexdigest()
+    return os.path.join(cache_dir(config), name + ".jpg")
+
+
+def _cached(path: str) -> Optional[Cover]:
     try:
         with open(path, "rb") as f:
-            data = f.read()
-        mtime = os.path.getmtime(path)
+            return Cover(f.read(), "image/jpeg")
     except OSError:
         return None
-    mime = "image/png" if path.lower().endswith(".png") else "image/jpeg"
-    if size is None:
-        return data, mime
-    size = max(MIN_SIZE, min(MAX_SIZE, size))
-    directory = cache_dir(config)
-    cached = os.path.join(directory, hashlib.sha1(
-        f"file|{path}|{mtime}|{size}".encode("utf-8")).hexdigest() + ".jpg")
+
+
+def _take_render_slot(wait: bool) -> bool:
+    if _render_slots.acquire(blocking=False):
+        return True
+    if not wait or not _wait_slots.acquire(blocking=False):
+        return False
     try:
-        with open(cached, "rb") as f:
-            return f.read(), "image/jpeg"
-    except OSError:
-        pass
-    if not _render_slots.acquire(blocking=False):
-        return data, mime
+        return _render_slots.acquire(timeout=WAIT_S)
+    finally:
+        _wait_slots.release()
+
+
+def _render(data: bytes, mime: str, size: Optional[int], cached: str, wait: bool) -> Cover:
+    """The image at ``size``, stored in the disk cache as ``cached``; the
+    original when no size is asked, it is small enough, or every slot is busy."""
+    if size is None:
+        return Cover(data, mime)
+    if not _take_render_slot(wait):
+        return Cover(data, mime, final=False)
     try:
         small = _resize(data, size)
     finally:
         _render_slots.release()
     if small is None:
-        return data, mime
+        return Cover(data, mime)
+    directory = os.path.dirname(cached)
     try:
         os.makedirs(directory, exist_ok=True)
         tmp = f"{cached}.{threading.get_ident()}.tmp"
         with open(tmp, "wb") as f:
             f.write(small)
         os.replace(tmp, cached)
+        _writes[0] += 1
+        if _writes[0] % 500 == 0:
+            _prune(directory)
     except OSError as exc:
         log.debug("Cover cache write failed: %s", exc)
-    return small, "image/jpeg"
+    return Cover(small, "image/jpeg")
 
 
-def cover_for(config: dict, tracks: list, size: Optional[int]):
-    """(bytes, mime) for the first of ``tracks`` that has art, or None."""
-    if size is not None:
-        size = max(MIN_SIZE, min(MAX_SIZE, size))
-    directory = cache_dir(config)
+def image_file(config: dict, path: str, size: Optional[int], wait: bool = False) -> Optional[Cover]:
+    """An image file (an artist photo), resized and cached like track art. Keyed
+    on the file's mtime, so replacing the photo refreshes it."""
+    size = _clamp(size)
+    try:
+        cached = "" if size is None else _cache_file(
+            config, f"file|{path}|{os.path.getmtime(path)}", size)
+        hit = _cached(cached) if cached else None
+        if hit:
+            return hit
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    mime = mimetypes.guess_type(path)[0] or ""
+    return _render(data, mime if mime.startswith("image/") else "image/jpeg", size, cached, wait)
+
+
+def cover_for(config: dict, tracks: list, size: Optional[int], wait: bool = False) -> Optional[Cover]:
+    """The cover of the first of ``tracks`` that has art, or None. ``wait``:
+    queue for a render slot for up to WAIT_S rather than send the original."""
+    size = _clamp(size)
     now = time.monotonic()
     for track in tracks:
         path = track["file_path"]
@@ -153,41 +201,15 @@ def cover_for(config: dict, tracks: list, size: Optional[int]):
         with _no_art_lock:
             if _no_art.get(ident, 0) > now:
                 continue
-        cached = None
-        if size is not None:
-            cached = os.path.join(directory, hashlib.sha1(
-                f"{ident}|{size}".encode("utf-8")).hexdigest() + ".jpg")
-            try:
-                with open(cached, "rb") as f:
-                    return f.read(), "image/jpeg"
-            except OSError:
-                pass
-        cover = _source(path)
-        if not cover:
-            with _no_art_lock:
-                _no_art[ident] = now + NO_ART_TTL
-                if len(_no_art) > 50_000:
-                    _no_art.clear()
-            continue
-        data, mime = cover
-        if size is None or not _render_slots.acquire(blocking=False):
-            return data, mime       # no size asked, or every render slot busy
-        try:
-            small = _resize(data, size)
-        finally:
-            _render_slots.release()
-        if small is None:
-            return data, mime
-        try:
-            os.makedirs(directory, exist_ok=True)
-            tmp = f"{cached}.{threading.get_ident()}.tmp"
-            with open(tmp, "wb") as f:
-                f.write(small)
-            os.replace(tmp, cached)
-            _writes[0] += 1
-            if _writes[0] % 500 == 0:
-                _prune(directory)
-        except OSError as exc:
-            log.debug("Cover cache write failed: %s", exc)
-        return small, "image/jpeg"
+        cached = "" if size is None else _cache_file(config, ident, size)
+        hit = _cached(cached) if cached else None
+        if hit:
+            return hit
+        source = _source(path)
+        if source:
+            return _render(*source, size, cached, wait)
+        with _no_art_lock:
+            if len(_no_art) >= 50_000:
+                _no_art.clear()
+            _no_art[ident] = now + NO_ART_TTL
     return None
