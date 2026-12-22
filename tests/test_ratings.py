@@ -266,3 +266,23 @@ def test_player_dislike_is_private_and_guest_is_read_only(base_config):
     for url, body in (("/api/track/rating", {"rating": 5}), ("/api/track/dislike", {"disliked": True}),
                       ("/api/track/star", {"starred": True})):
         assert guest.post(url, json={"path": path, **body}, headers=gcsrf).status_code == 403
+
+
+def test_guest_run_queue_follows_the_admins_dislikes(base_config):
+    # The shared Guest login can't dislike anything, so a song the admin
+    # disliked stays out of its Run queue; other accounts decide for themselves.
+    app = _app(base_config, run_password="runner99")
+    db = app.extensions["state"].db
+    _seed(base_config["db_path"], base_config["music_dir"],
+          [("liked", 150.0, 0, 0), ("disliked", 150.0, 0, 0)])
+    db.set_owner_disliked("admin", f"{base_config['music_dir']}/disliked.mp3", True)
+    db.add_player("runner", generate_password_hash("runrunrun"), full_access=True)
+
+    def queue(**login):
+        client = app.test_client()
+        _login(client, **login)
+        tracks = client.get("/api/run/queue?bpm=150&count=10").get_json()["tracks"]
+        return {t["path"].rsplit("/", 1)[1] for t in tracks}
+
+    assert queue(password="runner99") == {"liked.mp3"}
+    assert queue(username="runner", password="runrunrun") == {"liked.mp3", "disliked.mp3"}
