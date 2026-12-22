@@ -33,7 +33,7 @@ export function useSettings() {
     queryFn: () => api.get<{ settings: SettingsMap; env_locked?: string[] }>("/api/settings"),
   });
   const envLocked = q.data?.env_locked ?? [];
-  return { cfg: q.data?.settings, isLocked: (key: string) => envLocked.includes(key), isLoading: q.isLoading };
+  return { cfg: q.data?.settings, isLocked: (key: string) => envLocked.includes(key), isLoading: q.isLoading, retry: () => void q.refetch() };
 }
 
 /** POST a section and flash its Save button; refreshes the settings query. */

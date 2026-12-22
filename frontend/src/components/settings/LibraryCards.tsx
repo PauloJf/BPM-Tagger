@@ -185,7 +185,7 @@ export function ScanCard() {
               <Toggle on={scan.preserveMtime} disabled={isLocked("preserve_mtime")} onChange={(v) => setScan({ ...scan, preserveMtime: v })} label="Preserve file date" />
             </div>
             <div className="field-row">
-              {fieldLabel("Waveforms", "Peaks for the player and track pages — a second decode per track. Auto computes them only while the web UI is on")}
+              {fieldLabel("Waveforms", "Peaks for the player and track pages, taken from the same decode as the loudness measurement. Auto computes them only while the web UI is on")}
               <select value={scan.waveforms} onChange={(e) => setScan({ ...scan, waveforms: e.target.value })} style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
                 <option value="auto">Auto (with UI)</option>
                 <option value="true">Always</option>

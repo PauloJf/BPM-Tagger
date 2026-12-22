@@ -2,8 +2,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { ReviewPage, Track } from "../lib/types";
+import { trackSubtitle, trackTitle } from "../components/trackBits";
 import { DetectorBar } from "../components/DetectorBar";
 import { useTitle } from "../hooks/useTitle";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 
@@ -27,6 +29,7 @@ function ReviewCard({ track, idx, total, confThreshold, onApprove, approving }: 
 }) {
   const t = track;
   const { fname, album, artist } = pathParts(t.file_path);
+  const sub = trackSubtitle(t);
   return (
     <div className="review-card">
       <div className="review-card-grid">
@@ -57,15 +60,17 @@ function ReviewCard({ track, idx, total, confThreshold, onApprove, approving }: 
               )}
             </div>
           </div>
-          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4, color: "var(--text)", wordBreak: "break-word" }}>{fname}</div>
+          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4, color: "var(--text)", wordBreak: "break-word" }}>{trackTitle(t)}</div>
+          {sub && <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 4 }}>{sub}</div>}
           <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 18, display: "flex", alignItems: "center", gap: 6 }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
               <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
             </svg>
-            <span style={{ fontFamily: "var(--mono)" }}>
+            <span style={{ fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>
               {artist}
               {artist && album ? " / " : ""}
               {album}
+              {t.title?.trim() ? `${artist || album ? " / " : ""}${fname}` : ""}
             </span>
           </div>
           {t.status === "error" ? (
@@ -161,7 +166,9 @@ export default function Review() {
       />
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {tracks.length === 0 ? (
+        {reviewQ.isError && !data ? (
+          <LoadError what="the review list" onRetry={() => void reviewQ.refetch()} retrying={reviewQ.isFetching} />
+        ) : tracks.length === 0 ? (
           <EmptyState message={reviewQ.isLoading ? "Loading…" : "No tracks need review."} />
         ) : (
           tracks.map((t, i) => (

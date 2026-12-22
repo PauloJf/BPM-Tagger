@@ -6,6 +6,8 @@ import io
 import logging
 import os
 import re
+import threading
+from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, Response, abort, jsonify, request, send_file, session
 
@@ -108,14 +110,108 @@ def add_playlist():
     data = request.get_json(force=True, silent=True) or {}
     source = str(data.get("source") or "local").lower()
     if session.get("role") != "admin":
-        # Members create their own Local playlists (private until shared).
-        if session.get("role") != "member" or source != "local":
+        # Members create their own Local and smart playlists (private until shared).
+        if session.get("role") != "member" or source not in ("local", "smart"):
             return jsonify(error="Forbidden."), 403
     if source == "navidrome":
         return _add_navidrome_playlist(data)
     if source == "local":
         return _add_local_playlist(data)
+    if source == "smart":
+        return _add_smart_playlist(data)
     return jsonify(error="Unsupported playlist source."), 400
+
+
+# ── Smart playlists (a saved Library filter; see db/playlists.py) ─────────────
+
+SMART_FRESH = timedelta(minutes=5)      # opening one older than this refreshes it
+SMART_EVERY_S = 15 * 60                 # and every one refreshes this often
+
+
+def _smart_rule(raw) -> tuple[dict | None, str | None]:
+    """The Library view a smart playlist keeps, checked: (rule, None) or (None, error).
+    Admin-only filters are dropped for members, and only the admin may read as
+    another account."""
+    from ...db.tracks import STALE_CHOICES, split_filters, valid_owner
+    from .tracks import ADMIN_TRACK_FILTERS
+    if not isinstance(raw, dict):
+        return None, "A smart playlist needs a rule."
+    admin = session.get("role") == "admin"
+    filters = [f for f in split_filters(raw.get("filter"))
+               if admin or f not in ADMIN_TRACK_FILTERS]
+    rule: dict = {"filter": ",".join(filters)}
+    for key in ("q", "genre", "sort"):
+        value = str(raw.get(key) or "").strip()[:200]
+        if value:
+            rule[key] = value
+    if str(raw.get("decade") or "").isdigit():
+        rule["decade"] = int(raw["decade"]) // 10 * 10
+    try:
+        if raw.get("bpm") not in (None, ""):
+            rule["bpm"] = float(raw["bpm"])
+            rule["tol"] = max(0.5, min(50.0, float(raw.get("tol") or 5)))
+            rule["cadence"] = bool(raw.get("cadence"))
+        if raw.get("limit") not in (None, ""):
+            rule["limit"] = max(1, min(5000, int(raw["limit"])))
+    except (TypeError, ValueError):
+        return None, "BPM, tolerance and limit must be numbers."
+    if raw.get("library") == "mine":
+        rule["library"] = "mine"
+    if int(raw.get("stale_days") or 0) in STALE_CHOICES:
+        rule["stale_days"] = int(raw["stale_days"])
+    account = raw.get("account")
+    if admin and account and valid_owner(account):
+        rule["account"] = account
+    if not (rule["filter"] or len(rule) > 1):
+        return None, "Pick at least one filter for a smart playlist."
+    return rule, None
+
+
+def _add_smart_playlist(data):
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify(error="A playlist name is required."), 400
+    rule, err = _smart_rule(data.get("rule"))
+    if err:
+        return jsonify(error=err), 400
+    db = state().db
+    owner = session_owner()
+    row_id = db.add_smart_playlist(name[:200], rule, owner=None if owner == "admin" else owner,
+                                   shared=bool(data.get("shared")))
+    return jsonify(ok=True, playlist=_annotated(db.get_playlist(row_id, with_counts=True)))
+
+
+def _refresh_if_stale(db, pl: dict) -> None:
+    if pl.get("source") != "smart":
+        return
+    try:
+        last = datetime.fromisoformat(pl.get("last_synced_at") or "")
+    except ValueError:
+        last = None
+    if last is None or datetime.now(timezone.utc) - last > SMART_FRESH:
+        db.refresh_smart_playlist(pl["id"])
+
+
+_refresher_started = threading.Event()
+
+
+def start_smart_refresher(db) -> None:
+    """Keep every smart playlist current, so Run, Listen and Subsonic apps (which
+    read the stored tracks) follow new scans and marks without anyone opening it."""
+    if _refresher_started.is_set():
+        return
+    _refresher_started.set()
+
+    def loop():
+        while True:
+            for pid in db.smart_playlist_ids():
+                try:
+                    db.refresh_smart_playlist(pid)
+                except Exception as exc:        # never let the loop die
+                    log.warning("Smart playlist %s refresh failed: %s", pid, exc)
+            threading.Event().wait(SMART_EVERY_S)
+
+    threading.Thread(target=loop, daemon=True, name="SmartPlaylists").start()
 
 
 def _add_local_playlist(data):
@@ -188,8 +284,15 @@ def patch_playlist(pid):
     data = request.get_json(force=True, silent=True) or {}
 
     meta = {}
+    if "rule" in data:
+        if pl.get("source") != "smart":
+            return jsonify(error="Only smart playlists have a rule."), 400
+        rule, err = _smart_rule(data["rule"])
+        if err:
+            return jsonify(error=err), 400
+        db.set_playlist_rule(pid, rule)
     if "name" in data:
-        if pl.get("source") != "local":
+        if pl.get("source") not in ("local", "smart"):
             return jsonify(error="Only local playlists can be renamed — a synced "
                                  "playlist takes its name from its source."), 400
         name = str(data["name"] or "").strip()
@@ -229,8 +332,10 @@ def delete_playlist(pid):
 @login_required
 def playlist_tracks(pid):
     db = state().db
-    if not db.get_playlist(pid):
+    pl = db.get_playlist(pid)
+    if not pl:
         return jsonify(error="not_found"), 404
+    _refresh_if_stale(db, pl)
     status = request.args.get("status", "")
     if status not in ("", "have", "missing", "queued", "removed"):
         status = ""
@@ -306,8 +411,8 @@ def playlist_stats(pid):
     return jsonify(
         matched=_matched_rollup(_viewer_rows(st.db.get_playlist_matched_rows(pid), "file_path")),
         presets=presets,
-        runnable=preset_counts(_viewer_rows(st.db.get_run_candidates(pid), "file_path"),
-                               presets, octave, limit),
+        runnable=preset_counts(_viewer_rows(st.db.get_run_candidates(pid, owner=session_owner()),
+                                            "file_path"), presets, octave, limit),
         stretch_limit_pct=limit * 100,
         octave_fold=octave,
         source=pl.get("source") or "spotify",
@@ -633,6 +738,9 @@ def sync_playlist(pid):
         return jsonify(error="not_found"), 404
     if pl.get("source") == "local":
         return jsonify(error="Local playlists don't sync."), 400
+    if pl.get("source") == "smart":
+        db.refresh_smart_playlist(pid)
+        return jsonify(ok=True, playlist=_annotated(db.get_playlist(pid, with_counts=True)))
     if pl.get("source") == "navidrome":
         from ...integrations.navidrome_playlists import navidrome_configured, sync_navidrome_playlist
         cfg = state().config

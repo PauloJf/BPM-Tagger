@@ -105,7 +105,7 @@ export function buildSections(role: string | null = "admin"): NavSection[] {
         // One entry for the player: Run and Listen are one page with a switch, so
         // it stays lit in both modes (Home's run cards and the PWA start page
         // still open /run directly).
-        { to: "/listen", label: "Listen", icon: IconListen, match: ["/listen", "/run"] },
+        { to: "/listen", label: "Run & Listen", icon: IconListen, match: ["/listen", "/run"] },
       ],
     },
     {
@@ -267,7 +267,8 @@ function SidebarScan({ state, act, progress }: { state: ScanState; act: (a: "sta
   );
 }
 
-function Logo({ to = "/home", sub = "for navidrome" }: { to?: string; sub?: string }) {
+function Logo({ to = "/home", sub }: { to?: string; sub?: string }) {
+  const standalone = useAuthOptional()?.navidromeActive === false;
   return (
     <NavLink to={to} className="nav-logo">
       <div className="nav-logo-tile">
@@ -275,7 +276,7 @@ function Logo({ to = "/home", sub = "for navidrome" }: { to?: string; sub?: stri
       </div>
       <div className="nav-logo-text">
         <span className="nav-logo-title">BPM Tagger</span>
-        <span className="nav-logo-sub">{sub}</span>
+        <span className="nav-logo-sub">{sub ?? (standalone ? "cadence player" : "for navidrome")}</span>
       </div>
     </NavLink>
   );

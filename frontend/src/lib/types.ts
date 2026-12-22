@@ -146,6 +146,9 @@ export interface TracksPage {
   problems_count: number;
   // Songs in no account's library (admin only; 0 for everyone else).
   orphan_count?: number;
+  // The library-health and listening filters' counts ({no_art: 12, …}); members
+  // get the listening ones only.
+  health_counts?: Record<string, number>;
 }
 
 export interface AudioQuality {
@@ -203,6 +206,8 @@ export interface Me {
   // queue tracks the look-ahead caches (0 = off) and the cache cap in MB.
   preload_ahead?: number;
   preload_cache_mb?: number;
+  // Whether Navidrome is in use (false = standalone server).
+  navidrome?: boolean;
   // Kiosk Listen mode (admin setting): which tabs a player-role session gets
   // and where it lands. Admin/guest always have the Listen page regardless.
   listen_mode?: ListenMode;
@@ -302,7 +307,7 @@ export interface Stats {
 
 export type SettingsMap = Record<string, unknown>;
 
-export type PlaylistSource = "spotify" | "navidrome" | "local";
+export type PlaylistSource = "spotify" | "navidrome" | "local" | "smart";
 
 export interface Playlist {
   id: number;
@@ -331,6 +336,12 @@ export interface Playlist {
   mine?: boolean;
   editable?: boolean;
   owner_name?: string | null;
+  /** Smart playlists: the saved Library filter (JSON). */
+  rule?: string | null;
+  /** For the Playlists page filters: kiosk players it is given to, the last play of any of its tracks. */
+  assigned_count?: number;
+  last_played?: string | null;
+  play_count?: number;
 }
 
 export interface NavidromePlaylist {

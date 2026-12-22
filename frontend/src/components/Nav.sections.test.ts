@@ -12,7 +12,7 @@ describe("buildSections — admin navigation groups", () => {
 
   it("puts the runner's pages first and the tagger's pages under Maintain", () => {
     const labels = (name: string) => sections.find((s) => s.label === name)!.items.map((i) => i.label);
-    expect(labels("Play")).toEqual(["Home", "Listen"]);
+    expect(labels("Play")).toEqual(["Home", "Run & Listen"]);
     expect(labels("Library")).toEqual(["Library", "Playlists", "Cadences"]);
     expect(labels("Maintain")).toEqual(["BPM Review", "Duplicates", "Stats"]);
     expect(labels("System")).toEqual(["Settings", "About"]);
@@ -26,7 +26,7 @@ describe("buildSections — admin navigation groups", () => {
   });
 
   it("has no separate Run entry: the Run | Listen switch on the page covers it, and the entry stays lit on /run", () => {
-    const listen = sections.flatMap((s) => s.items).find((i) => i.label === "Listen")!;
+    const listen = sections.flatMap((s) => s.items).find((i) => i.label === "Run & Listen")!;
     expect(sections.flatMap((s) => s.items).some((i) => i.label === "Run")).toBe(false);
     expect(listen.match).toEqual(["/listen", "/run"]);
   });

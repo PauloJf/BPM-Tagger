@@ -11,6 +11,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // The libraries change far less often than the app: in a file of their
+        // own they stay cached across releases.
+        manualChunks: { vendor: ["react", "react-dom", "react-router-dom", "@tanstack/react-query"] },
+      },
+    },
   },
   server: {
     port: 5173,

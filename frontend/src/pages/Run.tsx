@@ -721,7 +721,8 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
         <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
           <div
             style={{
-              display: "inline-flex", alignItems: "center", gap: 11,
+              display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "4px 9px",
+              flexWrap: "wrap", whiteSpace: "nowrap",
               fontFamily: "var(--mono)", fontSize: 12,
               padding: "6px 6px 6px 14px", borderRadius: 999,
               background: "var(--surface)", border: "1px solid var(--border)",
@@ -768,7 +769,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
   );
 
   const presetsGrid = (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8, marginBottom: 12 }}>
       {presets.map((p, i) => {
         const active = target === p.bpm;
         // For the source the run will draw from. The pooled "all my music" source
@@ -777,6 +778,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
         return (
           <button
             key={i}
+            className="run-preset"
             onClick={() => setTarget(p.bpm)}
             aria-pressed={active}
             aria-label={ready == null ? undefined : `${p.name}, ${p.bpm} BPM, ${ready} ${ready === 1 ? "track" : "tracks"} ready`}
@@ -791,6 +793,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
             <span style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, marginRight: "auto" }}>{p.name}</span>
             {ready != null && (
               <span
+                className="run-preset-ready"
                 title={`${ready} ${ready === 1 ? "track" : "tracks"} runnable at ${p.bpm} BPM from this source`}
                 style={{ fontSize: 11, flexShrink: 0, whiteSpace: "nowrap", color: ready === 0 ? "var(--warn-fg)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}
               >
@@ -1268,6 +1271,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
     // long queue scrolls inside its card instead of growing the page.
     <div className={mode === "queue" ? "run-mobile-fill run-queue-open" : "run-mobile-fill"}>
       {glowLayer}
+      <h1 className="sr-only">Run</h1>
       <div className="run-mobile-body">
         {modeSwitch?.(true)}
         {mode !== "queue" && nowPlayingMobile}

@@ -255,6 +255,7 @@ def api_album_cover_set():
                 failed.append(os.path.basename(path))
                 continue
             st.db.refresh_track_hash(path, get_file_hash(path))
+            st.db.set_has_cover([path], 1)
             updated += 1
         except Exception as exc:
             log.warning("Album cover embed failed for %s: %s", path, exc)
@@ -285,4 +286,5 @@ def api_track_cover_from_url():
     if warn:
         return jsonify(ok=False, error=warn), 500
     st.db.refresh_track_hash(path, get_file_hash(path))
+    st.db.set_has_cover([path], 1)
     return jsonify(ok=True)

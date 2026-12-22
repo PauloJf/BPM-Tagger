@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useTitle } from "../hooks/useTitle";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import LinkedCopies from "../components/LinkedCopies";
@@ -64,7 +65,9 @@ export default function Duplicates() {
       <TrashCard />
       {linkErr && <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 8 }}>{linkErr}</div>}
 
-      {groups.length === 0 ? (
+      {dupQ.isError && !dupQ.data ? (
+        <LoadError what="the duplicates" onRetry={() => void dupQ.refetch()} retrying={dupQ.isFetching} />
+      ) : groups.length === 0 ? (
         <EmptyState message={dupQ.isLoading ? "Loading…" : "No duplicates found."} />
       ) : (
         <div className="card">

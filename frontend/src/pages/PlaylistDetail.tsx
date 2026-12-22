@@ -1,3 +1,4 @@
+import LoadError from "../components/LoadError";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { useAuth } from "../lib/auth";
 import { GrabberRequestControl, useGrabberRequests, useGrabberStatus, useRequestFromGrabber } from "../lib/grabber";
 import { ArtistLinks } from "../components/ArtistLinks";
 import { QueueActions } from "../components/QueueActions";
+import { ruleToSearch } from "../components/SmartSave";
 import PlaylistStats from "../components/PlaylistStats";
 import AddToPlaylistMenu from "../components/AddToPlaylistMenu";
 import PlaylistSplit from "../components/PlaylistSplit";
@@ -468,7 +470,7 @@ export default function PlaylistDetail() {
           {pl && (
             <div className="pl-chips">
               <span className="chip chip--have">✓ {pl.have_count} have</span>
-              <span className="chip chip--missing">✗ {pl.missing_count} missing</span>
+              {pl.missing_count > 0 && <span className="chip chip--missing">✗ {pl.missing_count} missing</span>}
               {pl.removed_count > 0 && <span className="chip chip--removed">− {pl.removed_count} removed</span>}
               {grabMsg && (
                 <span className="chip chip--neutral" role="status" style={{ textTransform: "none", color: grabMsg.ok ? undefined : "var(--err-fg)" }}>
@@ -477,7 +479,9 @@ export default function PlaylistDetail() {
               )}
               <span className="chip chip--neutral">{pl.track_count} total</span>
               <span className="chip chip--neutral" style={{ textTransform: "none" }}>
-                {isLocal ? "local playlist" : syncedLabel(pl.last_synced_at)}
+                {pl.source === "smart"
+                  ? <>smart playlist · <Link to={`/tracks?${ruleToSearch(pl.rule)}`}>its Library filter</Link></>
+                  : isLocal ? "local playlist" : syncedLabel(pl.last_synced_at)}
               </span>
             </div>
           )}
@@ -536,7 +540,9 @@ export default function PlaylistDetail() {
       )}
 
       <div className="tracks-table">
-        {tracks.length === 0 ? (
+        {tracksQ.isError && !tracksQ.data ? (
+          <LoadError what="this playlist" onRetry={() => void tracksQ.refetch()} retrying={tracksQ.isFetching} />
+        ) : tracks.length === 0 ? (
           <div className="tracks-row-empty">
             {tracksQ.isLoading ? "Loading…"
               // Distinguish "this playlist is empty" from "your search hid

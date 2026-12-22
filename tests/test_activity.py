@@ -110,9 +110,9 @@ def test_activity_is_empty_when_nothing_runs(client):
 
 def test_activity_lists_running_fills_and_syncs(client, monkeypatch):
     _login(client)
-    monkeypatch.setitem(loudness._fill, "running", True)
-    monkeypatch.setitem(loudness._fill, "total", 900)
-    monkeypatch.setitem(loudness._fill, "done", 120)
+    monkeypatch.setitem(bulk_fill.LOUDNESS._state, "running", True)
+    monkeypatch.setitem(bulk_fill.LOUDNESS._state, "total", 900)
+    monkeypatch.setitem(bulk_fill.LOUDNESS._state, "done", 120)
     monkeypatch.setitem(bulk_fill.ISRCS._state, "running", True)   # total not known yet
     monkeypatch.setitem(bulk_fill.ISRCS._state, "total", 0)
     with activity.track("sync", "Syncing with Navidrome"):

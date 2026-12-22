@@ -29,12 +29,14 @@ interface SubsonicStatus {
   run_playlists: boolean;
   fetch_lyrics: boolean;
   artist_info: boolean;
+  user_management: boolean;
   accounts: Account[];
 }
 
 type Kind = "api-key" | "password";
 type SettingKey = "subsonic_enabled" | "subsonic_allow_plain_password" | "subsonic_transcode"
-  | "subsonic_run_playlists" | "subsonic_fetch_lyrics" | "subsonic_artist_info";
+  | "subsonic_run_playlists" | "subsonic_fetch_lyrics" | "subsonic_artist_info"
+  | "subsonic_user_management";
 
 function Label({ label, hint }: { label: string; hint?: string }) {
   return (
@@ -212,6 +214,12 @@ export default function SubsonicSettings() {
                hint="Off: apps that send the password itself (not a token) are only accepted over https or from your local network." />
         <Toggle on={s.allow_plain_password} onChange={(v) => void save({ subsonic_allow_plain_password: v })}
                 label="Allow plain passwords anywhere" />
+      </div>
+      <div className="field-row">
+        <Label label="Manage users from apps"
+               hint="Lets the admin's Subsonic login create, change and delete accounts from an app. Off: accounts are managed here only, so a leaked app password can't touch them. Changing your own app password always works." />
+        <Toggle on={s.user_management} onChange={(v) => void save({ subsonic_user_management: v })}
+                label="Manage users from apps" />
       </div>
       </>}
       {err && <div style={{ fontSize: 12, color: "var(--danger, #c33)" }}>{err}</div>}

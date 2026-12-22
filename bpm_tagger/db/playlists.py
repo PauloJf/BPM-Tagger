@@ -1,5 +1,6 @@
 """Playlists and playlist-track membership (Spotify + Navidrome)."""
 
+import json
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -102,28 +103,30 @@ class PlaylistsMixin:
         removed / indexed) on the dict in place. Tombstones (removed_at set) are out of
         the coverage totals. `queued_count` stays in the payload, always 0, for clients
         that still read it: downloads no longer happen here."""
-        rows = conn.execute(
-            "SELECT match_status, is_new, removed_at "
-            "FROM playlist_tracks WHERE playlist_id = ?",
-            (p["id"],),
-        ).fetchall()
-        have = miss = new = removed = 0
-        for r in rows:
-            if r["removed_at"]:            # tombstone: out of coverage totals
-                removed += 1
-                continue
-            if r["is_new"]:
-                new += 1
-            if r["match_status"] == "have":
-                have += 1
-            else:
-                miss += 1
+        self._fold_counts(p, self._coverage(conn, p["id"]).get(p["id"]))
+
+    @staticmethod
+    def _coverage(conn, playlist_id: Optional[int] = None) -> dict:
+        """{playlist_id: (live, have, new, removed)} for one playlist or all of
+        them, counted in SQL so listing playlists doesn't load every row of each."""
+        where, params = ("", ()) if playlist_id is None else ("WHERE playlist_id = ? ", (playlist_id,))
+        live = "COALESCE(removed_at, '') = ''"      # else a tombstone
+        return {r[0]: tuple(r)[1:] for r in conn.execute(
+            f"SELECT playlist_id, COUNT(CASE WHEN {live} THEN 1 END), "
+            f"COUNT(CASE WHEN {live} AND match_status = 'have' THEN 1 END), "
+            f"COUNT(CASE WHEN {live} AND is_new THEN 1 END), "
+            f"COUNT(CASE WHEN NOT ({live}) THEN 1 END) "
+            f"FROM playlist_tracks {where}GROUP BY playlist_id", params)}
+
+    @staticmethod
+    def _fold_counts(p: dict, coverage: Optional[tuple]) -> None:
+        live, have, new, removed = coverage or (0, 0, 0, 0)
         p["have_count"] = have
-        p["missing_count"] = miss
+        p["missing_count"] = live - have
         p["queued_count"] = 0
         p["new_count"] = new
         p["removed_count"] = removed
-        p["indexed_count"] = have + miss   # live tracks only
+        p["indexed_count"] = live
 
     def list_playlists(self) -> list[dict]:
         with self._connect() as conn:
@@ -133,9 +136,133 @@ class PlaylistsMixin:
             playlists = [dict(r) for r in conn.execute(
                 "SELECT * FROM playlists ORDER BY pinned DESC, name COLLATE NOCASE"
             ).fetchall()]
+            coverage = self._coverage(conn)
             for p in playlists:
-                self._attach_counts(conn, p)
+                self._fold_counts(p, coverage.get(p["id"]))
+            # For the Playlists page's filters: who it is given to, when it last played.
+            assigned = dict(conn.execute(
+                "SELECT playlist_id, COUNT(*) FROM player_playlists GROUP BY playlist_id").fetchall())
+            # A play is either pulled from Navidrome (tracks.last_played / play_count)
+            # or made here (play_events), so both count.
+            played = {r[0]: (r[1], r[2] or 0) for r in conn.execute(
+                "WITH plays AS (SELECT file_path, MAX(played_at) AS last FROM play_events GROUP BY file_path) "
+                "SELECT pt.playlist_id, "
+                "  NULLIF(MAX(MAX(COALESCE(e.last, ''), COALESCE(t.last_played, ''))), ''), "
+                "  SUM(COALESCE(t.play_count, 0)) "
+                "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
+                "LEFT JOIN plays e ON e.file_path = t.file_path "
+                "WHERE pt.removed_at IS NULL GROUP BY pt.playlist_id").fetchall()}
+            for p in playlists:
+                p["assigned_count"] = assigned.get(p["id"], 0)
+                p["last_played"], p["play_count"] = played.get(p["id"], (None, 0))
         return playlists
+
+    # ── Smart playlists ───────────────────────────────────────────────────────
+    #
+    # A smart playlist is a Library filter saved with a name (playlists.rule,
+    # JSON). Its tracks are re-computed into ordinary playlist_tracks rows (see
+    # refresh_smart_playlist), so Run, Listen, Subsonic and the m3u export read
+    # it like any other playlist. It is never edited by hand.
+
+    SMART_LIMIT = 500           # tracks a smart playlist holds at most, by default
+
+    def add_smart_playlist(self, name: str, rule: dict, owner: Optional[str] = None,
+                           shared: bool = False) -> int:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO playlists (source, name, image_url, track_count, enabled, created_at, "
+                "owner, shared, rule) VALUES ('smart', ?, '', 0, 1, ?, ?, ?, ?)",
+                (name, now, owner, int(bool(shared)), json.dumps(rule)))
+            conn.commit()
+            pid = cur.lastrowid
+        self.refresh_smart_playlist(pid)
+        return pid
+
+    def set_playlist_rule(self, playlist_id: int, rule: dict) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE playlists SET rule = ? WHERE id = ? AND source = 'smart'",
+                         (json.dumps(rule), playlist_id))
+            conn.commit()
+        self.refresh_smart_playlist(playlist_id)
+
+    def smart_playlist_ids(self) -> list[int]:
+        with self._connect() as conn:
+            return [r[0] for r in conn.execute("SELECT id FROM playlists WHERE source = 'smart'")]
+
+    def smart_rule_paths(self, rule: dict, owner: Optional[str]) -> list[str]:
+        """The paths a rule matches today, as the playlist's owner sees them: a
+        member's playlist reads their own marks and library; the admin's may name
+        an account to read as."""
+        owner = owner or "admin"
+        account = rule.get("account") if owner == "admin" else owner
+        scope = self.library_scope(account or owner) if rule.get("library") == "mine" else None
+        try:
+            limit = max(1, min(5000, int(rule.get("limit") or self.SMART_LIMIT)))
+        except (TypeError, ValueError):
+            limit = self.SMART_LIMIT
+        bpm = rule.get("bpm")
+        rows = self.get_track_paths(
+            q=str(rule.get("q") or ""), filter=str(rule.get("filter") or ""),
+            bpm_target=float(bpm) if isinstance(bpm, (int, float)) else None,
+            bpm_tol=float(rule.get("tol") or 5), bpm_cadence=bool(rule.get("cadence")),
+            limit=limit, sort=str(rule.get("sort") or ""), scope=scope,
+            genre=rule.get("genre") or None,
+            decade=int(rule["decade"]) if str(rule.get("decade") or "").isdigit() else None,
+            owner=account, stale_days=int(rule.get("stale_days") or 180),
+            # Whoever it is read as: another account's dislikes don't count.
+            hide_disliked_by=None if "disliked" in str(rule.get("filter")) else (account or owner))
+        return [r["file_path"] for r in rows]
+
+    def refresh_smart_playlist(self, playlist_id: int) -> Optional[int]:
+        """Re-compute a smart playlist's tracks in one transaction; returns how many.
+        When they are the ones it already has, only the time of the check is written."""
+        pl = self.get_playlist(playlist_id)
+        if not pl or pl.get("source") != "smart":
+            return None
+        try:
+            rule = json.loads(pl.get("rule") or "{}")
+        except ValueError:
+            rule = {}
+        paths = self.smart_rule_paths(rule, pl.get("owner"))
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            have = [r[0] for r in conn.execute(
+                "SELECT matched_file_path FROM playlist_tracks WHERE playlist_id = ? ORDER BY position",
+                (playlist_id,))]
+            if have != paths:
+                conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?", (playlist_id,))
+                conn.executemany("""
+                    INSERT INTO playlist_tracks
+                        (playlist_id, source_track_id, position, title, artist, album, album_artist,
+                         duration_ms, isrc, track_no, disc_no, year, cover_url, added_at, norm_title,
+                         norm_artist, match_status, matched_file_path, first_seen_at, is_new)
+                    SELECT ?, file_path, ?, title, artist, album, album_artist, duration_ms, isrc,
+                           track_no, disc_no, year, '', ?, norm_title, norm_artist, 'have', file_path, ?, 0
+                    FROM tracks WHERE file_path = ?
+                """, [(playlist_id, i, now, now, p) for i, p in enumerate(paths)])
+                self._refresh_local_track_count(conn, playlist_id)
+            conn.execute("UPDATE playlists SET last_synced_at = ? WHERE id = ?", (now, playlist_id))
+            conn.commit()
+        return len(paths)
+
+    def remove_paths_from_playlists(self, paths: list[str]) -> int:
+        """Take tracks out of every Local playlist (synced and smart ones follow
+        their source or rule); returns how many entries went."""
+        removed = 0
+        touched: set = set()
+        with self._connect() as conn:
+            for i in range(0, len(paths), 500):
+                chunk = paths[i:i + 500]
+                marks = ",".join("?" * len(chunk))
+                sel = (f"FROM playlist_tracks WHERE matched_file_path IN ({marks}) AND playlist_id IN "
+                       "(SELECT id FROM playlists WHERE source = 'local')")
+                touched |= {r[0] for r in conn.execute(f"SELECT DISTINCT playlist_id {sel}", chunk)}
+                removed += conn.execute(f"DELETE {sel}", chunk).rowcount
+            for pid in touched:
+                self._refresh_local_track_count(conn, pid)
+            conn.commit()
+        return removed
 
     def playlist_names(self) -> dict:
         """{id: name} — the cheap lookup for labelling a reference to a playlist

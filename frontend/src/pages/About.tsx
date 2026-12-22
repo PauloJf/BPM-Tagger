@@ -20,11 +20,12 @@ const STACK: [string, string][] = [
 
 export default function About() {
   useTitle("About");
-  const { version } = useAuth();
+  const { version, role, navidromeActive } = useAuth();
   const [changelogOpen, setChangelogOpen] = useState(false);
   const versionQ = useQuery({
     queryKey: ["version-check"],
     queryFn: () => api.get<{ latest?: string }>("/api/version/check"),
+    enabled: role === "admin",
     retry: false,
   });
 
@@ -68,7 +69,7 @@ export default function About() {
           </div>
           <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 6 }}>
             BPM Tagger
-            <span style={{ fontSize: 13, fontWeight: 400, color: "var(--muted)", fontFamily: "var(--mono)", marginLeft: 8 }}>for Navidrome</span>
+            <span style={{ fontSize: 13, fontWeight: 400, color: "var(--muted)", fontFamily: "var(--mono)", marginLeft: 8 }}>{navidromeActive ? "for Navidrome" : "cadence player"}</span>
           </h1>
           <p style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.65, margin: 0 }}>
             A self-hosted tool that scans your music library and writes accurate BPM tags directly into your audio files — so Navidrome (and any other player) always shows the right tempo without third-party services or manual work. It also bundles optional extras: a built-in library browser and audio player, a full-screen <strong style={{ color: "var(--text)", fontWeight: 600 }}>Run mode</strong> that shifts every track onto one target cadence with the tempo lock (pitch preserved), plus a Related panel (Deezer) for finding similar artists and tracks.

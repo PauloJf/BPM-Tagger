@@ -93,6 +93,27 @@ def _ffmpeg_load(file_path: str, sr: Optional[int], mono: bool,
     return np.ascontiguousarray(y), out_sr
 
 
+class SharedDecode:
+    """One file's decoded audio, for the analyses that can share it.
+
+    Nothing is decoded until something asks, so a file whose loudness comes from
+    a tag costs no decode here; ``loaded`` says whether that happened."""
+
+    def __init__(self, file_path: str, sr: int, mono: bool = False):
+        self._args = (file_path, sr, mono)
+        self._audio: Optional[tuple[np.ndarray, int]] = None
+
+    @property
+    def loaded(self) -> bool:
+        return self._audio is not None
+
+    def get(self) -> tuple[np.ndarray, int]:
+        if self._audio is None:
+            path, sr, mono = self._args
+            self._audio = load_audio(path, sr=sr, mono=mono)
+        return self._audio
+
+
 def load_audio(file_path: str, *, sr: Optional[int] = None, mono: bool = True,
                offset: float = 0.0, duration: Optional[float] = None
                ) -> tuple[np.ndarray, int]:

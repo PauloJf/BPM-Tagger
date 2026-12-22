@@ -1,6 +1,7 @@
 """Track index, library browse, stats, run candidates, lyrics/ISRC, duplicates."""
 
 import os
+import re
 
 from datetime import datetime, timezone
 from typing import Optional
@@ -10,6 +11,88 @@ from ..text import normalize_artist_name, normalize_genre, split_artist_credits,
 from .constants import MIX_BINS, TRACK_SORTS, bpm_in_window, mix_bin
 from .library import ORPHAN_SQL
 from .ratings import not_disliked_sql
+
+# Library-health and listening filters on the Tracks page, besides the
+# rating/curation ones built in _tracks_filter. Plain SQL on the tracks row.
+LOW_CONFIDENCE = 0.4        # the default REVIEW_CONFIDENCE_THRESHOLD
+SHORT_MS, LONG_MS = 60_000, 15 * 60_000
+STALE_DAYS = 180
+STALE_CHOICES = (90, 180, 365)
+MAX_COMBINED = 8            # filters one listing may combine
+# Three detectors that disagree by more than this many BPM.
+DISAGREE_BPM = 4
+_DETECTORS = ("COALESCE(bpm_dr, bpm_es, bpm_lb)", "COALESCE(bpm_es, bpm_lb, bpm_dr)",
+              "COALESCE(bpm_lb, bpm_dr, bpm_es)")
+_IN_PLAYLIST = ("EXISTS (SELECT 1 FROM playlist_tracks pt WHERE pt.matched_file_path = "
+                "tracks.file_path AND pt.removed_at IS NULL)")
+_OWNER_RE = re.compile(r"^(admin|player:\d+)$")
+HEALTH_FILTERS = {
+    "no_art": "has_cover = 0",
+    "no_lyrics": "COALESCE(lyrics_status, '') NOT IN ('embedded', 'fetched', 'instrumental')",
+    "unsynced": "lyrics_status IN ('embedded', 'fetched') AND COALESCE(lyrics_synced, 0) = 0",
+    "missing_tags": ("(COALESCE(TRIM(title), '') = '' OR COALESCE(TRIM(artist), '') = '' "
+                     "OR COALESCE(TRIM(album), '') = '' OR year IS NULL "
+                     "OR COALESCE(TRIM(genre), '') = '')"),
+    "disagree": ("status = 'done' AND locked = 0 AND "
+                 "((bpm_dr IS NOT NULL) + (bpm_es IS NOT NULL) + (bpm_lb IS NOT NULL)) >= 2 AND "
+                 f"MAX({', '.join(_DETECTORS)}) - MIN({', '.join(_DETECTORS)}) > {DISAGREE_BPM}"),
+    "disliked_playlisted": f"disliked = 1 AND {_IN_PLAYLIST}",
+    "no_bpm": "(status = 'error' OR (status = 'done' AND bpm IS NULL))",
+    "no_loudness": "loudness_lufs IS NULL",
+    "low_conf": (f"status = 'done' AND locked = 0 AND bpm_confidence IS NOT NULL "
+                 f"AND bpm_confidence < {LOW_CONFIDENCE}"),
+    "odd_length": f"duration_ms IS NOT NULL AND (duration_ms < {SHORT_MS} OR duration_ms > {LONG_MS})",
+    "never_played": "COALESCE(play_count, 0) = 0",
+}
+
+
+# Every filter name _tracks_filter knows (an unknown one matches everything).
+KNOWN_FILTERS = frozenset({"deleted", "review", "locked", "no_isrc", "starred", "disliked",
+                           "unrated", "problems", "unplaylisted", "orphan", "stale",
+                           *HEALTH_FILTERS, *(f"rated{n}" for n in range(1, 6))})
+
+# Filters that depend on whose marks and plays they read; see _owner_filters.
+OWNER_FILTERS = frozenset({"starred", "disliked", "unrated", "never_played", "stale",
+                           "disliked_playlisted"})
+
+
+def _stale_cutoff(days: int = STALE_DAYS) -> str:
+    from datetime import timedelta
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+
+def valid_owner(owner) -> bool:
+    """An account key the filters may inline: 'admin' or 'player:<id>'."""
+    return isinstance(owner, str) and bool(_OWNER_RE.match(owner))
+
+
+def rating_subq(owner: Optional[str] = None) -> str:
+    """One account's star rating of the row's track (the admin's by default)."""
+    owner = owner if valid_owner(owner) else "admin"
+    return ("(SELECT r.rating FROM track_ratings r "
+            f"WHERE r.track_id = tracks.id AND r.owner = '{owner}')")
+
+
+def _owner_filters(owner: str) -> dict:
+    """The rating and listening filters read as another account: its stars,
+    dislikes and plays instead of the admin's. the owner is checked by
+    valid_owner, so it is safe to inline."""
+    rating = rating_subq(owner)
+    disliked = ("EXISTS (SELECT 1 FROM track_ratings r WHERE r.track_id = tracks.id "
+                f"AND r.owner = '{owner}' AND r.disliked = 1)")
+    played = ("EXISTS (SELECT 1 FROM play_events pe WHERE pe.owner = "
+              f"'{owner}' AND pe.file_path = tracks.file_path)")
+    return {"starred": f"{rating} >= 4", "unrated": f"{rating} IS NULL",
+            "disliked": disliked, "never_played": f"NOT {played}",
+            "disliked_playlisted": f"{disliked} AND {_IN_PLAYLIST}"}
+
+
+def split_filters(value) -> list[str]:
+    """'no_lyrics,starred' -> ['no_lyrics', 'starred']: the filters a listing
+    combines (all must match)."""
+    parts = [p.strip() for p in str(value or "").split(",") if p.strip()]
+    return list(dict.fromkeys(parts))[:MAX_COMBINED]
+
 
 def _dupe_signature(paths) -> str:
     """Stable signature for a duplicate group (its sorted, unique file paths)."""
@@ -24,7 +107,8 @@ class TracksMixin:
     )"""
 
     _SUSPICIOUS_COLS = (
-        "file_path, bpm, bpm_dr, bpm_es, bpm_lb, bpm_confidence, detector, needs_review"
+        "file_path, title, artist, album, bpm, bpm_dr, bpm_es, bpm_lb, bpm_confidence, detector, "
+        "needs_review"
     )
 
     def get_all_file_hashes(self) -> dict:
@@ -197,23 +281,23 @@ class TracksMixin:
                 "WHERE status = 'done' AND waveform_peaks IS NULL"
             ).fetchone()[0]
 
-    def get_missing_waveform_paths(self, limit: int) -> list[str]:
+    def get_missing_waveform_paths(self, limit: Optional[int] = None) -> list[str]:
         """Paths of analyzed tracks still missing a waveform, oldest first."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
                 "WHERE status = 'done' AND waveform_peaks IS NULL "
-                "ORDER BY analyzed_at LIMIT ?", (limit,)
+                "ORDER BY analyzed_at LIMIT ?", (-1 if limit is None else limit,)
             ).fetchall()
         return [r["file_path"] for r in rows]
 
-    def get_unmeasured_loudness_paths(self, limit: int) -> list[str]:
+    def get_unmeasured_loudness_paths(self, limit: Optional[int] = None) -> list[str]:
         """Paths of live tracks still missing a loudness value, oldest first."""
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT file_path FROM tracks "
                 "WHERE status != 'deleted' AND loudness_lufs IS NULL "
-                "ORDER BY analyzed_at LIMIT ?", (limit,)
+                "ORDER BY analyzed_at LIMIT ?", (-1 if limit is None else limit,)
             ).fetchall()
         return [r["file_path"] for r in rows]
 
@@ -228,7 +312,7 @@ class TracksMixin:
         return track["file_hash"] != file_hash
 
     # The admin's rating for a tracks row — a correlated subquery rather than a
-    # LEFT JOIN so it works unchanged in both the paged listing (SELECT tracks.*)
+    # LEFT JOIN so it works unchanged in both the paged listing (every column)
     # and the plain path list (a different, narrower column list): both just
     # reference this expression, in the WHERE/ORDER BY or as a SELECT alias.
     _ADMIN_RATING_SUBQ = ("(SELECT r.rating FROM track_ratings r "
@@ -238,25 +322,38 @@ class TracksMixin:
     def _tracks_filter(q: str, filter: str,
                        bpm_target: Optional[float], bpm_tol: float,
                        bpm_cadence: bool = False,
-                       folder_id: Optional[int] = None, scope=None) -> tuple[str, list]:
+                       folder_id: Optional[int] = None, scope=None,
+                       genre: Optional[str] = None, decade: Optional[int] = None,
+                       owner: Optional[str] = None,
+                       stale_days: int = STALE_DAYS) -> tuple[str, list]:
         """Build the shared WHERE clause + params for the library listing views
         (paged rows and the full path list). Kept in one place so Play All /
         Shuffle queue exactly the same set the table shows.
 
         With `bpm_cadence`, a BPM target also matches half- and double-time tracks
         (e.g. a 170 SPM running cadence also matches 85 BPM songs) — you can step
-        to those at half/double tempo."""
+        to those at half/double tempo.
+
+        'filter' may combine several, comma-separated ('no_lyrics,starred'): a
+        track must match all of them. With 'owner' (another account), the rating
+        and listening filters read that account's marks and plays."""
         clauses: list[str] = []
         params: list = []
-        if filter == "deleted":
+        filters = split_filters(filter)
+        per_owner = _owner_filters(owner) if valid_owner(owner) and owner != "admin" else {}
+        if "deleted" in filters:
             # Missing files; a disabled folder's tracks are hidden, not missing.
             clauses.append("status = 'deleted' AND hidden_status IS NULL")
         else:
             clauses.append("status != 'deleted'")
+        for one in filters:
+            if one == "deleted":
+                continue
             rated_n = None
-            if filter.startswith("rated") and filter[5:].isdigit() and 1 <= int(filter[5:]) <= 5:
-                rated_n = int(filter[5:])
-            fc = {
+            if one.startswith("rated") and one[5:].isdigit() and 1 <= int(one[5:]) <= 5:
+                rated_n = int(one[5:])
+            rating = rating_subq(owner) if per_owner else TracksMixin._ADMIN_RATING_SUBQ
+            fc = per_owner.get(one) or {
                 "review": "needs_review = 1 AND locked = 0 AND reviewed = 0",
                 "locked": "locked = 1",
                 "no_isrc": "(isrc IS NULL OR isrc = '')",
@@ -274,9 +371,25 @@ class TracksMixin:
                     "AND pt.removed_at IS NULL)"),
                 # In no account's library (docs/plans/users-and-libraries.md).
                 "orphan": ORPHAN_SQL,
-            }.get(filter, f"{TracksMixin._ADMIN_RATING_SUBQ} >= {rated_n}" if rated_n else "")
+                **HEALTH_FILTERS,
+            }.get(one, f"{rating} >= {rated_n}" if rated_n else "")
             if fc:
                 clauses.append(fc)
+            elif one == "stale" and per_owner:
+                clauses.append("(SELECT MAX(pe.played_at) FROM play_events pe WHERE pe.owner = ? "
+                               "AND pe.file_path = tracks.file_path) < ?")
+                params.extend([owner, _stale_cutoff(stale_days)])
+            elif one == "stale":        # played once, not for stale_days
+                clauses.append("COALESCE(play_count, 0) > 0 AND last_played IS NOT NULL "
+                               "AND last_played < ?")
+                params.append(_stale_cutoff(stale_days))
+        if genre:
+            clauses.append("EXISTS (SELECT 1 FROM track_genres g "
+                           "WHERE g.track_id = tracks.id AND g.norm_name = ?)")
+            params.append(normalize_genre(genre))
+        if decade is not None:
+            clauses.append("year BETWEEN ? AND ?")
+            params.extend([decade, decade + 9])
         if folder_id is not None:
             clauses.append("folder_id = ?")
             params.append(int(folder_id))
@@ -310,16 +423,18 @@ class TracksMixin:
                         bpm_target: Optional[float] = None,
                         bpm_tol: float = 5.0, bpm_cadence: bool = False,
                         sort: str = "", folder_id: Optional[int] = None,
-                        scope=None) -> tuple[list[dict], int]:
+                        scope=None, genre: Optional[str] = None,
+                        decade: Optional[int] = None, owner: Optional[str] = None,
+                        stale_days: int = STALE_DAYS) -> tuple[list[dict], int]:
         where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
-                                            folder_id, scope)
+                                            folder_id, scope, genre, decade, owner, stale_days)
         order = self._tracks_order(sort)
         with self._connect() as conn:
             total = conn.execute(
                 f"SELECT COUNT(*) FROM tracks {where}", params
             ).fetchone()[0]
             rows = conn.execute(
-                f"SELECT tracks.*, {self._ADMIN_RATING_SUBQ} AS rating FROM tracks {where} "
+                f"SELECT {self._track_list_cols}, {rating_subq(owner)} AS rating FROM tracks {where} "
                 f"ORDER BY {order} LIMIT ? OFFSET ?",
                 params + [limit, offset]
             ).fetchall()
@@ -329,13 +444,21 @@ class TracksMixin:
                         bpm_target: Optional[float] = None, bpm_tol: float = 5.0,
                         bpm_cadence: bool = False, limit: int = 5000,
                         sort: str = "", folder_id: Optional[int] = None,
-                        scope=None) -> list[dict]:
+                        scope=None, genre: Optional[str] = None,
+                        decade: Optional[int] = None, owner: Optional[str] = None,
+                        stale_days: int = STALE_DAYS,
+                        hide_disliked_by: Optional[str] = None) -> list[dict]:
         """Ordered (file_path, title, artist) for every track matching the current
         filter — feeds the player's Play All / Shuffle. Same ordering as the
         table (hence the shared `sort`); capped so a huge library can't build a
-        pathological queue."""
+        pathological queue. ``hide_disliked_by``: leave out what that account
+        dislikes."""
         where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
-                                            folder_id, scope)
+                                            folder_id, scope, genre, decade, owner, stale_days)
+        if hide_disliked_by:
+            where += (" AND NOT EXISTS (SELECT 1 FROM track_ratings d WHERE d.track_id = tracks.id "
+                      "AND d.owner = ? AND d.disliked = 1)")
+            params = [*params, hide_disliked_by]
         order = self._tracks_order(sort)
         with self._connect() as conn:
             rows = conn.execute(
@@ -553,10 +676,13 @@ class TracksMixin:
     # by file_path (two source tracks can resolve to one local file). Shared by
     # the run-queue builder and its per-playlist availability count. Params:
     # (playlist_id, owner).
+    _PLAYLIST_RUN_WHERE = (
+        "pt.removed_at IS NULL AND pt.match_status = 'have' "
+        "AND t.status != 'deleted' AND t.bpm IS NOT NULL AND " + not_disliked_sql("t")
+    )
     _PLAYLIST_RUN_JOIN = (
         "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
-        "WHERE pt.playlist_id = ? AND pt.removed_at IS NULL AND pt.match_status = 'have' "
-        "AND t.status != 'deleted' AND t.bpm IS NOT NULL AND " + not_disliked_sql("t")
+        "WHERE pt.playlist_id = ? AND " + _PLAYLIST_RUN_WHERE
     )
     _RUN_COLS = ("t.file_path, t.title, t.artist, t.bpm, t.starred, t.play_count, "
                  "t.loudness_lufs ")
@@ -596,9 +722,7 @@ class TracksMixin:
         placeholders = ",".join("?" * len(ids))
         join = (
             "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
-            f"WHERE pt.playlist_id IN ({placeholders}) AND pt.removed_at IS NULL "
-            "AND pt.match_status = 'have' AND t.status != 'deleted' AND t.bpm IS NOT NULL "
-            "AND " + not_disliked_sql("t")
+            f"WHERE pt.playlist_id IN ({placeholders}) AND " + self._PLAYLIST_RUN_WHERE
         )
         with self._connect() as conn:
             rows = conn.execute(
@@ -632,6 +756,25 @@ class TracksMixin:
             ).fetchone()
         return int(row["n"] or 0)
 
+    def count_run_candidates_by_playlist(self, owner: str = "admin") -> dict[int, int]:
+        """count_run_candidates() for every playlist in one query:
+        {playlist_id: count}, leaving out playlists with nothing runnable."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT pt.playlist_id AS pid, COUNT(DISTINCT t.file_path) AS n "
+                "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
+                "WHERE " + self._PLAYLIST_RUN_WHERE + " GROUP BY pt.playlist_id", (owner,)
+            ).fetchall()
+        return {r["pid"]: r["n"] for r in rows}
+
+    def get_artist_paths(self, name: str) -> list[str]:
+        """Just the file paths of get_artist_tracks(), for finding artist images."""
+        with self._connect() as conn:
+            return [r[0] for r in conn.execute(
+                "SELECT t.file_path FROM track_artists ta JOIN tracks t ON t.id = ta.track_id "
+                "WHERE ta.norm_name = ? AND t.status != 'deleted' ORDER BY t.file_path",
+                (normalize_artist_name(name),))]
+
     def get_artist_tracks(self, name: str) -> list[dict]:
         """Every non-deleted track crediting this artist — via track_artists,
         so a featured/collab credit (e.g. "Argy, SOLANCE") links back to both
@@ -639,9 +782,10 @@ class TracksMixin:
         norm = normalize_artist_name(name)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT t.* FROM tracks t JOIN track_artists ta ON ta.track_id = t.id "
-                "WHERE t.status != 'deleted' AND ta.norm_name = ? "
-                "ORDER BY t.album, t.disc_no, t.track_no, t.file_path", (norm,)
+                f"SELECT {self._track_list_cols} FROM tracks "
+                "JOIN track_artists ta ON ta.track_id = tracks.id "
+                "WHERE tracks.status != 'deleted' AND ta.norm_name = ? "
+                "ORDER BY tracks.album, tracks.disc_no, tracks.track_no, tracks.file_path", (norm,)
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -663,11 +807,13 @@ class TracksMixin:
         with self._connect() as conn:
             if album_artist:
                 rows = conn.execute(
-                    "SELECT * FROM tracks WHERE status != 'deleted' AND album = ? AND album_artist = ? "
+                    f"SELECT {self._track_list_cols} FROM tracks "
+                    "WHERE status != 'deleted' AND album = ? AND album_artist = ? "
                     "ORDER BY disc_no, track_no, file_path", (album, album_artist)).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM tracks WHERE status != 'deleted' AND album = ? "
+                    f"SELECT {self._track_list_cols} FROM tracks "
+                    "WHERE status != 'deleted' AND album = ? "
                     "ORDER BY disc_no, track_no, file_path", (album,)).fetchall()
         return [dict(r) for r in rows]
 
@@ -925,6 +1071,14 @@ class TracksMixin:
             ).fetchall()
         return [r["file_path"] for r in rows]
 
+    def count_needs_review(self) -> int:
+        """get_stats()['needs_review'] on its own, answered from idx_tracks_review
+        instead of a pass over the whole table: every page load asks for it."""
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM tracks WHERE needs_review = 1 AND status = 'done' "
+                "AND locked = 0 AND reviewed = 0").fetchone()[0]
+
     def get_stats(self) -> dict:
         with self._connect() as conn:
             row = conn.execute("""
@@ -947,9 +1101,30 @@ class TracksMixin:
                     COUNT(CASE WHEN status!='deleted' AND decode_warnings IS NOT NULL
                         AND decode_warnings != '' AND decode_warnings != '[]'
                         THEN 1 END) AS decode_problems
+                    """ + "".join(f", COUNT(CASE WHEN status!='deleted' AND ({sql}) THEN 1 END) AS h_{key}"
+                                  for key, sql in HEALTH_FILTERS.items()) + """
                 FROM tracks
             """).fetchone()
-            return dict(row)
+        out = dict(row)         # one pass over the table for all of them
+        return {**out, "health": {key: out.pop(f"h_{key}") for key in HEALTH_FILTERS}}
+
+    def list_genres(self) -> list[dict]:
+        """Every genre in the library with its track count, for the genre filter."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT MIN(g.name) AS name, COUNT(DISTINCT g.track_id) AS n FROM track_genres g "
+                "JOIN tracks t ON t.id = g.track_id WHERE t.status != 'deleted' "
+                "GROUP BY g.norm_name ORDER BY name COLLATE NOCASE").fetchall()
+        return [{"name": r["name"], "count": r["n"]} for r in rows]
+
+    def list_decades(self) -> list[dict]:
+        """Decades the library's year tags cover, newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT (year / 10) * 10 AS d, COUNT(*) AS n FROM tracks "
+                "WHERE status != 'deleted' AND year BETWEEN 1000 AND 2999 "
+                "GROUP BY d ORDER BY d DESC").fetchall()
+        return [{"decade": r["d"], "count": r["n"]} for r in rows]
 
     def get_bpm_distribution(self, bucket: int = 5) -> list[dict]:
         with self._connect() as conn:
@@ -1187,8 +1362,63 @@ class TracksMixin:
                   tags.get("year"), tags.get("isrc"), tags.get("duration_ms"),
                   tags.get("norm_title"), tags.get("norm_artist"), tags.get("genre"),
                   file_hash, file_path))
+            if "has_cover" in tags:
+                conn.execute("UPDATE tracks SET has_cover=? WHERE file_path=?",
+                             (tags["has_cover"], file_path))
             self._sync_track_artists(conn, file_path, tags.get("artist"), tags.get("album_artist"))
             self._sync_track_genres(conn, file_path, tags.get("genre"))
+            conn.commit()
+
+    # Columns an undo may put back (see web/api/bulk.py).
+    _RESTORABLE = ("bpm", "locked", "needs_review", "reviewed")
+
+    def track_fields(self, file_path: str, cols=_RESTORABLE) -> Optional[dict]:
+        cols = [c for c in cols if c in self._RESTORABLE]
+        with self._connect() as conn:
+            row = conn.execute(f"SELECT {', '.join(cols)} FROM tracks WHERE file_path = ?",
+                               (file_path,)).fetchone()
+        return dict(row) if row else None
+
+    def restore_track_fields(self, file_path: str, values: dict) -> None:
+        values = {k: v for k, v in values.items() if k in self._RESTORABLE}
+        if not values:
+            return
+        with self._connect() as conn:
+            conn.execute(f"UPDATE tracks SET {', '.join(f'{k} = ?' for k in values)} "
+                         "WHERE file_path = ?", [*values.values(), file_path])
+            conn.commit()
+
+    def set_review(self, paths: list[str], on: bool) -> int:
+        """Send tracks to the Review list (or take them off it); returns how many changed.
+        Locked tracks are left alone, as the review list never shows them."""
+        sql = ("UPDATE tracks SET needs_review = 1, reviewed = 0 WHERE file_path = ? "
+               "AND locked = 0 AND status = 'done' AND NOT (needs_review = 1 AND reviewed = 0)"
+               if on else
+               "UPDATE tracks SET needs_review = 0 WHERE file_path = ? AND needs_review = 1")
+        with self._connect() as conn:
+            changed = sum(conn.execute(sql, (p,)).rowcount for p in paths)
+            conn.commit()
+        return changed
+
+    def bulk_preview(self, paths: list[str]) -> dict:
+        """What a batch action would touch: tracks, albums, locked and missing."""
+        found = []
+        with self._connect() as conn:
+            for i in range(0, len(paths), 500):
+                chunk = paths[i:i + 500]
+                found += conn.execute(
+                    f"SELECT album, album_artist, artist, locked FROM tracks WHERE status != 'deleted' "
+                    f"AND file_path IN ({','.join('?' * len(chunk))})", chunk).fetchall()
+        albums = {((r["album_artist"] or r["artist"] or "").lower(), (r["album"] or "").lower())
+                  for r in found if r["album"]}
+        return {"tracks": len(found), "albums": len(albums),
+                "locked": sum(1 for r in found if r["locked"]), "missing": len(paths) - len(found)}
+
+    def set_has_cover(self, paths: list[str], value: int) -> None:
+        """Record artwork after a cover write (1 = embedded)."""
+        with self._connect() as conn:
+            conn.executemany("UPDATE tracks SET has_cover=? WHERE file_path=?",
+                             [(value, p) for p in paths])
             conn.commit()
 
     # ── Library matching support ──────────────────────────────────────────────

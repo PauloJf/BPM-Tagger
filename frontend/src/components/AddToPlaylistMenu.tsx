@@ -88,8 +88,16 @@ function AddToPlaylistMenuInner({
       return countsToast(res.counts);
     }
     if (paths) {
-      const res = await api.post<{ counts: Counts }>(`/api/playlists/${id}/tracks`, { paths });
-      return countsToast(res.counts);
+      // The server takes 500 paths a request; a big Library selection goes in
+      // chunks, in order, and the counts add up.
+      const total: Counts = { added: 0, already_present: 0, skipped_missing: 0 };
+      for (let i = 0; i < paths.length; i += 500) {
+        const res = await api.post<{ counts: Counts }>(`/api/playlists/${id}/tracks`, { paths: paths.slice(i, i + 500) });
+        total.added += res.counts.added;
+        total.already_present += res.counts.already_present;
+        total.skipped_missing += res.counts.skipped_missing;
+      }
+      return countsToast(total);
     }
     const res = await api.post<{ added: boolean }>(`/api/playlists/${id}/tracks`, { path });
     return { ok: true, text: res.added ? `Added to ${name}` : `Already in ${name}` };
@@ -147,11 +155,13 @@ function AddToPlaylistMenuInner({
     <>
       {/* Transparent full-screen catcher closes the menu on any outside click. */}
       <div
+        data-add-to-playlist
         style={{ position: "fixed", inset: 0, zIndex: 200 }}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); }}
       />
       <div
         role="menu"
+        data-add-to-playlist
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
         style={{
           position: "fixed", top: pos.top, left: pos.left, width, zIndex: 201,

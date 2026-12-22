@@ -67,18 +67,19 @@ DEVICE_KEYS = ("playback_buffer", "preload_ahead", "preload_cache_mb", "run_prel
 # Describe the install or its files, which everyone shares. ``music_grabber_
 # members_request`` is here as the default for the per-account ``can_request``.
 INSTALL_WIDE = frozenset("""
-    artist_images_to_library bpm_max bpm_min compute_waveforms db_path enable_ui extensions
+    artist_images_to_library bpm_max bpm_min compute_waveforms cover_fill_schedule db_path enable_ui extensions
     fetch_artist_images fill_notify fill_retry_days fingerprint_enabled index_tags ingest_max_mb install_ping_consent
     install_ping_url install_ping_version isrc_fill_schedule listenbrainz_enabled listenbrainz_owners
-    listenbrainz_token lyrics_fill_schedule lyrics_mode mcp_enabled measure_loudness multi_segment multi_segment_count music_dir
+    listenbrainz_token loudness_fill_schedule lyrics_fill_schedule lyrics_mode mcp_enabled measure_loudness multi_segment multi_segment_count music_dir
     music_grabber_api_key music_grabber_members_request music_grabber_public_url
     music_grabber_url navidrome_pass navidrome_scrobble navidrome_star_sync
     navidrome_sync_ratings navidrome_url navidrome_user ntfy_batch_size ntfy_min_interval
     ntfy_notify_review ntfy_topic ntfy_url octave_correction path_template player_listen_mode
-    preserve_mtime report_path review_confidence_threshold review_disagree_threshold
+    preserve_mtime report_path waveform_fill_schedule review_confidence_threshold review_disagree_threshold
     run_password run_password_hash run_queue_size run_session_days segment_duration
     server_mode stats_api_token subsonic_allow_plain_password subsonic_artist_info
     subsonic_enabled subsonic_fetch_lyrics subsonic_run_playlists subsonic_transcode
+    subsonic_user_management
     sync_interval_minutes totp_enabled totp_recovery_hashes totp_secret
     ui_account_max_login_attempts ui_force_secure_cookie ui_global_lockout_seconds
     ui_global_max_login_attempts ui_lockout_seconds ui_max_login_attempts ui_password

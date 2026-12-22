@@ -30,6 +30,8 @@ interface AuthState {
   // Kiosk Listen mode (admin setting, from /api/me) — the player-role shell
   // routes off this. Admin/guest always have the Listen page regardless.
   listenMode: ListenMode;
+  // Whether this server works alongside Navidrome (false = standalone).
+  navidromeActive: boolean;
   login: (password: string, username?: string, totp?: string) => Promise<Role>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -50,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loudnessTargetLufs, setLoudnessTargetLufs] = useState(-14);
   const [preloadAhead, setPreloadAhead] = useState(5);
   const [listenMode, setListenMode] = useState<ListenMode>("off");
+  const [navidromeActive, setNavidromeActive] = useState(true);
 
   const applyMe = useCallback((me: Me) => {
     setCsrfToken(me.csrf_token);
@@ -75,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (me.theme === "light" || me.theme === "dark") applyTheme(me.theme);
     // Absent (older API) → "off", the safe kiosk default.
     setListenMode(me.listen_mode ?? "off");
+    setNavidromeActive(me.navidrome !== false);
     // Reconcile the per-account accent (set on another device) into this browser.
     // main.tsx already applied the localStorage value pre-mount to avoid a flash;
     // this overrides it once the server tells us the account's real preference.
@@ -139,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ ready, authenticated, role, username, fullAccess, isGuest, version, reviewCount, installPingAsk, dismissInstallPingAsk, normalizePlayback, loudnessTargetLufs, preloadAhead, listenMode, login, logout, refresh }}
+      value={{ ready, authenticated, role, username, fullAccess, isGuest, version, reviewCount, installPingAsk, dismissInstallPingAsk, normalizePlayback, loudnessTargetLufs, preloadAhead, listenMode, navidromeActive, login, logout, refresh }}
     >
       {children}
     </AuthContext.Provider>

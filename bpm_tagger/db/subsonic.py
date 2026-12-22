@@ -206,6 +206,91 @@ class SubsonicMixin:
         out["track_ids"] = json.loads(out["track_ids"] or "[]")
         return out
 
+    # ── Bookmarks ────────────────────────────────────────────────────────────
+    def save_subsonic_bookmark(self, owner: str, track_id: int, position_ms: int,
+                               comment: Optional[str]) -> None:
+        now = _now()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO subsonic_bookmarks (owner, track_id, position_ms, comment, "
+                "created_at, changed_at) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(owner, track_id) DO UPDATE SET position_ms = excluded.position_ms, "
+                "comment = excluded.comment, changed_at = excluded.changed_at",
+                (owner, int(track_id), max(0, int(position_ms or 0)),
+                 (comment or "")[:1000] or None, now, now))
+
+    def delete_subsonic_bookmark(self, owner: str, track_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM subsonic_bookmarks WHERE owner = ? AND track_id = ?",
+                         (owner, int(track_id)))
+
+    def list_subsonic_bookmarks(self, owner: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM subsonic_bookmarks WHERE owner = ? "
+                                "ORDER BY changed_at DESC", (owner,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_subsonic_account_data(self, owner: str) -> None:
+        """What an account kept over Subsonic: credentials, queue, bookmarks."""
+        with self._connect() as conn:
+            for table in ("subsonic_credentials", "subsonic_play_queue", "subsonic_bookmarks"):
+                conn.execute(f"DELETE FROM {table} WHERE owner = ?", (owner,))
+
+    # ── Internet radio ───────────────────────────────────────────────────────
+    def list_radio_stations(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM subsonic_radio_stations "
+                                "ORDER BY name COLLATE NOCASE, id").fetchall()
+        return [dict(r) for r in rows]
+
+    def get_radio_station(self, station_id: int) -> Optional[dict]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM subsonic_radio_stations WHERE id = ?",
+                               (station_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_radio_station(self, name: str, stream_url: str,
+                          home_page_url: Optional[str]) -> int:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO subsonic_radio_stations (name, stream_url, home_page_url, "
+                "created_at) VALUES (?, ?, ?, ?)", (name, stream_url, home_page_url, _now()))
+            return cur.lastrowid
+
+    def update_radio_station(self, station_id: int, name: str, stream_url: str,
+                             home_page_url: Optional[str]) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE subsonic_radio_stations SET name = ?, stream_url = ?, "
+                         "home_page_url = ? WHERE id = ?",
+                         (name, stream_url, home_page_url, station_id))
+
+    def delete_radio_station(self, station_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM subsonic_radio_stations WHERE id = ?", (station_id,))
+
+    # ── search (Subsonic 1.x) ────────────────────────────────────────────────
+    def subsonic_search_v1(self, fields: dict, newer_than: Optional[str], count: int,
+                           offset: int, scope: Optional[list] = None) -> tuple[list, int]:
+        """The old ``search`` call: every given field must match (``any`` against
+        title, artist or album). Returns one page and the total hit count."""
+        where, params = scope_sql(scope)
+        for col in ("title", "artist", "album"):
+            if fields.get(col):
+                where += f" AND {col} LIKE ?"
+                params.append(f"%{fields[col]}%")
+        if fields.get("any"):
+            like = f"%{fields['any']}%"
+            where += " AND (title LIKE ? OR artist LIKE ? OR album LIKE ?)"
+            params += [like, like, like]
+        if newer_than:
+            where += " AND analyzed_at >= ?"
+            params.append(newer_than)
+        with self._connect() as conn:
+            total = conn.execute(f"SELECT COUNT(*) FROM tracks WHERE {_LIVE}{where}",
+                                 params).fetchone()[0]
+        rows = self._tracks(where, params + [count, offset], " ORDER BY id LIMIT ? OFFSET ?")
+        return rows, total
+
     # ── Genres ───────────────────────────────────────────────────────────────
     def subsonic_genres(self, scope: Optional[list] = None) -> list[dict]:
         """Genre name (the most common spelling), song count and album count."""

@@ -439,7 +439,7 @@ def mark_reviewed(ctx, paths, dry_run=False):
         return {"dry_run": True, "tracks": listed}
     for t in tracks:
         ctx.st.db.approve_track(t["file_path"])
-    return {"ok": True, "tracks": listed, "review_count": ctx.st.db.get_stats().get("needs_review", 0)}
+    return {"ok": True, "tracks": listed, "review_count": ctx.st.db.count_needs_review()}
 
 
 @tool("Edit a track's tags (written to the file and the library). Only the fields given change; "

@@ -61,11 +61,11 @@ export default function TempoStrip({ bpm, tol, cadence, total, fitLabel, onApply
   onApply: (next: { bpm: string; tol: string }) => void;
   onCadence: (on: boolean) => void;
 }) {
-  // Both queries share a cache entry with another page (Stats, Playlists); the
-  // strip just reads the slice it needs. Failure is silent — the inputs still work.
+  // The presets share a cache entry with Playlists; the strip just reads the
+  // slice it needs. Failure is silent — the inputs still work.
   const distQ = useQuery({
-    queryKey: ["stats"],
-    queryFn: () => api.get<{ bpm_distribution: BpmBucket[] }>("/api/stats"),
+    queryKey: ["stats", "bpm"],
+    queryFn: () => api.get<{ bpm_distribution: BpmBucket[] }>("/api/stats?part=bpm"),
     select: (d) => d.bpm_distribution,
     staleTime: 60_000,
     retry: false,
@@ -143,7 +143,7 @@ export default function TempoStrip({ bpm, tol, cadence, total, fitLabel, onApply
         <label
           className="tempo-cadence"
           data-disabled={!active}
-          title="Also match half- and double-time tracks (running cadence)"
+          title={active ? "Also match half- and double-time tracks (running cadence)" : "Pick a tempo first, then include half- and double-time tracks"}
         >
           <input type="checkbox" checked={cadence} disabled={!active} onChange={(e) => onCadence(e.target.checked)} />
           half / double time

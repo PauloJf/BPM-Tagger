@@ -26,6 +26,8 @@ Source & full docs: [github.com/PauloJf/BPM-Tagger](https://github.com/PauloJf/B
 | `full` | deeprhythm (CNN) + essentia + librosa | ~1.8 GB | Servers with spare RAM |
 | `beta` / `beta-full` | as `latest` / `full` | as above | Testing the next release early (see the GitHub pre-releases; back up `/data` first) |
 
+Every tag is built for **`linux/amd64` and `linux/arm64`** (Raspberry Pi 4/5, ARM servers). On arm64 essentia isn't included (no arm64 build exists), so `latest` uses librosa alone and `full` deeprhythm + librosa.
+
 ---
 
 ## Quick Start
@@ -122,7 +124,8 @@ Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around firs
 | `MCP_ENABLED` | `false` | Serve an MCP server at `/api/mcp` so Claude Code / Claude Desktop can search the library, compare detector BPMs, fix tempos and tags, rate and build playlists (API key with the `mcp` read or `mcp:write` scope from Settings → API keys; every edit has a dry run). The same tools are a plain REST API at `/api/v1/tools` for scripts. Also a toggle in Settings → Integrations → MCP & tools API |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
 | `SUBSONIC_TRANSCODE` | `false` | Let Subsonic apps request Opus/MP3 at a lower bitrate (ffmpeg, on the fly) |
-| `LYRICS_FILL_SCHEDULE` / `ISRC_FILL_SCHEDULE` | `off` | Fetch missing lyrics / fill missing ISRCs by itself: `off`, `daily`, `weekly` or `monthly`. Also in Settings, or start them from a script with a `jobs` API key (`/api/v1/jobs`) |
+| `SUBSONIC_USER_MANAGEMENT` | `false` | Let the admin's Subsonic login create, change and delete accounts from an app (off: web UI only) |
+| `LYRICS_FILL_SCHEDULE` / `ISRC_FILL_SCHEDULE` / `COVER_FILL_SCHEDULE` / `LOUDNESS_FILL_SCHEDULE` / `WAVEFORM_FILL_SCHEDULE` | `off` | Fill missing lyrics / ISRCs / covers / loudness / waveforms by itself: `off`, `daily`, `weekly` or `monthly`, optionally at a time in `TZ` (`daily 03:00`, `weekly mon 03:00`, `monthly 1 03:00`). Also in Settings, or start them from a script with a `jobs` API key (`/api/v1/jobs`) |
 | `FILL_RETRY_DAYS` | `30` | Scheduled runs look again at earlier misses after this many days (`0` = never) |
 | `FILL_NOTIFY` | `false` | ntfy summary after each scheduled run |
 | `LYRICS_MODE` | `embed` | Store lyrics in the file tag (`embed`) or as a `.lrc` sidecar (`sidecar`) |
@@ -141,7 +144,7 @@ All variables documented in [`docker-compose.yml`](https://github.com/PauloJf/BP
 
 The UI password is stored as a salted hash once changed in **Settings** (never plaintext), a password change logs out all other devices, and `settings.json` is written `0600`.
 
-**Library** — browse Tracks, Artists and Albums with cover art, BPM, confidence, plays and ratings. The **Tempo** strip, a histogram of your library, filters all three by pace, and more filters find what's starred, unrated, flagged for review, or missing an ISRC or playlist. An **All music / My library** switch separates the whole pool from your own. Duplicate resolution: copies of one song are linked automatically, and a workbench trashes the extra files (with a preview first and **Restore** after) or moves a song into the main folder, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
+**Library** — browse Tracks, Artists and Albums with cover art, BPM, confidence, plays and ratings. The **Tempo** strip, a histogram of your library, filters all three by pace, and more filters find what's starred, unrated, flagged for review, never played, or missing artwork, lyrics, tags, a BPM, an ISRC or a playlist, by genre and decade too, combined if you like, and any view saves as a smart playlist that keeps itself current. **Select** picks tracks (or everything a filter shows) to find their covers, fetch lyrics, look up ISRCs, re-analyse, halve or double the tempo, edit tags or read them from the file names, rate them, add them to a playlist, export them or trash them in one go, and undo tag, tempo and cover changes. An **All music / My library** switch separates the whole pool from your own. Duplicate resolution: copies of one song are linked automatically, and a workbench trashes the extra files (with a preview first and **Restore** after) or moves a song into the main folder, bulk ISRC fill, and **Find metadata** to fill a track's whole tag set from Deezer.
 
 **Ratings** — rate tracks 1–5 stars (per account: each player user has their own ratings and dislikes). Ratings weight how often a track is picked by Run, Listen shuffle/radio and similar, tunable in Settings → Ratings & picking with a live preview; a disliked track is never picked. 4★ and up counts as starred for Navidrome and Subsonic apps (`setRating` / `userRating` supported).
 
@@ -151,7 +154,7 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **Player** — the persistent player bar carries a drag-to-reorder queue, waveform scrubbing, tap-tempo, keyboard shortcuts, and a reload-persistent queue that **follows your account across devices**. Pop it out as a **floating mini player** (Document Picture-in-Picture), or open the **lyrics drawer** for synced LRC lyrics that follow along — click a line to seek.
 
-**Playlists** — sync **Navidrome** playlists or build your own **Local** ones, reconciled against your library (have / missing / new / removed) and usable as Run sources; Spotify playlists from older releases stay as static ones. **Compare** two, **Merge** several, or **Split** one by cadence or artist — all outputs Local, nothing ever writes back. Each detail page opens with a stats strip (runtime, BPM histogram, plays, per-preset runnable counts). Covers, descriptions, pinning, search, sort and drag-reorder included.
+**Playlists** — sync **Navidrome** playlists or build your own **Local** ones, reconciled against your library (have / missing / new / removed) and usable as Run sources; Spotify playlists from older releases stay as static ones. **Compare** two, **Merge** several, or **Split** one by cadence or artist — all outputs Local, nothing ever writes back. Each detail page opens with a stats strip (runtime, BPM histogram, plays, per-preset runnable counts), and every card shows how many of its tracks suit each run preset. Covers, descriptions, pinning, search, sort and drag-reorder included.
 
 **Navidrome integration** — two-way **star sync** and opt-in two-way **rating sync**, opt-in **scrobbling** at the halfway mark (reaching Last.fm/ListenBrainz through it), and **play-count import**. Your BPM tags also power Navidrome **smart playlists** (`.nsp` with a `bpm` range).
 

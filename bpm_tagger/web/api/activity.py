@@ -1,8 +1,8 @@
 """One poll for "what is the app doing in the background?" (the sidebar's activity list).
 
 The scan has its own card (``/api/progress``). This lists everything else that can run
-for a while: the bulk fills (loudness, waveforms, lyrics, ISRC), which keep their counters
-in their own modules, and the Navidrome syncs, which register in ``bpm_tagger.activity``.
+for a while: the bulk fills (lyrics, ISRC, loudness, waveforms; ``integrations/bulk_fill.py``),
+and the Navidrome syncs, which register in ``bpm_tagger.activity``.
 Admin-only: it is not on the player allowlist.
 """
 
@@ -15,16 +15,10 @@ activity_bp = Blueprint("api_activity", __name__)
 
 
 def _fills() -> list[dict]:
-    # Imported here: these modules import this package's siblings at load time.
-    from ...integrations.bulk_fill import ISRCS, LYRICS
-    from . import loudness, waveform
-    fills = []
-    for key, label, lock, fill in (
-            ("loudness", "Measuring loudness", loudness._fill_lock, loudness._fill),
-            ("waveform", "Building waveforms", waveform._fill_lock, waveform._fill)):
-        with lock:
-            fills.append((key, label, dict(fill)))
-    fills += [(key, job.activity, job.snapshot()) for key, job in (("lyrics", LYRICS), ("isrc", ISRCS))]
+    from ...integrations.bulk_fill import JOBS, TASKS
+    # "lyrics-fill" -> "lyrics": the ids the sidebar has always used.
+    fills = [(name.removesuffix("-fill"), job.activity, job.snapshot())
+             for name, job in {**JOBS, **TASKS}.items()]
     return [{"id": key, "label": label, "done": int(f.get("done") or 0),
              "total": int(f.get("total") or 0) or None}     # None: still counting, show no bar
             for key, label, f in fills if f.get("running")]

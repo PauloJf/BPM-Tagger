@@ -30,7 +30,7 @@ describe("buildSections — sidebar groups per role", () => {
 
   it("admin gets Play, Library, Maintain and System", () => {
     expect(groups("admin")).toEqual([
-      "Play: Home, Listen",
+      "Play: Home, Run & Listen",
       "Library: Library, Playlists, Cadences",
       "Maintain: BPM Review, Duplicates, Stats",
       "System: Settings, About",
@@ -39,7 +39,7 @@ describe("buildSections — sidebar groups per role", () => {
 
   it("member gets no tagging or system pages, but their own Account page", () => {
     expect(groups("member")).toEqual([
-      "Play: Home, Listen",
+      "Play: Home, Run & Listen",
       "Library: Library, Playlists, Cadences",
       "System: Account, About",
     ]);

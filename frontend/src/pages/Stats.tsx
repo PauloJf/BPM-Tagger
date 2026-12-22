@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useTitle } from "../hooks/useTitle";
 import { ArtistLinks } from "../components/ArtistLinks";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import BpmHistogram, { type BpmBucket } from "../components/BpmHistogram";
 import RunJournal from "../components/RunJournal";
@@ -134,7 +135,7 @@ export default function Stats() {
   });
 
   if (statsQ.isLoading) return <div style={{ color: "var(--muted)", padding: "40px 0", textAlign: "center", fontSize: 13 }}>Loading statistics…</div>;
-  if (statsQ.isError || !statsQ.data) return <div style={{ color: "var(--muted)", padding: "40px 0", textAlign: "center" }}>Failed to load statistics.</div>;
+  if (statsQ.isError || !statsQ.data) return <LoadError what="the statistics" onRetry={() => void statsQ.refetch()} retrying={statsQ.isFetching} />;
 
   const { summary: s, bpm_descriptive: d, bpm_distribution: dist, detector_distribution: dets } = statsQ.data;
 

@@ -91,17 +91,19 @@ describe("PlaylistStats — the strip", () => {
 
   it("shows the same per-preset counts the playlist cards do", () => {
     render(<PlaylistStats playlistId="1" />);
-    expect(screen.getByText("155:11")).toBeTruthy();
-    expect(screen.getByText("165:8")).toBeTruthy();
+    const chips = screen.getAllByTitle(/runnable at/).map((e) => e.textContent);
+    expect(chips[0]).toMatch(/ 11$/);
+    expect(chips[1]).toMatch(/ 8$/);
     // The headline number is the best cadence on offer.
-    expect(screen.getByText("11")).toBeTruthy();
+    expect(screen.getAllByText("11")).toHaveLength(2);
   });
 
   it("drops presets nothing is runnable at, and says so when none are", () => {
     h.data = payload({ runnable: { "155": 4, "165": 0 } });
     render(<PlaylistStats playlistId="1" />);
-    expect(screen.getByText("155:4")).toBeTruthy();
-    expect(screen.queryByText("165:0")).toBeNull();
+    const chips = screen.getAllByTitle(/runnable at/);
+    expect(chips).toHaveLength(1);
+    expect(chips[0].textContent).toMatch(/ 4$/);
 
     cleanup();
     h.data = payload({ runnable: { "155": 0, "165": 0 } });

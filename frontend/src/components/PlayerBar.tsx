@@ -151,7 +151,7 @@ export default function PlayerBar() {
         <Link
           to="/run"
           className="player-bar-bpm"
-          style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}
+          style={{ textDecoration: "none", gap: 5 }}
           title={`Tempo locked to ${tempoLock.target} BPM — open Run mode`}
         >
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--accent-2)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>

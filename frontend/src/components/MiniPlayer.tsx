@@ -1,3 +1,4 @@
+import { coverSrc } from "../lib/cover";
 import { useRef } from "react";
 import { usePlayer, type TempoLock } from "../lib/player";
 import { BpmDisplay } from "./BpmDisplay";
@@ -54,7 +55,7 @@ export default function MiniPlayer() {
   const pct = dur > 0 ? (time / dur) * 100 : 0;
   // The playing track's cover, matching <Cover>'s endpoint — painted blurred
   // behind everything (null for ephemeral preview clips, which have no file).
-  const coverUrl = current.ephemeral ? null : `/api/track/cover?path=${encodeURIComponent(current.path)}`;
+  const coverUrl = current.ephemeral ? null : coverSrc(current.path, 160);
   // Over the dark cover scrim the design system's neutral tokens (which flip
   // dark in light theme) would be unreadable, so when a cover backs the player
   // we override just the neutrals to a translucent-white glass palette; the

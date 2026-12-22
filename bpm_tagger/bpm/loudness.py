@@ -24,7 +24,7 @@ import numpy as np
 from mutagen.id3 import ID3
 from mutagen.mp4 import MP4Tags
 
-from .audio import load_audio
+from .audio import SharedDecode
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +117,12 @@ def read_loudness_tag(file_path: str) -> Optional[float]:
     return None
 
 
-def measure_loudness(file_path: str) -> Optional[float]:
+def shared_decode(file_path: str) -> SharedDecode:
+    """A decode in the form measured here, which the waveform can reuse."""
+    return SharedDecode(file_path, sr=MEASURE_SR, mono=False)
+
+
+def measure_loudness(file_path: str, audio: Optional[SharedDecode] = None) -> Optional[float]:
     """Measure integrated loudness (LUFS) with a gated BS.1770 pass.
 
     Returns None if the file can't be decoded, is too short to gate, or is pure
@@ -129,7 +134,7 @@ def measure_loudness(file_path: str) -> Optional[float]:
         log.debug("pyloudnorm not installed — skipping loudness measurement")
         return None
     try:
-        y, sr = load_audio(file_path, sr=MEASURE_SR, mono=False)
+        y, sr = (audio or shared_decode(file_path)).get()
         if y.size == 0:
             return None
         # librosa gives (channels, samples) for multichannel and (samples,) for
@@ -147,7 +152,8 @@ def measure_loudness(file_path: str) -> Optional[float]:
         return None
 
 
-def analyze_loudness(file_path: str, prefer_tag: bool = True) -> tuple[Optional[float], Optional[str]]:
+def analyze_loudness(file_path: str, prefer_tag: bool = True, audio: Optional[SharedDecode] = None
+                     ) -> tuple[Optional[float], Optional[str]]:
     """Best available loudness for one file → (lufs, source).
 
     `source` is 'tag' when an existing ReplayGain tag supplied it and 'measured'
@@ -159,7 +165,7 @@ def analyze_loudness(file_path: str, prefer_tag: bool = True) -> tuple[Optional[
         tagged = read_loudness_tag(file_path)
         if tagged is not None:
             return round(tagged, 2), "tag"
-    measured = measure_loudness(file_path)
+    measured = measure_loudness(file_path, audio)
     return (measured, "measured") if measured is not None else (None, None)
 
 

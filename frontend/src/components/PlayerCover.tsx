@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { coverSrc } from "../lib/cover";
 
 /** Hold-then-swap cover art for the full-screen players (Run, Listen).
  *
@@ -31,7 +32,7 @@ export default function PlayerCover({ path, coverSize, fillHeight, onClick, onMo
   title?: string;
   children?: React.ReactNode;   // absolute overlays (pop-out hint, source chip)
 }) {
-  const src = (p: string) => `/api/track/cover?path=${encodeURIComponent(p)}`;
+  const src = (p: string) => coverSrc(p, 480);   // about as wide as the players show it
   const [shown, setShown] = useState(path);
   const [failed, setFailed] = useState(false);
 

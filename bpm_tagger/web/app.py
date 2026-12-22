@@ -15,12 +15,13 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, abort, jsonify, request, send_file, session
 from flask.sessions import SecureCookieSessionInterface
 
 from ..db import BPMDatabase
 from .api.activity import activity_bp
 from .api.auth import api_auth_bp
+from .api.bulk import bulk_bp
 from .api.grabber import grabber_bp
 from .api.images import images_bp
 from .api.listen import listen_bp
@@ -48,6 +49,7 @@ from .api.mcp import mcp_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
+from . import transport
 from .state import AppState
 
 log = logging.getLogger(__name__)
@@ -136,6 +138,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own library (step 5): view it, add and remove pool tracks.
     "api_library.api_library", "api_library.api_library_items",
     "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
+    # The filters' genre/decade menus, and "select every track this filter shows".
+    "api_tracks.api_library_facets", "api_tracks.api_track_paths",
+    # Rate, star or dislike many picked tracks at once (their own marks).
+    "api_bulk.api_tracks_bulk_mark",
     "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
     "api_lyrics.api_track_lyrics_get",
     "api_playlists.list_playlists", "api_playlists.playlist_tracks",
@@ -148,12 +154,19 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_playlists.import_into_local", "api_playlists.reorder_local_playlist",
     "api_playlists.remove_local_track", "api_playlists.set_playlist_cover",
     "api_playlists.delete_playlist_cover",
+    # Refresh their own smart playlists (the guard refuses synced ones).
+    "api_playlists.sync_playlist",
+    # Export or preview the tracks they picked on the Library page.
+    "api_bulk.api_tracks_bulk_export", "api_bulk.api_tracks_bulk_preview",
     "api_related.related_artists", "api_related.related_tracks",
     "api_related.related_description", "api_related.deezer_artist",
     "api_related.deezer_album", "api_related.deezer_resolve",
     "api_related.deezer_search_artists",
     "api_run.api_run_readiness", "api_run.api_run_ready",
     "api_stats.api_most_played",
+    # The library counts and tempo histogram, and their own runs: both handlers
+    # hand a non-admin only that slice.
+    "api_stats.api_stats", "api_stats.api_stats_runs",
     "api_activity.api_activity", "media.api_progress", "media.api_changelog",
     "api_grabber.grabber_status", "api_grabber.grabber_request",
     "api_grabber.grabber_requests",
@@ -170,6 +183,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
 }
 
 
+# Files anyone may load: no session is read or refreshed for them.
+_STATIC_ENDPOINTS = ("static", "spa_assets")
+
+
 class _RoleSessionInterface(SecureCookieSessionInterface):
     """Give the player ("Run-only") role a longer cookie lifetime than the admin.
 
@@ -184,6 +201,11 @@ class _RoleSessionInterface(SecureCookieSessionInterface):
             if secs > 0:
                 return datetime.now(timezone.utc) + timedelta(seconds=secs)
         return super().get_expiration_time(app, session)
+
+    def should_set_cookie(self, app, session):
+        # A hashed asset is cached publicly and for good; it must never carry
+        # anyone's session cookie along (Flask re-sends a sliding one everywhere).
+        return request.endpoint not in _STATIC_ENDPOINTS and super().should_set_cookie(app, session)
 
 
 def create_app(config: dict) -> Flask:
@@ -294,7 +316,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp):
+               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp, bulk_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install
@@ -314,7 +336,7 @@ def create_app(config: dict) -> Flask:
     # ── SPA serving ─────────────────────────────────────────────────────────
     @app.route("/assets/<path:filename>")
     def spa_assets(filename):
-        return send_from_directory(_FRONTEND_DIST / "assets", filename)
+        return transport.send_asset(_FRONTEND_DIST / "assets", filename)
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
@@ -352,9 +374,13 @@ def create_app(config: dict) -> Flask:
             "script-src 'self'; "
             "img-src 'self' data: https://i.scdn.co https://*.scdn.co "
             "https://*.spotifycdn.com https://*.dzcdn.net; "
-            "media-src 'self' https://*.dzcdn.net;"
+            "media-src 'self' https://*.dzcdn.net; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         )
         return resp
+
+    app.before_request(transport.limit_body)
+    app.after_request(transport.compress)
 
     @app.before_request
     def _ensure_csrf():
@@ -366,6 +392,8 @@ def create_app(config: dict) -> Flask:
         # Confine run-only sessions to the Run page's endpoints. SPA/static
         # routes still load (so the client router can redirect to /run); any
         # other API endpoint is refused. Admin sessions are unaffected.
+        if request.endpoint in _STATIC_ENDPOINTS:
+            return
         role = session.get("role")
         if role not in ("player", "member"):
             return
@@ -402,6 +430,9 @@ def start(config: dict, progress=None, tagger=None):
     st = app.extensions["state"]
     st.progress = progress
     st.tagger = tagger
+    from .api.playlists import start_smart_refresher
+    st.db.undo_close_stale()
+    start_smart_refresher(st.db)
 
     from waitress import serve
     port = int(config.get("ui_port", 5000))
@@ -411,4 +442,8 @@ def start(config: dict, progress=None, tagger=None):
     # thread busy waits in Waitress's queue — for an audio stream, that's a
     # playback stall. So the default doubles while the API is on.
     threads = int(config.get("ui_threads") or (24 if config.get("subsonic_enabled") else 12))
-    serve(app, host="0.0.0.0", port=port, threads=max(4, min(64, threads)))
+    # Waitress spools a request body to disk before the app sees it, up to 1 GB by
+    # default. The largest one accepted here is an audio upload.
+    max_body = max(transport.MAX_BODY, (int(config.get("ingest_max_mb") or 300) + 1) << 20)
+    serve(app, host="0.0.0.0", port=port, threads=max(4, min(64, threads)),
+          max_request_body_size=max_body)

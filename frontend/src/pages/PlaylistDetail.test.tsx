@@ -277,7 +277,7 @@ describe("PlaylistDetail — track artwork", () => {
   it("shows a matched row's embedded art from the local file", () => {
     h.tracks = [have(1)];
     const { container } = render(<PlaylistDetail />);
-    expect(imgs(container)).toContain("/api/track/cover?path=%2Fmusic%2F1.mp3");
+    expect(imgs(container)).toContain("/api/track/cover?path=%2Fmusic%2F1.mp3&size=96");
     expect(container.querySelector(".pl-track-row--art")).toBeTruthy();
   });
 

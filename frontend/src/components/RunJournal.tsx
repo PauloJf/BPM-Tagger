@@ -52,7 +52,7 @@ export function fmtRunWhen(iso: string | null): string {
     t.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
-export default function RunJournal({ owner = "all" }: { owner?: string }) {
+export default function RunJournal({ owner = "all", hint = "every run since per-account attribution" }: { owner?: string; hint?: string }) {
   const { isGuest } = useAuth();
   const [items, setItems] = useState<RunRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -139,7 +139,7 @@ export default function RunJournal({ owner = "all" }: { owner?: string }) {
     <div className="card" style={{ marginTop: 18 }}>
       <div className="section-label">
         <span>Run journal</span>
-        <span className="section-hint">every run since per-account attribution</span>
+        <span className="section-hint">{hint}</span>
       </div>
       {unattributed ? (
         <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>

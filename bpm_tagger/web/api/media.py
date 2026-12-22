@@ -3,11 +3,14 @@
 import json
 import logging
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 
 from flask import Blueprint, abort, jsonify, request, send_file, session
 
+from ...config import AUDIO_EXTENSIONS
 from ..auth import _check_csrf, login_required, session_owner
 from ..state import _assert_in_music_dir, state
 
@@ -141,9 +144,25 @@ def api_progress():
     return jsonify(**st.progress.snapshot())
 
 
+VERSION_TTL = 3600
+_version = {"checked": 0.0, "latest": None}
+_version_lock = threading.Lock()
+
+
+def _remember_version(latest):
+    with _version_lock:
+        _version.update(checked=time.monotonic(), latest=latest)
+    return latest
+
+
 @media_bp.route("/api/version/check")
 @login_required
 def api_version_check():
+    """The latest release on GitHub, asked at most once an hour (the About page
+    and Settings both want it, and GitHub limits anonymous callers)."""
+    with _version_lock:
+        if _version["checked"] and time.monotonic() - _version["checked"] < VERSION_TTL:
+            return jsonify(latest=_version["latest"])
     try:
         req = urllib.request.Request(
             "https://api.github.com/repos/paulojf/bpm-tagger/releases/latest",
@@ -152,10 +171,10 @@ def api_version_check():
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read())
-        return jsonify(latest=data.get("tag_name", "unknown"))
+        return jsonify(latest=_remember_version(data.get("tag_name", "unknown")))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            return jsonify(latest=None)
+            return jsonify(latest=_remember_version(None))
         return jsonify(error=str(exc))
     except Exception as exc:
         return jsonify(error=str(exc))
@@ -195,6 +214,9 @@ def audio():
     if not file_path:
         abort(400)
     real = _assert_in_music_dir(file_path)
-    if not os.path.isfile(real):
+    # Audio only: a music folder also holds booklets, logs, playlists or a stray
+    # web page, and nothing here should serve those (least of all as HTML).
+    allowed = AUDIO_EXTENSIONS | set(state().config.get("extensions") or ())
+    if os.path.splitext(real)[1].lower() not in allowed or not os.path.isfile(real):
         abort(404)
     return send_file(real, conditional=True)

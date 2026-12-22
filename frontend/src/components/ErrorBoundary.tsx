@@ -1,6 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-interface Props { children: ReactNode }
+interface Props {
+  children: ReactNode;
+  /** When this changes (the path, say), a shown error is cleared and the children try again. */
+  resetKey?: string;
+}
 interface State { error: Error | null }
 
 /** Catches render errors anywhere below it so one broken page can't white-screen
@@ -20,10 +24,14 @@ export default class ErrorBoundary extends Component<Props, State> {
     console.error("Unhandled render error:", error, info.componentStack);
   }
 
+  componentDidUpdate(prev: Props) {
+    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "var(--text)" }}>
+      <div style={{ minHeight: this.props.resetKey === undefined ? "100dvh" : "60vh", display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "var(--text)" }}>
         <div style={{ maxWidth: 420 }}>
           <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Something went wrong</div>
           <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>

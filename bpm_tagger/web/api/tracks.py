@@ -11,29 +11,58 @@ from pathlib import Path
 from urllib.parse import quote
 
 import requests
-from flask import Blueprint, Response, abort, jsonify, request, send_file, session
+from flask import Blueprint, Response, abort, jsonify, request, session
 
+from ...db.tracks import OWNER_FILTERS
 from ...bpm.tags import get_file_hash, read_audio_quality, write_bpm_tag
 from ...bpm.waveform import compute_waveform_peaks
 from ...db import TRACK_SORTS
 from ...db.constants import MIX_HI, MIX_LO
 from ...matching import normalize_artist, normalize_title
 from ...path_template import render, unique_path
-from ...tagging import embed_cover, read_cover, resize_cover, write_track_tags
+from ...tagging import embed_cover, resize_cover, write_track_tags
 from ...integrations import bulk_fill
 from ...integrations.isrc import gather_candidates
 from ...integrations.metadata import gather_metadata
 from ...integrations.navidrome import _trigger_navidrome_rescan
 from ...integrations.ratelimit import deezer_limiter
 from ...trash import move_to_trash, purge_trash, trash_stats
+from .. import covers
 from ..auth import _check_csrf, login_required, session_owner
 from ..state import _assert_in_music_dir, state
+from .jobs import add_fill_routes
 
 log = logging.getLogger(__name__)
 
 # Library filters only the admin sees (the Tracks page hides them for members too).
+# Library-health filters are admin tools; "never played" and "stale" are for everyone.
 ADMIN_TRACK_FILTERS = frozenset({"review", "locked", "problems", "no_isrc", "unplaylisted", "deleted",
-                                 "orphan"})
+                                 "orphan", "no_art", "no_lyrics", "unsynced", "missing_tags", "no_bpm",
+                                 "no_loudness", "low_conf", "odd_length", "disagree",
+                                 "disliked_playlisted"})
+
+
+def _filter_opts(args) -> dict:
+    """?filter= (one, or several comma-separated that must all match; admin-only
+    ones dropped for other roles), ?account= (admin: read the rating and listening
+    filters as that account) and ?stale_days= (90, 180 or 365)."""
+    from ...db.tracks import STALE_CHOICES, STALE_DAYS, split_filters, valid_owner
+    admin = session.get("role") == "admin"
+    filters = [f for f in split_filters(args.get("filter", ""))
+               if admin or f not in ADMIN_TRACK_FILTERS]
+    account = str(args.get("account", "")).strip()
+    days = args.get("stale_days", type=int)
+    return {"filter": ",".join(filters),
+            "owner": account if admin and valid_owner(account) and account != "admin" else None,
+            "stale_days": days if days in STALE_CHOICES else STALE_DAYS}
+
+
+def _parse_facets(args) -> dict:
+    """?genre= and ?decade= (e.g. 1990): the Library page's genre and decade filters."""
+    genre = str(args.get("genre", "")).strip() or None
+    raw = str(args.get("decade", "")).strip()
+    decade = int(raw) // 10 * 10 if raw.isdigit() and 1000 <= int(raw) <= 2999 else None
+    return {"genre": genre, "decade": decade}
 
 tracks_bp = Blueprint("api_tracks", __name__)
 
@@ -211,7 +240,7 @@ def api_approve():
     try:
         st.db.approve_track(file_path)
         log.info("UI: approved %s", Path(file_path).name)
-        return jsonify(ok=True, review_count=st.db.get_stats().get("needs_review", 0))
+        return jsonify(ok=True, review_count=st.db.count_needs_review())
     except Exception as exc:
         return jsonify(ok=False, error=str(exc))
 
@@ -296,6 +325,7 @@ def api_track():
     if not track:
         abort(404)
     _expose_decode_warnings(track)
+    track.pop("waveform_peaks", None)       # ~2 KB of JSON that /api/waveform serves
     # The caller's own rating / dislike / star, not the admin projection.
     track.update(st.db.get_mark(session_owner(), path))
 
@@ -511,34 +541,14 @@ def api_track_isrc():
 
 # ── Bulk ISRC fill (background job: integrations/bulk_fill.py) ───────────────
 
-@tracks_bp.route("/api/isrc/fill/start", methods=["POST"])
-@login_required
-def api_isrc_fill_start():
-    _check_csrf()
-    st = state()
-    retry = bool((request.get_json(force=True, silent=True) or {}).get("retry_not_found"))
-    if not bulk_fill.ISRCS.start(st.db, st.config, retry_not_found=retry):
-        return jsonify(ok=False, error="already_running"), 409
-    return jsonify(ok=True)
+def _isrc_leftovers(db) -> dict:
+    """What earlier runs left ``to_review`` (candidates to pick from) and
+    ``known_misses`` (no source had them)."""
+    kept = db.isrc_lookup_counts()
+    return {"to_review": kept["ambiguous"], "known_misses": kept["not_found"]}
 
 
-@tracks_bp.route("/api/isrc/fill/cancel", methods=["POST"])
-@login_required
-def api_isrc_fill_cancel():
-    _check_csrf()
-    bulk_fill.ISRCS.cancel()
-    return jsonify(ok=True)
-
-
-@tracks_bp.route("/api/isrc/fill/status")
-@login_required
-def api_isrc_fill_status():
-    """This run's counters, plus how many tracks earlier runs left ``to_review``
-    (candidates to pick from) and ``known_misses`` (no source had them)."""
-    s = bulk_fill.ISRCS.snapshot()
-    kept = state().db.isrc_lookup_counts()
-    return jsonify(**{k: s[k] for k in ("running", "total", "done", "filled", "not_found", "ambiguous", "failed")},
-                   to_review=kept["ambiguous"], known_misses=kept["not_found"])
+add_fill_routes(tracks_bp, "isrc", bulk_fill.ISRCS, _isrc_leftovers)
 
 
 @tracks_bp.route("/api/isrc/review")
@@ -635,12 +645,13 @@ def parse_tag_fields(data: dict) -> tuple[dict, str | None]:
     return tags, None
 
 
-def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False) -> tuple[str, str | None]:
+def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False,
+                   clear=()) -> tuple[str, str | None]:
     """Write ``tags`` to the file, optionally rename it by the path template,
     then record it. The DB hash is refreshed AFTER all writes so the watcher
     won't re-analyze the file. Returns the (possibly new) path and the tag
     writer's warning, if the file's tags could not be written."""
-    warning = write_track_tags(path, tags, st.preserve_mtime)
+    warning = write_track_tags(path, tags, st.preserve_mtime, clear=clear)
     new_path = path
     if apply_template:
         ext = os.path.splitext(path)[1].lstrip(".")
@@ -695,22 +706,41 @@ def api_track_cover_get():
     _assert_in_music_dir(path)
     # Cache on the file hash (size:mtime) so thumbnail grids don't re-extract
     # embedded art on every visit, while cover edits still bust the cache.
+    size = _cover_size()
     try:
-        etag = f'"{get_file_hash(path)}"'
+        file_hash = get_file_hash(path)
     except OSError:
         abort(404)
-    cache_headers = {"Cache-Control": "private, max-age=86400", "ETag": etag}
+    etag = f'"{file_hash}:{size or "full"}"'
     if request.headers.get("If-None-Match") == etag:
-        return Response(status=304, headers=cache_headers)
-    cover = read_cover(path)
-    if not cover:
+        return Response(status=304, headers={"Cache-Control": _COVER_CACHE, "ETag": etag})
+    # Embedded art, else a cover/folder/front image beside the file.
+    return _cover_response(
+        covers.cover_for(state().config, [{"file_path": path, "file_hash": file_hash}], size,
+                         wait=True), etag)
+
+
+_COVER_CACHE = "private, max-age=86400"
+# The sizes covers are kept in: ?size= gets the next one up, so the disk cache
+# holds a few versions of each image rather than one per pixel count.
+_COVER_SIZES = (96, 192, 320, 640, 1200)
+
+
+def _cover_size() -> int | None:
+    """?size=<px, long edge>; without it the original image is served."""
+    size = request.args.get("size", type=int)
+    if size is None or size <= 0:
+        return None
+    return next((s for s in _COVER_SIZES if s >= size), _COVER_SIZES[-1])
+
+
+def _cover_response(cover, etag: str) -> Response:
+    if cover is None:
         abort(404)
-    data, mime = cover
-    # The MIME comes from the file's own tag — never let a crafted file serve
-    # itself as text/html (or anything else active) from our origin.
-    if not (mime or "").lower().startswith("image/"):
-        mime = "application/octet-stream"
-    return Response(data, mimetype=mime, headers=cache_headers)
+    # Not the final rendering (see covers.Cover): make the browser ask again.
+    headers = ({"Cache-Control": _COVER_CACHE, "ETag": etag} if cover.final
+               else {"Cache-Control": "private, no-cache"})
+    return Response(cover.data, mimetype=cover.mime, headers=headers)
 
 
 _ARTIST_IMG_NAMES = ("artist.jpg", "artist.jpeg", "artist.png", "artist.webp")
@@ -783,6 +813,32 @@ def _save_artist_image_to_library(st, name: str, image: bytes) -> str | None:
         return None
 
 
+def local_artist_photo(name: str) -> str | None:
+    """The artist image already on disk, best first: the user's own pick, an
+    ``artist.<ext>`` in a track's folder or its parent, an earlier download."""
+    _dir, custom, cached, _miss = _artist_image_cache(name)
+    if os.path.isfile(custom):
+        return custom
+    folders: dict[str, None] = {}
+    for file_path in state().db.get_artist_paths(name):
+        track_dir = os.path.dirname(file_path)
+        folders.update({track_dir: None, os.path.dirname(track_dir): None})
+    for folder in filter(None, folders):
+        for fname in _ARTIST_IMG_NAMES:
+            p = os.path.join(folder, fname)
+            if os.path.isfile(p):
+                return p
+    return cached if os.path.isfile(cached) else None
+
+
+def _send_artist_image(path: str) -> Response:
+    size = _cover_size()
+    etag = f'"{get_file_hash(path)}:{size or "full"}"'
+    if request.headers.get("If-None-Match") == etag:
+        return Response(status=304, headers={"Cache-Control": _COVER_CACHE, "ETag": etag})
+    return _cover_response(covers.image_file(state().config, path, size, wait=True), etag)
+
+
 @tracks_bp.route("/api/artist/image")
 @login_required
 def api_artist_image():
@@ -796,32 +852,15 @@ def api_artist_image():
     if not name:
         abort(400)
 
-    # 0. Explicit user choice always wins.
-    cache_dir, custom, cached, miss = _artist_image_cache(name)
-    if os.path.isfile(custom):
-        return send_file(custom, mimetype="image/jpeg", conditional=True, max_age=86400)
+    photo = local_artist_photo(name)
+    if photo:
+        return _send_artist_image(photo)
 
-    # 1. Local artist.<ext> in the track's folder or its parent.
-    seen: set[str] = set()
-    for row in st.db.get_artist_tracks(name):
-        track_dir = os.path.dirname(row["file_path"])
-        for d in (track_dir, os.path.dirname(track_dir)):
-            if not d or d in seen:
-                continue
-            seen.add(d)
-            for fname in _ARTIST_IMG_NAMES:
-                p = os.path.join(d, fname)
-                if os.path.isfile(p):
-                    return send_file(p, conditional=True, max_age=86400)
-
-    # 2. Previously fetched image on disk.
-    if os.path.isfile(cached):
-        return send_file(cached, mimetype="image/jpeg", conditional=True, max_age=86400)
-
-    # 3. Online lookup — only when the user opted in, and not re-tried while a
+    # Online lookup — only when the user opted in, and not re-tried while a
     # recent miss marker exists (protects Deezer and page loads alike).
     if not st.config.get("fetch_artist_images"):
         abort(404)
+    cache_dir, _custom, cached, miss = _artist_image_cache(name)
     if os.path.isfile(miss) and time.time() - os.path.getmtime(miss) < _ARTIST_IMG_MISS_TTL:
         abort(404)
     os.makedirs(cache_dir, exist_ok=True)
@@ -842,13 +881,13 @@ def api_artist_image():
             img = requests.get(url, timeout=10, allow_redirects=False)
             img.raise_for_status()
             # Optionally file it as artist.jpg beside the artist's music
-            # (Navidrome sees it too, and step 1 finds it on every next load).
+            # (Navidrome sees it too, and local_artist_photo finds it from then on).
             saved = _save_artist_image_to_library(st, name, img.content)
             if saved:
-                return send_file(saved, mimetype="image/jpeg", conditional=True, max_age=86400)
+                return _send_artist_image(saved)
             with open(cached, "wb") as f:
                 f.write(img.content)
-            return send_file(cached, mimetype="image/jpeg", conditional=True, max_age=86400)
+            return _send_artist_image(cached)
     except Exception as exc:
         log.debug("Artist image lookup failed for %s: %s", name, exc)
     with open(miss, "wb"):
@@ -875,16 +914,20 @@ def api_track_cover_put():
         # MIME sniffed from the actual bytes
         embed_cover(path, image, preserve_mtime=st.preserve_mtime)
         st.db.refresh_track_hash(path, get_file_hash(path))  # hash only; keep tags
+        st.db.set_has_cover([path], 1)
         return jsonify(ok=True)
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
 
 
-def _library_filter(args):
-    """?library=mine — only the session's own library (step 5). Everything else
-    (or an account whose library is the whole pool) means no restriction."""
+def _library_filter(args, account=None):
+    """?library=mine — only the session's own library (step 5), or with an
+    account picked (admin), that account's. Everything else (or an account whose
+    library is the whole pool) means no restriction."""
     if str(args.get("library", "")).lower() != "mine":
         return None
+    if account:
+        return state().db.library_scope(account)
     from ..state import request_scope
     return request_scope()
 
@@ -910,20 +953,19 @@ def api_tracks():
             per_page = 50
     except (ValueError, TypeError):
         per_page = 50
-    filter_by = request.args.get("filter", "")
     # Curation filters (tagging review, locks, scan problems, ISRCs, deleted rows)
     # are admin tools; other roles get the plain library.
-    if session.get("role") != "admin" and filter_by in ADMIN_TRACK_FILTERS:
-        filter_by = ""
+    opts = _filter_opts(request.args)
+    filter_by = opts["filter"]
     sort = _parse_sort(request.args)
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows, total = st.db.get_tracks_page(q, per_page, (page - 1) * per_page,
-                                        filter=filter_by,
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
                                         bpm_cadence=cadence, sort=sort,
                                         folder_id=_parse_folder(request.args),
-                                        scope=_library_filter(request.args))
+                                        scope=_library_filter(request.args, opts["owner"]),
+                                        **opts, **_parse_facets(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
     if session.get("role") in ("member", "admin"):
         # Step 5: members and the admin browse the whole pool; mark what is in
@@ -951,7 +993,20 @@ def api_tracks():
                    disliked_count=stats.get("disliked", 0),
                    unplaylisted_count=stats.get("unplaylisted", 0),
                    problems_count=stats.get("decode_problems", 0),
-                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0)
+                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0,
+                   # {no_art: n, no_lyrics: n, …}: the library-health filters' counts.
+                   health_counts={k: v for k, v in stats.get("health", {}).items()
+                                  if (session.get("role") == "admin" or k not in ADMIN_TRACK_FILTERS)
+                                  # Counted for the admin's marks, not the account's.
+                                  and not (opts["owner"] and k in OWNER_FILTERS)})
+
+
+@tracks_bp.route("/api/library/facets")
+@login_required
+def api_library_facets():
+    """Genres and decades in the library, for the Library page's filter menus."""
+    st = state()
+    return jsonify(genres=st.db.list_genres(), decades=st.db.list_decades())
 
 
 @tracks_bp.route("/api/tracks/paths")
@@ -961,13 +1016,12 @@ def api_track_paths():
     Shuffle so the queue matches the library view (capped in the DB layer)."""
     st = state()
     q = request.args.get("q", "").strip()
-    filter_by = request.args.get("filter", "")
-    if session.get("role") != "admin" and filter_by in ADMIN_TRACK_FILTERS:
-        filter_by = ""
+    opts = _filter_opts(request.args)
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
-    rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
+    rows = st.db.get_track_paths(q, bpm_target=bpm_target, bpm_tol=bpm_tol,
                                  bpm_cadence=cadence, sort=_parse_sort(request.args),
                                  folder_id=_parse_folder(request.args),
-                                 scope=_library_filter(request.args))
+                                 scope=_library_filter(request.args, opts["owner"]),
+                                 **opts, **_parse_facets(request.args))
     return jsonify(tracks=rows, count=len(rows))

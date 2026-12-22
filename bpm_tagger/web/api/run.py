@@ -19,6 +19,7 @@ reshuffled instead of starving the refill; ``recycled: true`` marks that.
 
 import os
 import random
+from collections import Counter
 
 from flask import Blueprint, g, jsonify, request
 
@@ -57,6 +58,12 @@ def _fold(bpm: float, target: float, octave: bool) -> float:
     return min(cands, key=lambda c: abs(target - c))
 
 
+def _reach(bpm: float, target: float, octave: bool) -> tuple[float, float]:
+    """(folded BPM, how far playbackRate must move from 1 to reach the target)."""
+    folded = _fold(bpm, target, octave)
+    return folded, abs(target / folded - 1.0)
+
+
 def _eligible(cands, target: float, octave: bool, limit: float) -> list:
     """The candidates that can reach `target`, as (track, folded_bpm, deviation).
 
@@ -66,8 +73,7 @@ def _eligible(cands, target: float, octave: bool, limit: float) -> list:
     apply their own preference sort."""
     found = []
     for t in cands:
-        folded = _fold(t["bpm"], target, octave)
-        dev = abs(target / folded - 1.0)
+        folded, dev = _reach(t["bpm"], target, octave)
         if dev <= limit + _LIMIT_EPS:
             found.append((t, folded, dev))
     return found
@@ -80,7 +86,11 @@ def preset_counts(cands, presets: list[dict], octave: bool, limit: float) -> dic
     cards' quiet badges (via /api/run/readiness) and the playlist detail page's
     stats strip can never disagree about "11 tracks at 155". Preset BPMs are JSON
     object keys, so they're strings."""
-    return {str(p["bpm"]): len(_eligible(cands, float(p["bpm"]), octave, limit))
+    # Folding a BPM gives the same answer for every track that has it, so fold
+    # each distinct BPM once and add up the tracks.
+    by_bpm = Counter(t["bpm"] for t in cands)
+    return {str(p["bpm"]): sum(n for bpm, n in by_bpm.items()
+                               if _reach(bpm, float(p["bpm"]), octave)[1] <= limit + _LIMIT_EPS)
             for p in presets}
 
 
@@ -174,6 +184,9 @@ def api_run_queue():
     except (ValueError, TypeError):
         count = int(cfg.get("run_queue_size", 20))
     owner = session_owner()
+    # Whose dislikes keep a track out of the pool: the account's own. The shared
+    # Guest login can't dislike anything, so it follows the admin's.
+    pool_owner = "admin" if owner == "guest" else owner
     use_ratings = bool(cfg.get("pick_use_ratings", True)) and owner != "guest"
     weights = weights_from_config(cfg, owner)
     # Max stretch is the single eligibility rule: how far playbackRate may move
@@ -209,8 +222,8 @@ def api_run_queue():
         thin playlist can't leak out-of-scope tracks into the queue."""
         # Step 5: the pool is the account's library (for a migrated scoped player,
         # exactly its assigned playlists; for most accounts, everything).
-        return _matches(st.db.filter_visible(st.db.get_run_candidates(None), request_scope()),
-                        exclude_paths)
+        return _matches(st.db.filter_visible(st.db.get_run_candidates(None, owner=pool_owner),
+                                            request_scope()), exclude_paths)
 
     def _build(exclude_paths):
         """Playlist matches first, then topped up from the session's wider pool at
@@ -221,8 +234,8 @@ def api_run_queue():
         the set of file paths that came from the playlist itself."""
         if playlist_id is None:
             return _pick(_library_pool(exclude_paths), count), set(), False
-        pl_found = _matches(st.db.filter_visible(st.db.get_run_candidates(playlist_id),
-                                                 playlist_scope()), exclude_paths)
+        pl_found = _matches(st.db.filter_visible(
+            st.db.get_run_candidates(playlist_id, owner=pool_owner), playlist_scope()), exclude_paths)
         pl_paths = {t["file_path"] for t, _f, _d in pl_found}
         pl = _pick(pl_found, count)
         if len(pl) >= count:
@@ -403,13 +416,13 @@ def api_run_playlists():
     full, _allowed = _run_scope()
     playlists = ([p for p in db.list_playlists() if access.can_see(p, session_owner())]
                  if full else db.list_playlists_for_player(g.player["id"]))
-    owner = session_owner()
+    available = db.count_run_candidates_by_playlist(owner=session_owner())
     out = [{
         "id": p["id"],
         "name": p["name"],
         "source": p["source"],
         "image_url": p.get("image_url"),
-        "available": db.count_run_candidates(p["id"], owner=owner),
+        "available": available.get(p["id"], 0),
         "total": p.get("track_count") or p.get("indexed_count") or 0,
     } for p in playlists]
     return jsonify(playlists=out)
