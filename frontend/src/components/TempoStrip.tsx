@@ -143,7 +143,7 @@ export default function TempoStrip({ bpm, tol, cadence, total, fitLabel, onApply
         <label
           className="tempo-cadence"
           data-disabled={!active}
-          title="Also match half- and double-time tracks (running cadence)"
+          title={active ? "Also match half- and double-time tracks (running cadence)" : "Pick a tempo first, then include half- and double-time tracks"}
         >
           <input type="checkbox" checked={cadence} disabled={!active} onChange={(e) => onCadence(e.target.checked)} />
           half / double time

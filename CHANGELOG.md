@@ -32,6 +32,17 @@
 - Security: `/audio` serves audio files only (any file in a music folder could be fetched before); request bodies are size-limited, tightly on the login page; failed logins can't fill the server's memory or reveal which usernames exist by their timing; and the content security policy also covers plugins, `<base>`, form targets and framing.
 - Fixed: Run queues and a playlist's runnable counts left out songs the **admin** had disliked, for every account. Each account's own dislikes now decide (the shared Guest login still follows the admin's).
 - API: `/api/tracks`, `/api/track`, `/api/artist` and `/api/album` no longer include `waveform_peaks` (use `/api/waveform`); `/api/track/cover` and `/api/artist/image` take `size` (pixels); `/api/stats` takes `part=summary` or `part=bpm`.
+- **A failed load says so.** When the server or connection dropped, pages showed their empty state (*No tracks found*, *✓ No duplicates found*, *✓ No tracks need review*, *No playlists yet*) as if the library were empty, and Settings kept reloading. They now say what couldn't be loaded, with a **Try again** button.
+- **Members see their own runs.** Their Home shows their recent runs, how many tracks are analysed and how much of the library fits each pace, and their **Account** page has a run journal where each run opens to its songs to rate them. The tempo histogram on the Library pages now shows for members too. All of these were refused by the server before.
+- **Playlists page, less in the way.** Your playlists come first: adding one moved behind **Add playlist** (it still opens by itself while you have none). Each card names the presets it suits (*Easy 27*, not *155:27*) on buttons big enough to tap, and *0 missing* badges and filters that match nothing are gone.
+- **Better on a phone.** The player bar's close button was pushed off the screen; the bar now fits, with more room for the title (time and waveform are on the full player, one tap away); small buttons, chips and filters are taller on touch screens; the Cadences presets are no longer cut off; long file paths wrap.
+- **The Run page fits narrower windows.** With the sidebar open on a laptop-sized window, the preset buttons ran under the queue.
+- **Titles instead of file names** at the top of a track's page and in BPM Review (the file name is still shown below), and a detector reading below 60 or above 200 BPM stays on the review scale instead of falling off its edge.
+- **Standalone servers stop mentioning Navidrome** under the logo, on About and on the Playlists page.
+- **Playlists load fast with a long history.** With 30,000 recorded plays on a 20,000-track library, the Playlists page took about 19 seconds to answer, and it asks every 10; it now takes well under a tenth of a second. The pace counts on Home came from the same query and are fixed with it.
+- Fixed: a member's smart playlist hid the songs the **admin** had disliked instead of their own, and hid them after counting its limit, so it could come up short. Smart playlists are also no longer rewritten every 15 minutes when nothing in them changed.
+- Fixed: a batch cut short by a restart stayed *still running* in **Undo**; what it had changed can now be put back.
+- API: `/api/me` has `navidrome` (is it in use), `/api/review` rows have `title`, `artist` and `album`, and members may call `/api/stats?part=summary|bpm` and `/api/stats/runs` (their own runs only).
 
 ## v2.25.0 — 2026-12-11
 

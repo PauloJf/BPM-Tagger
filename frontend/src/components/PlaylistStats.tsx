@@ -132,7 +132,7 @@ export default function PlaylistStats({ playlistId }: { playlistId: string }) {
             <span style={{ display: "flex", gap: 6, flexWrap: "wrap", fontFamily: "var(--mono)" }}>
               {runnable.map((p) => (
                 <span key={p.bpm} title={`${s.runnable[String(p.bpm)]} tracks runnable at ${p.name} (${p.bpm} BPM) within ±${s.stretch_limit_pct.toFixed(1)}%`}>
-                  {p.bpm}:{s.runnable[String(p.bpm)]}
+                  {p.name} <b>{s.runnable[String(p.bpm)]}</b>
                 </span>
               ))}
             </span>

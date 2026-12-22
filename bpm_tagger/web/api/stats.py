@@ -30,14 +30,20 @@ _UNATTRIBUTED = "unattributed"
 def api_stats():
     """Everything the Stats page shows. Two callers need one slice of it:
     ``?part=summary`` (the library counts, for Home) and ``?part=bpm`` (the tempo
-    histogram, for the library's tempo filter)."""
+    histogram, for the library's tempo filter). Those two are all a member gets,
+    the summary cut down to the counts Home reads."""
     st = state()
     try:
         part = request.args.get("part")
         if part == "bpm":
             return jsonify(bpm_distribution=st.db.get_bpm_distribution())
+        admin = session_owner() == "admin"
+        if part != "summary" and not admin:
+            return jsonify(error="forbidden"), 403
         summary = st.db.get_stats()
         if part == "summary":
+            if not admin:
+                summary = {k: summary[k] for k in ("total", "done")}
             return jsonify(summary=summary)
         run = st.db.get_run_stats()
         # One extra row per leaderboard tells the UI whether Show more applies,
@@ -226,9 +232,11 @@ def api_stats_runs():
 
     ``owner`` filters server-side to one account; ``all`` is every account.
     ``unattributed`` has no journal rows by definition (pre-attribution history
-    was never recorded per run), so it returns an empty page."""
+    was never recorded per run), so it returns an empty page. A non-admin always
+    gets their own runs, whatever they ask for."""
     st = state()
-    owner, err = _owner_arg()
+    me = session_owner()
+    owner, err = _owner_arg() if me == "admin" else (me, None)
     if err:
         return err
     try:

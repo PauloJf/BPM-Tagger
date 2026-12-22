@@ -327,3 +327,21 @@ describe("Home — Subsonic now playing", () => {
     expect(screen.queryByTestId("subsonic-now-playing")).toBeNull();
   });
 });
+
+describe("Home — member", () => {
+  it("sends their runs to their account page, not the admin's Stats", () => {
+    h.role = "member";
+    h.runs = { items: [{ id: 1, started_at: "2026-01-01T08:00:00Z", open: false, duration_ms: 60000,
+      avg_cadence: 165, target_bpm: 165, source_label: "Library" }], has_more: false };
+    render(<Home />);
+    expect(screen.getByRole("link", { name: "All runs" }).getAttribute("href")).toBe("/account");
+  });
+
+  it("doesn't offer a scan they can't start", () => {
+    h.role = "member";
+    h.stats = statsWith({ total: 0, done: 0 });
+    render(<Home />);
+    expect(screen.queryByRole("button", { name: "Start scan" })).toBeNull();
+    expect(screen.getByText(/Ask the person who runs this server/)).toBeTruthy();
+  });
+});

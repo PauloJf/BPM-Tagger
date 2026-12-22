@@ -48,6 +48,8 @@ export default function Home() {
     staleTime: 30_000,
     retry: false,
   });
+  // Members have no Stats page; their journal is on their account page.
+  const runsPage = role === "admin" ? "/stats" : "/account";
   const runs = (runsQ.data?.items ?? []).slice(0, 3);
 
   // Admin only: who's on the Subsonic API right now (empty while it's off).
@@ -82,7 +84,7 @@ export default function Home() {
       to: "/review",
     });
   }
-  if (summary && summary.decode_problems > 0) {
+  if (summary && (summary.decode_problems ?? 0) > 0) {
     attention.push({
       key: "problems",
       title: `${plural(summary.decode_problems, "file had", "files had")} decode problems`,
@@ -122,9 +124,11 @@ export default function Home() {
                 : "Analyzing your library…"}
             </span>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => act("start")}>
-              Start scan
-            </button>
+            role === "admin" ? (
+              <button type="button" className="btn btn-primary" onClick={() => act("start")}>
+                Start scan
+              </button>
+            ) : <span className="home-cta-note">Ask the person who runs this server to start a scan.</span>
           )}
         </section>
       ) : (
@@ -188,11 +192,11 @@ export default function Home() {
             <section aria-label="Recent runs">
               <div className="home-section-head">
                 <h2>Recent runs</h2>
-                <Link to="/stats">All runs</Link>
+                <Link to={runsPage}>All runs</Link>
               </div>
               <div className="home-runs">
                 {runs.map((r) => (
-                  <Link key={r.id} to="/stats" className="home-run-row">
+                  <Link key={r.id} to={runsPage} className="home-run-row">
                     <span className="home-run-when">{r.open ? "Running now" : fmtRunWhen(r.started_at)}</span>
                     <span className="home-run-dur">{fmtRunDur(r.duration_ms)}</span>
                     <span className="home-run-cad">

@@ -44,9 +44,6 @@ MIN_SIZE, MAX_SIZE = 32, 2048
 MAX_CACHE_FILES = 20_000
 NO_ART_TTL = 600
 
-_FOLDER_COVERS = ("cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg",
-                  "folder.png", "front.jpg", "front.png")
-
 _no_art: dict[str, float] = {}      # "path|hash" → expiry
 _no_art_lock = threading.Lock()
 _writes = [0]
@@ -57,12 +54,12 @@ def cache_dir(config: dict) -> str:
 
 
 def _folder_cover(directory: str):
-    for name in _FOLDER_COVERS:
-        p = os.path.join(directory, name)
-        if os.path.isfile(p):
-            with open(p, "rb") as f:
-                return f.read(), "image/png" if name.endswith(".png") else "image/jpeg"
-    return None
+    from ..bpm.tags import folder_cover_path
+    path = folder_cover_path(directory)
+    if path is None:
+        return None
+    with open(path, "rb") as f:
+        return f.read(), "image/png" if path.lower().endswith(".png") else "image/jpeg"
 
 
 def _source(path: str):

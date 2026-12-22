@@ -267,7 +267,8 @@ function SidebarScan({ state, act, progress }: { state: ScanState; act: (a: "sta
   );
 }
 
-function Logo({ to = "/home", sub = "for navidrome" }: { to?: string; sub?: string }) {
+function Logo({ to = "/home", sub }: { to?: string; sub?: string }) {
+  const standalone = useAuthOptional()?.navidromeActive === false;
   return (
     <NavLink to={to} className="nav-logo">
       <div className="nav-logo-tile">
@@ -275,7 +276,7 @@ function Logo({ to = "/home", sub = "for navidrome" }: { to?: string; sub?: stri
       </div>
       <div className="nav-logo-text">
         <span className="nav-logo-title">BPM Tagger</span>
-        <span className="nav-logo-sub">{sub}</span>
+        <span className="nav-logo-sub">{sub ?? (standalone ? "cadence player" : "for navidrome")}</span>
       </div>
     </NavLink>
   );

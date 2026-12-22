@@ -332,9 +332,10 @@ def delete_playlist(pid):
 @login_required
 def playlist_tracks(pid):
     db = state().db
-    if not db.get_playlist(pid):
+    pl = db.get_playlist(pid)
+    if not pl:
         return jsonify(error="not_found"), 404
-    _refresh_if_stale(db, db.get_playlist(pid))
+    _refresh_if_stale(db, pl)
     status = request.args.get("status", "")
     if status not in ("", "have", "missing", "queued", "removed"):
         status = ""

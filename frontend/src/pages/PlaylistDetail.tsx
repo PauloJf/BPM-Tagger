@@ -1,3 +1,4 @@
+import LoadError from "../components/LoadError";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -469,7 +470,7 @@ export default function PlaylistDetail() {
           {pl && (
             <div className="pl-chips">
               <span className="chip chip--have">✓ {pl.have_count} have</span>
-              <span className="chip chip--missing">✗ {pl.missing_count} missing</span>
+              {pl.missing_count > 0 && <span className="chip chip--missing">✗ {pl.missing_count} missing</span>}
               {pl.removed_count > 0 && <span className="chip chip--removed">− {pl.removed_count} removed</span>}
               {grabMsg && (
                 <span className="chip chip--neutral" role="status" style={{ textTransform: "none", color: grabMsg.ok ? undefined : "var(--err-fg)" }}>
@@ -539,7 +540,9 @@ export default function PlaylistDetail() {
       )}
 
       <div className="tracks-table">
-        {tracks.length === 0 ? (
+        {tracksQ.isError && !tracksQ.data ? (
+          <LoadError what="this playlist" onRetry={() => void tracksQ.refetch()} retrying={tracksQ.isFetching} />
+        ) : tracks.length === 0 ? (
           <div className="tracks-row-empty">
             {tracksQ.isLoading ? "Loading…"
               // Distinguish "this playlist is empty" from "your search hid

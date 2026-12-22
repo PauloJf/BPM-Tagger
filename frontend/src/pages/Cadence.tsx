@@ -114,7 +114,7 @@ export default function Cadence() {
       />
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        <div className="filter-pills" style={{ width: "fit-content" }}>
+        <div className="filter-pills" style={{ flex: "0 1 auto", flexWrap: "wrap" }}>
           {presets.map((p) => (
             <button
               key={`${p.name}-${p.bpm}`}
@@ -126,8 +126,7 @@ export default function Cadence() {
             </button>
           ))}
         </div>
-        <div style={{ flex: 1 }} />
-        <ArtToggle show={showArt} onToggle={toggleArt} />
+        <div style={{ marginLeft: "auto" }}><ArtToggle show={showArt} onToggle={toggleArt} /></div>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>

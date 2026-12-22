@@ -145,11 +145,12 @@ class PlaylistsMixin:
             # A play is either pulled from Navidrome (tracks.last_played / play_count)
             # or made here (play_events), so both count.
             played = {r[0]: (r[1], r[2] or 0) for r in conn.execute(
+                "WITH plays AS (SELECT file_path, MAX(played_at) AS last FROM play_events GROUP BY file_path) "
                 "SELECT pt.playlist_id, "
-                "  MAX(COALESCE((SELECT MAX(e.played_at) FROM play_events e "
-                "               WHERE e.file_path = t.file_path), t.last_played)), "
+                "  NULLIF(MAX(MAX(COALESCE(e.last, ''), COALESCE(t.last_played, ''))), ''), "
                 "  SUM(COALESCE(t.play_count, 0)) "
                 "FROM playlist_tracks pt JOIN tracks t ON t.file_path = pt.matched_file_path "
+                "LEFT JOIN plays e ON e.file_path = t.file_path "
                 "WHERE pt.removed_at IS NULL GROUP BY pt.playlist_id").fetchall()}
             for p in playlists:
                 p["assigned_count"] = assigned.get(p["id"], 0)
@@ -208,11 +209,14 @@ class PlaylistsMixin:
             limit=limit, sort=str(rule.get("sort") or ""), scope=scope,
             genre=rule.get("genre") or None,
             decade=int(rule["decade"]) if str(rule.get("decade") or "").isdigit() else None,
-            owner=account, stale_days=int(rule.get("stale_days") or 180))
-        return [r["file_path"] for r in rows if not r.get("disliked") or "disliked" in str(rule.get("filter"))]
+            owner=account, stale_days=int(rule.get("stale_days") or 180),
+            # Whoever it is read as: another account's dislikes don't count.
+            hide_disliked_by=None if "disliked" in str(rule.get("filter")) else (account or owner))
+        return [r["file_path"] for r in rows]
 
     def refresh_smart_playlist(self, playlist_id: int) -> Optional[int]:
-        """Re-compute a smart playlist's tracks in one transaction; returns how many."""
+        """Re-compute a smart playlist's tracks in one transaction; returns how many.
+        When they are the ones it already has, only the time of the check is written."""
         pl = self.get_playlist(playlist_id)
         if not pl or pl.get("source") != "smart":
             return None
@@ -223,21 +227,21 @@ class PlaylistsMixin:
         paths = self.smart_rule_paths(rule, pl.get("owner"))
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
-            conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?", (playlist_id,))
-            for position, path in enumerate(paths):
-                t = conn.execute("SELECT * FROM tracks WHERE file_path = ?", (path,)).fetchone()
-                if t is None:
-                    continue
-                conn.execute("""
+            have = [r[0] for r in conn.execute(
+                "SELECT matched_file_path FROM playlist_tracks WHERE playlist_id = ? ORDER BY position",
+                (playlist_id,))]
+            if have != paths:
+                conn.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?", (playlist_id,))
+                conn.executemany("""
                     INSERT INTO playlist_tracks
                         (playlist_id, source_track_id, position, title, artist, album, album_artist,
                          duration_ms, isrc, track_no, disc_no, year, cover_url, added_at, norm_title,
                          norm_artist, match_status, matched_file_path, first_seen_at, is_new)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, 'have', ?, ?, 0)
-                """, (playlist_id, path, position, t["title"], t["artist"], t["album"],
-                      t["album_artist"], t["duration_ms"], t["isrc"], t["track_no"], t["disc_no"],
-                      t["year"], now, t["norm_title"], t["norm_artist"], path, now))
-            self._refresh_local_track_count(conn, playlist_id)
+                    SELECT ?, file_path, ?, title, artist, album, album_artist, duration_ms, isrc,
+                           track_no, disc_no, year, '', ?, norm_title, norm_artist, 'have', file_path, ?, 0
+                    FROM tracks WHERE file_path = ?
+                """, [(playlist_id, i, now, now, p) for i, p in enumerate(paths)])
+                self._refresh_local_track_count(conn, playlist_id)
             conn.execute("UPDATE playlists SET last_synced_at = ? WHERE id = ?", (now, playlist_id))
             conn.commit()
         return len(paths)

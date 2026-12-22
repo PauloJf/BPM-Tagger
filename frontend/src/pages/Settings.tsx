@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTitle } from "../hooks/useTitle";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import { useSettings } from "../components/settings/shared";
 import { AppearanceCard, ArtworkCard, LyricsCard } from "../components/settings/GeneralCards";
@@ -74,7 +75,7 @@ export default function Settings() {
   useTitle("Settings");
   const location = useLocation();
   const navigate = useNavigate();
-  const { isLoading } = useSettings();
+  const { cfg, isLoading, retry } = useSettings();
   const [tab, setTab] = useState(() => settingsTabFor(location.search, location.hash));
   // A #sec- link (sidebar, or from elsewhere) opens the tab holding that card.
   useEffect(() => {
@@ -92,6 +93,8 @@ export default function Settings() {
   };
 
   if (isLoading) return <p style={{ color: "var(--muted)" }}>Loading settings…</p>;
+  // Never the form without its values: saving it would write blanks over them.
+  if (!cfg) return <LoadError what="the settings" onRetry={retry} />;
 
   const activeIds = (SETTINGS_GROUPS.find((g) => g.id === tab) ?? SETTINGS_GROUPS[0]).sections.map(([id]) => id);
 

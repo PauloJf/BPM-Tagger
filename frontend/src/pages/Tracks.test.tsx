@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   params: new URLSearchParams(),
   setParams: vi.fn(),
   role: "admin" as string,
+  failed: false,
 }));
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ role: h.role }) }));
 
@@ -21,7 +22,7 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
-    if (queryKey[0] === "tracks") return { data: h.data, isLoading: false };
+    if (queryKey[0] === "tracks") return { data: h.data, isLoading: false, isError: h.failed };
     return { data: undefined };
   },
   useQueryClient: () => ({ invalidateQueries: () => {}, setQueryData: () => {} }),
@@ -228,5 +229,16 @@ describe("Tracks — combined and per-account filters", () => {
     fireEvent.click(document.querySelector(".filter-more-btn")!);
     // The More button names it, and so does its pill in the panel.
     expect(screen.getAllByRole("button", { name: "Not played in a year" })).toHaveLength(2);
+  });
+});
+
+describe("Tracks — a failed load", () => {
+  it("offers a retry instead of saying there are no tracks", () => {
+    h.data = undefined;
+    h.failed = true;
+    render(<Tracks />);
+    h.failed = false;
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load your tracks");
+    expect(screen.queryByText("No tracks found.")).toBeNull();
   });
 });

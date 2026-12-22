@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useTitle } from "../hooks/useTitle";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import LibraryTabs from "../components/LibraryTabs";
 import TempoStrip, { tempoParams, windowReach } from "../components/TempoStrip";
@@ -196,6 +197,8 @@ export default function Artists() {
 
       {q.isLoading ? (
         <div className="card" style={{ color: "var(--muted)" }}>Loading…</div>
+      ) : q.isError && !q.data ? (
+        <LoadError what="the artists" onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : shown.length === 0 ? (
         <div className="card" style={{ color: "var(--muted)" }}>
           {all.length === 0

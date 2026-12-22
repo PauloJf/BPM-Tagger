@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import type { NavidromePlaylist, Playlist, PlaylistSource } from "../lib/types";
 import { useTitle } from "../hooks/useTitle";
 import { useRunReadiness } from "../hooks/useRunReadiness";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import { PlaylistCover } from "../components/Artwork";
 
@@ -39,8 +40,8 @@ function Chips({ p }: { p: Playlist }) {
       {p.owner && (p.mine
         ? <span className="chip chip--neutral">{p.shared ? "yours · shared" : "yours · private"}</span>
         : <span className="chip chip--neutral">by {p.owner_name || "a member"}{p.shared ? "" : " · private"}</span>)}
-      <span className="chip chip--have">✓ {p.have_count}</span>
-      <span className="chip chip--missing">✗ {p.missing_count}</span>
+      <span className="chip chip--have">✓ {p.have_count} in library</span>
+      {p.missing_count > 0 && <span className="chip chip--missing">✗ {p.missing_count} missing</span>}
       {p.new_count > 0 && <span className="chip chip--new">✦ {p.new_count} new</span>}
       {p.removed_count > 0 && <span className="chip chip--removed">− {p.removed_count} removed</span>}
       <span className="chip chip--neutral">{p.track_count} total</span>
@@ -70,7 +71,7 @@ function ReadinessBadges({ counts, presets, stretchPct, playlistId, name, onPick
   const hits = presets.filter((p) => (counts[String(p.bpm)] ?? 0) > 0);
   if (hits.length === 0) return null;
   return (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 5 }}>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 7 }}>
       {hits.map((p) => (
         <button
           key={p.bpm}
@@ -79,7 +80,7 @@ function ReadinessBadges({ counts, presets, stretchPct, playlistId, name, onPick
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPick(playlistId, p.bpm); }}
           title={`${counts[String(p.bpm)]} tracks in “${name}” runnable at ${p.name} (${p.bpm} BPM) within ±${stretchPct.toFixed(1)}% — run this playlist at that cadence`}
         >
-          {p.bpm}:{counts[String(p.bpm)]}
+          {p.name} <b>{counts[String(p.bpm)]}</b>
         </button>
       ))}
     </div>
@@ -236,7 +237,8 @@ export default function Playlists() {
   const [browsing, setBrowsing] = useState<null | "navidrome">(null);
   const [op, setOp] = useState<null | "compare" | "merge">(null);
   const [shown, setShown] = useState("");
-  const role = useAuth().role;
+  const { role, navidromeActive } = useAuth();
+  const [adding, setAdding] = useState(false);
   const isAdmin = role === "admin";      // the admin manages every playlist
   // Members create and edit their own Local playlists (step 6).
   const canCreate = isAdmin || role === "member";
@@ -312,10 +314,12 @@ export default function Playlists() {
         subtitle={
           allPlaylists.length > 0
             ? <><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{allPlaylists.length}</span> playlist{allPlaylists.length === 1 ? "" : "s"} compared against your library</>
+            : !navidromeActive ? "Your playlists, compared against your library."
             : "Navidrome and local playlists compared against your library."
         }
-        actions={isAdmin && allPlaylists.length >= 2 ? (
+        actions={canCreate && allPlaylists.length > 0 ? (
           <>
+            {isAdmin && allPlaylists.length >= 2 && <>
             <button className="btn btn-ghost btn-sm" aria-pressed={op === "compare"}
               onClick={() => setOp((o) => o === "compare" ? null : "compare")}>
               Compare…
@@ -323,6 +327,10 @@ export default function Playlists() {
             <button className="btn btn-ghost btn-sm" aria-pressed={op === "merge"}
               onClick={() => setOp((o) => o === "merge" ? null : "merge")}>
               Merge…
+            </button>
+            </>}
+            <button className="btn btn-primary btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+              Add playlist
             </button>
           </>
         ) : undefined}
@@ -340,13 +348,13 @@ export default function Playlists() {
         </div>
       )}
 
-      {canCreate && (
+      {canCreate && (adding || playlistsQ.data?.playlists.length === 0) && (
       <div className="card" style={{ marginBottom: 18 }}>
         <div className="section-label">
           <span>Add a playlist</span>
           {!isAdmin && <span className="section-hint">private until you share it</span>}
         </div>
-        {isAdmin && (
+        {isAdmin && navidromeActive && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn btn-ghost btn-md" onClick={() => setBrowsing((b) => b === "navidrome" ? null : "navidrome")}>
             {browsing === "navidrome" ? "Hide Navidrome" : "Browse Navidrome"}
@@ -424,6 +432,7 @@ export default function Playlists() {
         <div className="filter-pills" role="group" aria-label="Show playlists" style={{ marginBottom: 12, flexWrap: "wrap" }}>
           {listFilters.map((f) => {
             const n = allPlaylists.filter(f.test).length;
+            if (n === 0 && listFilter.key !== f.key) return null;
             return (
               <button key={f.key} type="button" className={"filter-pill" + (listFilter.key === f.key ? " active" : "")}
                 aria-pressed={listFilter.key === f.key} onClick={() => setShown(f.key)}>
@@ -435,7 +444,9 @@ export default function Playlists() {
       )}
 
       <div className="pl-list">
-        {playlists.length === 0 ? (
+        {playlistsQ.isError && !playlistsQ.data ? (
+          <LoadError what="the playlists" onRetry={() => void playlistsQ.refetch()} retrying={playlistsQ.isFetching} />
+        ) : playlists.length === 0 ? (
           <div className="tracks-row-empty" style={{ borderRadius: 14, border: "1px solid var(--border)" }}>
             {playlistsQ.isLoading ? "Loading…" : allPlaylists.length ? "No playlist matches this filter." : "No playlists yet."}
           </div>
@@ -455,7 +466,7 @@ export default function Playlists() {
                 )}
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                    {!!p.pinned && <span className="pl-pinned" title="Pinned to the top" aria-hidden="true">📌</span>}
+                    {!!p.pinned && !(isAdmin || p.editable) && <span className="pl-pinned" title="Pinned to the top" aria-hidden="true">📌</span>}
                     <span style={{ fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {p.name}
                     </span>

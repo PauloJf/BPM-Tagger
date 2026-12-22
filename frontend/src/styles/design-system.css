@@ -578,6 +578,12 @@ input[type=search]:focus, select:focus, textarea:focus { border-color: var(--acc
   input, select, textarea { font-size: max(1em, 16px) !important; }
 }
 
+/* Fingers need more than a mouse pointer does: taller small buttons and chips. */
+@media (pointer: coarse) {
+  .btn-sm, .filter-pill, .filter-more-btn, .tempo-chip, .segmented-btn, .pl-ready-badge,
+  .pagination button { min-height: 34px; }
+}
+
 /* ── Pagination ───────────────────────────────────────────────────────────── */
 /* flex-wrap: a long page list (Prev 1 … 28 29 Next) must fold onto a second
    line on phones instead of widening the page. */
@@ -636,6 +642,12 @@ input[type=search]:focus, select:focus, textarea:focus { border-color: var(--acc
 .tracks-row:hover { background: var(--row-hover); }
 .tracks-row.flagged { background: var(--warn-bg); }
 .tracks-row.flagged:hover { background: var(--warn-bg-hover); }
+.load-error {
+  padding: 32px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  text-align: center; color: var(--muted); font-size: 13px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+}
+.tracks-table .load-error { border: 0; }
 .tracks-row-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13px; }
 .track-folder { display: flex; align-items: center; gap: 6px; }
 
@@ -793,7 +805,7 @@ input[type=search]:focus, select:focus, textarea:focus { border-color: var(--acc
 .segmented-btn.active { background: var(--accent); color: white; }
 .segmented-btn:not(.active) { background: transparent; color: var(--muted); }
 .segmented-btn:not(.active):hover { color: var(--text); }
-a.segmented-btn { text-decoration: none; display: inline-flex; align-items: center; }
+a.segmented-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
 /* Slider */
 .slider-wrap { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 360px; }
@@ -1409,11 +1421,12 @@ a.pl-card:hover { border-color: var(--border-strong); background: var(--row-hove
 /* Per-preset runnable counts on a playlist card. Deliberately quiet — the
    coverage chips above them stay the card's primary information. */
 .pl-ready-badge {
-  font-family: var(--mono); font-size: 11px; color: var(--muted);
-  background: none; border: none; padding: 0; cursor: pointer;
+  font-size: 11px; color: var(--muted);
+  background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; cursor: pointer;
   font-variant-numeric: tabular-nums;
 }
-.pl-ready-badge:hover { color: var(--accent-2); }
+.pl-ready-badge b { color: var(--text); font-weight: 600; }
+.pl-ready-badge:hover { color: var(--accent-2); border-color: var(--accent-border); }
 .chip {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
   border-radius: 999px; font-size: 11px; font-weight: 500; border: 1px solid;
@@ -1714,7 +1727,13 @@ a.player-bar-title:hover { color: var(--accent-2); }
   .player-bar-meta { width: 120px; }
   .player-bar { gap: 8px; padding: 8px calc(12px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)); }
   /* Keep the bar uncluttered on phones: hide shuffle/repeat, keep prev/next. */
-  .player-bar-ctl.player-bar-ctl--optional { display: none; }
+  .player-bar .player-bar-ctl--optional { display: none; }
+}
+/* On a phone the rest doesn't fit beside prev/play/next: the title takes the room,
+   and the time and waveform are on the full player, one tap away. */
+@media (max-width: 480px) {
+  .player-bar .player-bar-meta { width: auto; flex: 1 1 0; }
+  .player-bar .player-bar-time, .player-bar .player-bar-wave { display: none; }
 }
 
 /* Small round play button used in track/search rows */
@@ -1791,6 +1810,12 @@ a.player-bar-title:hover { color: var(--accent-2); }
    ≥ ~246px — comfortably clear of the ~232px pill so it never kisses the edge. */
 @container playercol (max-width: 520px) {
   .run-cockpit { grid-template-columns: 1fr; gap: 18px; }
+}
+/* Two columns side by side leave each preset button too little room for the name,
+   the ready count and the BPM on one line: the count drops under the name. */
+@container playercol (min-width: 521px) and (max-width: 760px) {
+  .run-preset { flex-wrap: wrap; row-gap: 0 !important; }
+  .run-preset-ready { order: 3; flex-basis: 100%; text-align: left; }
 }
 
 /* Listen shares Run's desktop shell (.run-desktop-body / .run-player-col /

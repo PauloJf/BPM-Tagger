@@ -15,6 +15,7 @@ import { LibraryScopeSwitch, MyLibraryBar } from "../components/LibraryScope";
 import { QueueActions } from "../components/QueueActions";
 import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { useTitle } from "../hooks/useTitle";
+import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
 import OrphanAssign from "../components/OrphanAssign";
 import BulkBar from "../components/BulkBar";
@@ -755,7 +756,9 @@ export default function Tracks() {
           <span />
         </div>
         <div>
-          {tracks.length === 0 ? (
+          {tracksQ.isError && !data ? (
+            <LoadError what="your tracks" onRetry={() => void tracksQ.refetch()} retrying={tracksQ.isFetching} />
+          ) : tracks.length === 0 ? (
             <div className="tracks-row-empty">{tracksQ.isLoading ? "Loading…" : "No tracks found."}</div>
           ) : (
             tracks.map((t) => {

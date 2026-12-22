@@ -546,6 +546,7 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
   return (
     <div className={"run-mobile-fill listen-fill" + (view === "queue" && current ? " run-queue-open" : "")}>
       {glowLayer}
+      <h1 className="sr-only">Listen</h1>
       <div className="run-mobile-body">
         {modeSwitch?.(true)}
         {!current && (

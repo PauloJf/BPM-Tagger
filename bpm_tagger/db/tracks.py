@@ -107,7 +107,8 @@ class TracksMixin:
     )"""
 
     _SUSPICIOUS_COLS = (
-        "file_path, bpm, bpm_dr, bpm_es, bpm_lb, bpm_confidence, detector, needs_review"
+        "file_path, title, artist, album, bpm, bpm_dr, bpm_es, bpm_lb, bpm_confidence, detector, "
+        "needs_review"
     )
 
     def get_all_file_hashes(self) -> dict:
@@ -445,13 +446,19 @@ class TracksMixin:
                         sort: str = "", folder_id: Optional[int] = None,
                         scope=None, genre: Optional[str] = None,
                         decade: Optional[int] = None, owner: Optional[str] = None,
-                        stale_days: int = STALE_DAYS) -> list[dict]:
+                        stale_days: int = STALE_DAYS,
+                        hide_disliked_by: Optional[str] = None) -> list[dict]:
         """Ordered (file_path, title, artist) for every track matching the current
         filter — feeds the player's Play All / Shuffle. Same ordering as the
         table (hence the shared `sort`); capped so a huge library can't build a
-        pathological queue."""
+        pathological queue. ``hide_disliked_by``: leave out what that account
+        dislikes."""
         where, params = self._tracks_filter(q, filter, bpm_target, bpm_tol, bpm_cadence,
                                             folder_id, scope, genre, decade, owner, stale_days)
+        if hide_disliked_by:
+            where += (" AND NOT EXISTS (SELECT 1 FROM track_ratings d WHERE d.track_id = tracks.id "
+                      "AND d.owner = ? AND d.disliked = 1)")
+            params = [*params, hide_disliked_by]
         order = self._tracks_order(sort)
         with self._connect() as conn:
             rows = conn.execute(
@@ -1094,13 +1101,12 @@ class TracksMixin:
                     COUNT(CASE WHEN status!='deleted' AND decode_warnings IS NOT NULL
                         AND decode_warnings != '' AND decode_warnings != '[]'
                         THEN 1 END) AS decode_problems
+                    """ + "".join(f", COUNT(CASE WHEN status!='deleted' AND ({sql}) THEN 1 END) AS h_{key}"
+                                  for key, sql in HEALTH_FILTERS.items()) + """
                 FROM tracks
             """).fetchone()
-            health = conn.execute(
-                "SELECT " + ", ".join(f"COUNT(CASE WHEN {sql} THEN 1 END) AS {key}"
-                                      for key, sql in HEALTH_FILTERS.items())
-                + " FROM tracks WHERE status != 'deleted'").fetchone()
-            return {**dict(row), "health": dict(health)}
+        out = dict(row)         # one pass over the table for all of them
+        return {**out, "health": {key: out.pop(f"h_{key}") for key in HEALTH_FILTERS}}
 
     def list_genres(self) -> list[dict]:
         """Every genre in the library with its track count, for the genre filter."""

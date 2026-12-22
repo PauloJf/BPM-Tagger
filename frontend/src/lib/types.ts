@@ -206,6 +206,8 @@ export interface Me {
   // queue tracks the look-ahead caches (0 = off) and the cache cap in MB.
   preload_ahead?: number;
   preload_cache_mb?: number;
+  // Whether Navidrome is in use (false = standalone server).
+  navidrome?: boolean;
   // Kiosk Listen mode (admin setting): which tabs a player-role session gets
   // and where it lands. Admin/guest always have the Listen page regardless.
   listen_mode?: ListenMode;

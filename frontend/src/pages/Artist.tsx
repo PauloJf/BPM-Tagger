@@ -1,3 +1,4 @@
+import LoadError from "../components/LoadError";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -120,6 +121,8 @@ export default function Artist() {
 
       {q.isLoading ? (
         <div className="card" style={{ color: "var(--muted)" }}>Loading…</div>
+      ) : q.isError && !q.data ? (
+        <LoadError what="this artist" onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : tracks.length === 0 ? (
         <div className="card" style={{ color: "var(--muted)" }}>No tracks found for this artist.</div>
       ) : (

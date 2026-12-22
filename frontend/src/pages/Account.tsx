@@ -1,6 +1,7 @@
 import ListenBrainzLink from "../components/ListenBrainzLink";
 import NavidromeLink from "../components/NavidromeLink";
 import AccountPrefs from "../components/AccountPrefs";
+import RunJournal from "../components/RunJournal";
 import { useTitle } from "../hooks/useTitle";
 
 /** The signed-in account's own preferences and connections. Members have no
@@ -14,6 +15,7 @@ export default function Account() {
         <span>Account</span>
       </div>
       <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 18 }}>Your account</h1>
+      <div style={{ marginBottom: 18 }}><RunJournal hint="your runs, newest first" /></div>
       <div className="settings-card card">
         <div className="settings-card-header">
           <h2>My preferences</h2>

@@ -164,6 +164,9 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_related.deezer_search_artists",
     "api_run.api_run_readiness", "api_run.api_run_ready",
     "api_stats.api_most_played",
+    # The library counts and tempo histogram, and their own runs: both handlers
+    # hand a non-admin only that slice.
+    "api_stats.api_stats", "api_stats.api_stats_runs",
     "api_activity.api_activity", "media.api_progress", "media.api_changelog",
     "api_grabber.grabber_status", "api_grabber.grabber_request",
     "api_grabber.grabber_requests",
@@ -428,6 +431,7 @@ def start(config: dict, progress=None, tagger=None):
     st.progress = progress
     st.tagger = tagger
     from .api.playlists import start_smart_refresher
+    st.db.undo_close_stale()
     start_smart_refresher(st.db)
 
     from waitress import serve

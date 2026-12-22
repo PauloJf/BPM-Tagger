@@ -1,8 +1,9 @@
+import LoadError from "../components/LoadError";
 import { ToggleRow } from "../components/Toggle";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, apiUpload } from "../lib/api";
+import { ApiError, api, apiUpload } from "../lib/api";
 import { basename, dirname } from "../lib/paths";
 import { usePlayer } from "../lib/player";
 import { useAuth } from "../lib/auth";
@@ -382,7 +383,10 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
 
   if (!path) return <p style={{ color: "var(--muted)" }}>No track selected.</p>;
   if (detailQ.isLoading) return <p style={{ color: "var(--muted)" }}>Loading…</p>;
-  if (detailQ.isError || !track) return <p style={{ color: "var(--err-fg)" }}>Track not found.</p>;
+  if (detailQ.isError && !(detailQ.error instanceof ApiError && detailQ.error.status === 404)) {
+    return <LoadError what="this track" onRetry={() => void detailQ.refetch()} retrying={detailQ.isFetching} />;
+  }
+  if (!track) return <p style={{ color: "var(--err-fg)" }}>Track not found.</p>;
 
   // "artist"/"album" origins are resolved client-side from back_* params (the
   // API only distinguishes review vs tracks, for review-queue navigation).
@@ -539,7 +543,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
             {track.analyzed_at ? track.analyzed_at.slice(0, 16).replace("T", " ") + " UTC" : ""}
           </span>
         </div>
-        <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em", marginBottom: 4, wordBreak: "break-word" }}>{fname}</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em", marginBottom: 4, wordBreak: "break-word" }}>{trackTitle(track)}</h1>
         {(track.artist || track.album) && (
           <div style={{ fontSize: 13, marginBottom: 4 }}>
             <ArtistLinks artist={track.artist} prefix="by " linkStyle={{ color: "var(--accent-2)" }} />
@@ -551,10 +555,10 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           </div>
         )}
         <div style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)", display: "flex", alignItems: "center", gap: 6 }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+          <svg style={{ flexShrink: 0 }} width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
             <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
           </svg>
-          {fdir}
+          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{track.title?.trim() ? track.file_path : fdir}</span>
         </div>
         </div>
       </div>

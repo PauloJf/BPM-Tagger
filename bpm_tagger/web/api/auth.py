@@ -208,6 +208,9 @@ def api_me():
     # look-ahead depth (0 = off) and the audio-cache cap it evicts against.
     resp["preload_ahead"] = int(st.config.get("preload_ahead", 5))
     resp["preload_cache_mb"] = int(st.config.get("preload_cache_mb", 500))
+    # Standalone servers don't mention Navidrome in the shell or on Playlists.
+    from ...config import navidrome_active
+    resp["navidrome"] = navidrome_active(st.config)
     # Kiosk Listen mode: the SPA's player shell routes off this (which tabs a
     # player-role session gets, and where it lands). Admin/guest ignore it —
     # their Listen page is always routable. This is the EFFECTIVE mode — a named

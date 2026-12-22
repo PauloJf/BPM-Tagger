@@ -251,6 +251,14 @@ class JobsMixin:
                 conn.execute("DELETE FROM undo_batches WHERE id = ?", (batch_id,))
             conn.commit()
 
+    def undo_close_stale(self) -> None:
+        """At startup: a batch still open was cut short by a restart. What it had
+        changed by then can be undone; one that changed nothing is dropped."""
+        with self._connect() as conn:
+            conn.execute("UPDATE undo_batches SET status = 'done' WHERE status = 'open'")
+            conn.execute("DELETE FROM undo_batches WHERE id NOT IN (SELECT batch_id FROM undo_entries)")
+            conn.commit()
+
     def undo_batches(self, limit: int = 20) -> list[dict]:
         """Newest first, with how many tracks each changed; empty batches left out."""
         with self._connect() as conn:
