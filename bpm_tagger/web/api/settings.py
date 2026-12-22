@@ -33,7 +33,7 @@ _SECRET_KEYS = {"ui_password", "ui_password_hash", "ui_secret_key",
                 "run_password", "run_password_hash",
                 "totp_secret", "totp_recovery_hashes",
                 "navidrome_pass", "listenbrainz_token", "music_grabber_api_key",
-                "stats_api_token"}
+                "stats_api_token", "ecosystem_secret"}
 
 # Keys a player-role session is allowed to read from /api/settings — just what
 # the Run page needs to render (presets, tolerances, playback buffer, offline

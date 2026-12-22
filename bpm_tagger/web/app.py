@@ -22,6 +22,7 @@ from ..db import BPMDatabase
 from .api.activity import activity_bp
 from .api.auth import api_auth_bp
 from .api.bulk import bulk_bp
+from .api.ecosystem import ecosystem_bp
 from .api.grabber import grabber_bp
 from .api.images import images_bp
 from .api.listen import listen_bp
@@ -49,7 +50,7 @@ from .api.mcp import mcp_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
 from .auth import _csrf_token, password_stamp
-from . import transport
+from . import ecosystem_token, transport
 from .state import AppState
 
 log = logging.getLogger(__name__)
@@ -180,6 +181,9 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_account.api_account_prefs",
     # The Library page's folder filter (names only for non-admins)
     "api_folders.api_folders",
+    # Single sign-on into a companion app (admin + members only: kiosk players
+    # never get a token; the handler also refuses them).
+    "api_ecosystem.ecosystem_token_route",
 }
 
 
@@ -227,6 +231,11 @@ def create_app(config: dict) -> Flask:
     st.global_max_login_attempts = int(config.get("ui_global_max_login_attempts", 50))
     st.global_lockout_seconds = int(config.get("ui_global_lockout_seconds", 60))
     st.config = config
+    # Too short a secret leaves sign-on off, which otherwise looks like a
+    # missing route on the companion's side. Never log the value.
+    if config.get("ecosystem_secret") and not ecosystem_token.usable_secret(config["ecosystem_secret"]):
+        log.warning("ECOSYSTEM_SECRET is shorter than %d characters: single sign-on stays off.",
+                    ecosystem_token.MIN_SECRET_LENGTH)
     st.settings_path = str(Path(config["db_path"]).parent / "settings.json")
     app.extensions["state"] = st
 
@@ -316,7 +325,8 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp, bulk_bp):
+               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp, bulk_bp,
+               ecosystem_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install
