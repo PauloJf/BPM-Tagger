@@ -6,7 +6,7 @@ const get = vi.fn();
 const post = vi.fn();
 vi.mock("../../lib/api", () => ({ api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
 
-import { JobsCard, jobSummary, type Job } from "./JobsCard";
+import { JobsCard, jobSummary, parsePlan, planString, type Job } from "./JobsCard";
 import { IsrcCard } from "./LibraryCards";
 
 const job = (over: Partial<Job> = {}): Job => ({
@@ -33,10 +33,21 @@ describe("jobSummary", () => {
     expect(jobSummary(job({ next_run: "2026-12-11T00:00:00+00:00" }), now)).toContain("within a minute");
     expect(jobSummary(job({ last_run: ran("done", { total: 0 }) }))).toContain("nothing to do");
     expect(jobSummary(job({ last_run: ran("stopped") }))).toContain("wasn't answering");
-    // A job that asks nobody counts other things, and says nothing about misses.
-    const loud = { ...ran("done"), result: { total: 4, measured: 0, tagged: 3, failed: 1 } };
-    expect(jobSummary(job({ last_run: loud }))).toContain("0 measured, 3 read from tags, 1 failed.");
     expect(jobSummary(job({ running: true, progress: { total: 10, done: 4 } }))).toBe("Running now: 4 of 10.");
+  });
+
+  it("uses each job's own words", () => {
+    const loud = job({ name: "loudness-fill", outcomes: [["measured", "measured"], ["tagged", "read from tags"], ["failed", "failed"]],
+      last_run: { ...ran("done"), result: { total: 4, done: 4, measured: 3, tagged: 1, failed: 0 } } });
+    expect(jobSummary(loud)).toContain(": 3 measured, 1 read from tags.");
+  });
+});
+
+describe("plans", () => {
+  it("reads and writes the schedule strings", () => {
+    for (const s of ["off", "weekly", "daily 03:00", "weekly fri 22:30", "monthly 15 03:00"]) expect(planString(parsePlan(s))).toBe(s);
+    expect(parsePlan("weekly sat 3:05")).toEqual({ every: "weekly", at: "03:05", weekday: "sat", day: 1 });
+    expect(parsePlan("0 3 * * 1").every).toBe("off");
   });
 });
 
@@ -55,8 +66,26 @@ describe("JobsCard", () => {
     expect((screen.getByLabelText("Look again for misses") as HTMLSelectElement).value).toBe("45");
     fireEvent.click(screen.getByText("Save Schedules"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/settings/jobs", {
-      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly",
-      loudness_fill_schedule: "off", waveform_fill_schedule: "off", fill_retry_days: 45, fill_notify: false }));
+      lyrics_fill_schedule: "off", isrc_fill_schedule: "weekly", loudness_fill_schedule: "off", waveform_fill_schedule: "off", cover_fill_schedule: "off",
+      fill_retry_days: 45, fill_notify: false }));
+  });
+
+  it("sets a time, and only the lookups ask about misses", async () => {
+    get.mockImplementation(async (p: string) => p === "/api/jobs" ? { jobs: [job()], time_zone: "Europe/Lisbon" }
+      : { settings: { loudness_fill_schedule: "daily", fill_retry_days: 30, fill_notify: false } });
+    show(<JobsCard />);
+    const every = screen.getByLabelText("Measure missing loudness") as HTMLSelectElement;
+    await waitFor(() => expect(every.value).toBe("daily"));
+    expect(screen.queryByLabelText("Look again for misses")).toBeNull();
+    expect(screen.getByLabelText("Send a summary")).toBeTruthy();
+    fireEvent.change(every, { target: { value: "weekly" } });
+    fireEvent.change(screen.getByLabelText("Measure missing loudness: when"), { target: { value: "at" } });
+    fireEvent.change(screen.getByLabelText("Measure missing loudness: day of the week"), { target: { value: "sun" } });
+    fireEvent.change(screen.getByLabelText("Measure missing loudness: time"), { target: { value: "02:30" } });
+    expect((await screen.findByTestId("jobs-zone")).textContent).toContain("Europe/Lisbon");
+    fireEvent.click(screen.getByText("Save Schedules"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/settings/jobs", expect.objectContaining({
+      loudness_fill_schedule: "weekly sun 02:30", lyrics_fill_schedule: "off" })));
   });
 });
 

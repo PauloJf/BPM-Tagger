@@ -1,8 +1,10 @@
-"""Loudness endpoints: the bulk back-fill's routes + a single-track re-measure.
+"""Loudness endpoints: the bulk back-fill job + a single-track re-measure.
 
-New scans measure loudness inline (scanner → `analyze_loudness`); the back-fill
-(`integrations/bulk_fill.py`) is for libraries scanned before that existed, or
-with it switched off.
+New scans measure loudness inline (scanner → `analyze_loudness`), so the back-fill
+exists for libraries scanned before the feature landed, or with it off: it walks
+every track with no `loudness_lufs` yet and measures it. The job itself is
+``bulk_fill.LOUDNESS``, so it can also run on a schedule or from an API key
+(``web/api/jobs.py``); these routes are the Settings button.
 """
 
 import logging
@@ -20,6 +22,7 @@ from .jobs import add_fill_routes
 log = logging.getLogger(__name__)
 
 loudness_bp = Blueprint("api_loudness", __name__)
+
 
 add_fill_routes(loudness_bp, "loudness", bulk_fill.LOUDNESS,
                 lambda db: {"remaining": db.count_unmeasured_loudness()})

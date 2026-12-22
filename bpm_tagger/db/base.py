@@ -133,13 +133,17 @@ class _DBBase:
             ("decode_warnings", "TEXT"),
             # Genre tag (all values, "; "-joined). Split per genre in track_genres.
             ("genre",          "TEXT"),
+            # Artwork, read with the tags: 1 embedded, 2 only a folder image
+            # (cover.jpg…), 0 none; NULL = not read yet.
+            ("has_cover",      "INTEGER"),
         ]:
             if col not in existing:
                 conn.execute(f"ALTER TABLE tracks ADD COLUMN {col} {coldef}")
-        if "genre" not in existing:
-            # Existing libraries were indexed before genres were read: forget the
-            # tag-index hashes so the next index_tags() pass re-reads every file's
-            # tags (a cheap metadata read, no audio decode) and fills them in.
+        if "genre" not in existing or "has_cover" not in existing:
+            # Existing libraries were indexed before genres (and later artwork)
+            # were read: forget the tag-index hashes so the next index_tags() pass
+            # re-reads every file's tags (a cheap metadata read, no audio decode)
+            # and fills them in.
             conn.execute("UPDATE tracks SET tags_indexed_hash = NULL")
         # Pre-v1.0.4 lock_track() didn't clear needs_review; fix stale rows.
         conn.execute(
@@ -515,7 +519,8 @@ class _DBBase:
         # so they're safe on mirrors of Spotify and Navidrome playlists too.
         pl_cols = {row[1] for row in conn.execute("PRAGMA table_info(playlists)")}
         for col, coldef in (("description", "TEXT DEFAULT ''"),
-                            ("pinned", "INTEGER DEFAULT 0")):
+                            ("pinned", "INTEGER DEFAULT 0"),
+                            ("rule", "TEXT")):      # smart playlists: the saved filter (JSON)
             if col not in pl_cols:
                 conn.execute(f"ALTER TABLE playlists ADD COLUMN {col} {coldef}")
         # Membership state (is_new / removed_at) is independent of local availability
@@ -613,6 +618,29 @@ class _DBBase:
                 position_ms   INTEGER DEFAULT 0,
                 changed_at    TEXT,
                 changed_by    TEXT                     -- the app (Subsonic `c`)
+            )
+        """)
+        # Subsonic bookmarks: a saved position in one song, per account.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subsonic_bookmarks (
+                owner       TEXT NOT NULL,
+                track_id    INTEGER NOT NULL,
+                position_ms INTEGER NOT NULL DEFAULT 0,
+                comment     TEXT,
+                created_at  TEXT,
+                changed_at  TEXT,
+                PRIMARY KEY (owner, track_id)
+            )
+        """)
+        # Subsonic internet radio stations, shared by every account. The server
+        # only keeps the list: apps play stream_url straight from the station.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subsonic_radio_stations (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                name          TEXT NOT NULL,
+                stream_url    TEXT NOT NULL,
+                home_page_url TEXT,
+                created_at    TEXT
             )
         """)
         conn.execute("""

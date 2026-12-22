@@ -165,20 +165,6 @@ def get_music_folders(st, who):
     return ok(musicFolders={"musicFolder": [{"id": 1, "name": "Music"}]})
 
 
-def get_user(st, who):
-    name = request.values.get("username") or who.username
-    if name.lower() != who.username.lower():
-        raise SubsonicError(E_NOT_AUTHORIZED, "You can only look up your own user.")
-    return ok(user={
-        "username": who.username, "email": "", "scrobblingEnabled": True,
-        "adminRole": who.is_admin, "settingsRole": False, "downloadRole": True,
-        "uploadRole": False, "playlistRole": who.is_admin, "coverArtRole": True,
-        "commentRole": False, "podcastRole": False, "streamRole": True,
-        "jukeboxRole": False, "shareRole": False, "videoConversionRole": False,
-        "folder": [1],
-    })
-
-
 def _scan_status(st, who) -> dict:
     progress = getattr(st, "progress", None)
     scanning = bool(getattr(progress, "is_scanning", False)) if progress else False
@@ -544,7 +530,12 @@ def _playlist_or_404(st, who, raw: str) -> dict:
 
 def _playlist_view(st, who, row, names=None) -> dict:
     o = row.get("owner")
-    if o is None:
+    if who.playlists is not None and row.get("id") in who.playlists:
+        # A playlist-scoped player's assigned playlists are listed as its own,
+        # so apps show them under the user's playlists rather than "shared".
+        # Display only: they stay read-only (can_edit checks the real owner).
+        owner_name = who.username
+    elif o is None:
         from .auth import subsonic_username
         owner_name = subsonic_username()
     elif o == who.owner:
@@ -1066,7 +1057,7 @@ def scrobble(st, who):
 METHODS = {
     "ping": ping, "getLicense": get_license,
     "getOpenSubsonicExtensions": get_open_subsonic_extensions,
-    "getMusicFolders": get_music_folders, "getUser": get_user, "tokenInfo": token_info,
+    "getMusicFolders": get_music_folders, "tokenInfo": token_info,
     "getScanStatus": get_scan_status, "startScan": start_scan,
     # ID3 browsing
     "getArtists": get_artists, "getArtist": get_artist, "getAlbum": get_album,
@@ -1098,3 +1089,10 @@ METHODS = {
     "getStarred2": get_starred2, "getStarred": get_starred,
     "scrobble": scrobble,
 }
+
+# Methods kept in their own modules (they import the helpers above, so they
+# are registered last).
+from . import accounts, extras  # noqa: E402
+
+METHODS.update(accounts.METHODS)
+METHODS.update(extras.METHODS)

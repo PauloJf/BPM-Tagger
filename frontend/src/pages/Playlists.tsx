@@ -14,7 +14,19 @@ const SOURCE_META: Record<PlaylistSource, { label: string; glyph: string; cls: s
   spotify: { label: "Spotify", glyph: "●", cls: "pl-src--spotify" },
   navidrome: { label: "Navidrome", glyph: "☁", cls: "pl-src--navidrome" },
   local: { label: "Local", glyph: "♪", cls: "pl-src--local" },
+  // A saved Library filter that keeps itself up to date.
+  smart: { label: "Smart", glyph: "✦", cls: "pl-src--smart" },
 };
+
+/** The list's filters (client-side: the list is short and already loaded). */
+const LIST_FILTERS: { key: string; label: string; admin?: boolean; test: (p: Playlist) => boolean }[] = [
+  { key: "", label: "All", test: () => true },
+  { key: "smart", label: "Smart", test: (p) => p.source === "smart" },
+  { key: "empty", label: "Empty", test: (p) => p.have_count === 0 },
+  { key: "missing", label: "Missing tracks", test: (p) => p.missing_count > 0 },
+  { key: "unassigned", label: "Not given to a player", admin: true, test: (p) => !p.assigned_count },
+  { key: "unplayed", label: "Never played", test: (p) => !p.last_played && !p.play_count },
+];
 
 function SourceBadge({ source }: { source: PlaylistSource }) {
   const m = SOURCE_META[source] ?? SOURCE_META.local;
@@ -223,6 +235,7 @@ export default function Playlists() {
   const [addErr, setAddErr] = useState("");
   const [browsing, setBrowsing] = useState<null | "navidrome">(null);
   const [op, setOp] = useState<null | "compare" | "merge">(null);
+  const [shown, setShown] = useState("");
   const role = useAuth().role;
   const isAdmin = role === "admin";      // the admin manages every playlist
   // Members create and edit their own Local playlists (step 6).
@@ -277,7 +290,10 @@ export default function Playlists() {
     onSuccess: invalidate,
   });
 
-  const playlists = playlistsQ.data?.playlists ?? [];
+  const allPlaylists = playlistsQ.data?.playlists ?? [];
+  const listFilters = LIST_FILTERS.filter((f) => isAdmin || !f.admin);
+  const listFilter = listFilters.find((f) => f.key === shown) ?? listFilters[0];
+  const playlists = allPlaylists.filter(listFilter.test);
   const navidromeUnconfigured =
     navidromeQ.isError && navidromeQ.error instanceof ApiError &&
     navidromeQ.error.message === "navidrome_not_configured";
@@ -294,11 +310,11 @@ export default function Playlists() {
       <PageHeader
         title="Playlists"
         subtitle={
-          playlists.length > 0
-            ? <><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{playlists.length}</span> playlist{playlists.length === 1 ? "" : "s"} compared against your library</>
+          allPlaylists.length > 0
+            ? <><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{allPlaylists.length}</span> playlist{allPlaylists.length === 1 ? "" : "s"} compared against your library</>
             : "Navidrome and local playlists compared against your library."
         }
-        actions={isAdmin && playlists.length >= 2 ? (
+        actions={isAdmin && allPlaylists.length >= 2 ? (
           <>
             <button className="btn btn-ghost btn-sm" aria-pressed={op === "compare"}
               onClick={() => setOp((o) => o === "compare" ? null : "compare")}>
@@ -319,8 +335,8 @@ export default function Playlists() {
             <span className="section-hint">local-first — the sources are never modified</span>
           </div>
           {op === "compare"
-            ? <ComparePanel playlists={playlists} />
-            : <MergePanel playlists={playlists} onDone={invalidate} />}
+            ? <ComparePanel playlists={allPlaylists} />
+            : <MergePanel playlists={allPlaylists} onDone={invalidate} />}
         </div>
       )}
 
@@ -404,10 +420,24 @@ export default function Playlists() {
         </div>
       )}
 
+      {allPlaylists.length > 0 && (
+        <div className="filter-pills" role="group" aria-label="Show playlists" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+          {listFilters.map((f) => {
+            const n = allPlaylists.filter(f.test).length;
+            return (
+              <button key={f.key} type="button" className={"filter-pill" + (listFilter.key === f.key ? " active" : "")}
+                aria-pressed={listFilter.key === f.key} onClick={() => setShown(f.key)}>
+                {f.label}<span className="pill-count">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="pl-list">
         {playlists.length === 0 ? (
           <div className="tracks-row-empty" style={{ borderRadius: 14, border: "1px solid var(--border)" }}>
-            {playlistsQ.isLoading ? "Loading…" : "No playlists yet."}
+            {playlistsQ.isLoading ? "Loading…" : allPlaylists.length ? "No playlist matches this filter." : "No playlists yet."}
           </div>
         ) : (
           playlists.map((p) => (
@@ -462,6 +492,12 @@ export default function Playlists() {
                 >
                   📌
                 </button>
+                {p.source === "smart" && (
+                  <button className="btn btn-ghost btn-sm" disabled={sync.isPending} onClick={() => sync.mutate(p.id)}
+                    title="Find the tracks its filter matches now (it also does this by itself every 15 minutes)">
+                    {sync.isPending && sync.variables === p.id ? "Refreshing…" : "Refresh"}
+                  </button>
+                )}
                 {isAdmin && p.source === "navidrome" && (
                   <button className="btn btn-ghost btn-sm" disabled={sync.isPending} onClick={() => sync.mutate(p.id)}>
                     {sync.isPending && sync.variables === p.id ? "Syncing…" : "Sync"}

@@ -21,6 +21,7 @@ from flask.sessions import SecureCookieSessionInterface
 from ..db import BPMDatabase
 from .api.activity import activity_bp
 from .api.auth import api_auth_bp
+from .api.bulk import bulk_bp
 from .api.grabber import grabber_bp
 from .api.images import images_bp
 from .api.listen import listen_bp
@@ -137,6 +138,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     # Their own library (step 5): view it, add and remove pool tracks.
     "api_library.api_library", "api_library.api_library_items",
     "api_tracks.api_tracks", "api_tracks.api_artists", "api_tracks.api_artist",
+    # The filters' genre/decade menus, and "select every track this filter shows".
+    "api_tracks.api_library_facets", "api_tracks.api_track_paths",
+    # Rate, star or dislike many picked tracks at once (their own marks).
+    "api_bulk.api_tracks_bulk_mark",
     "api_tracks.api_artist_image", "api_tracks.api_albums", "api_tracks.api_album",
     "api_lyrics.api_track_lyrics_get",
     "api_playlists.list_playlists", "api_playlists.playlist_tracks",
@@ -149,6 +154,10 @@ _MEMBER_ALLOWED = _PLAYER_ALLOWED | {
     "api_playlists.import_into_local", "api_playlists.reorder_local_playlist",
     "api_playlists.remove_local_track", "api_playlists.set_playlist_cover",
     "api_playlists.delete_playlist_cover",
+    # Refresh their own smart playlists (the guard refuses synced ones).
+    "api_playlists.sync_playlist",
+    # Export or preview the tracks they picked on the Library page.
+    "api_bulk.api_tracks_bulk_export", "api_bulk.api_tracks_bulk_preview",
     "api_related.related_artists", "api_related.related_tracks",
     "api_related.related_description", "api_related.deezer_artist",
     "api_related.deezer_album", "api_related.deezer_resolve",
@@ -304,7 +313,7 @@ def create_app(config: dict) -> Flask:
                playlists_bp, lyrics_bp, images_bp,
                run_bp, related_bp, players_bp, player_state_bp, loudness_bp,
                listen_bp, playlist_ops_bp, waveform_bp, subsonic_admin_bp, grabber_bp,
-               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp):
+               account_bp, folders_bp, dedup_bp, library_bp, ingest_bp, mcp_bp, jobs_bp, bulk_bp):
         app.register_blueprint(bp)
 
     # Optional Subsonic API: registered only when enabled, so a disabled install
@@ -418,6 +427,8 @@ def start(config: dict, progress=None, tagger=None):
     st = app.extensions["state"]
     st.progress = progress
     st.tagger = tagger
+    from .api.playlists import start_smart_refresher
+    start_smart_refresher(st.db)
 
     from waitress import serve
     port = int(config.get("ui_port", 5000))

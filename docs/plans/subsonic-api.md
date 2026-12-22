@@ -209,8 +209,9 @@ block this plan. The Subsonic work must not add a new one:
 
 ### Out of scope
 
-- Podcasts, internet radio, shares, jukebox control, chat, bookmarks and play
-  queue sync. Unsupported methods return error code 0 or 70, which clients
+- Podcasts, shares, jukebox control and chat. (Play queue sync, bookmarks, internet
+  radio and user management were added later; shares stay out because each is a
+  public link that streams without a login.) Unsupported methods return error code 0 or 70, which clients
   handle.
 - `getUsers`, `createUser` and friends. Account management stays in the web UI.
 - Video.

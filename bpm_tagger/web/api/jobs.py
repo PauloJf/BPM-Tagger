@@ -35,14 +35,21 @@ def job_view(st, name: str) -> dict:
         status = "interrupted" if last["status"] == "running" and not live["running"] else last["status"]
         last = {"started_at": last["started_at"], "finished_at": last["finished_at"],
                 "started_by": last["started_by"], "status": status, "result": last["result"]}
+    live.pop("selection", None)
     return {"name": name, "label": job.label, "running": live.pop("running"), "progress": live,
+            "outcomes": [list(o) for o in job.outcomes],
             "last_run": last, "schedule": job_schedule.schedule_of(st.config, name),
             "next_run": due.isoformat() if due else None}
+
+
+def _jobs(st) -> list[dict]:
+    return [job_view(st, n) for n in bulk_fill.JOBS]
 
 
 def add_fill_routes(bp, kind: str, job, extra=None) -> None:
     """The three routes behind a job's own Settings card:
     ``/api/<kind>/fill/{start,cancel,status}``. ``extra(db)`` adds to the status."""
+    fields = ("running", "total", "done", *(k for k, _ in job.outcomes))
 
     @bp.route(f"/api/{kind}/fill/start", methods=["POST"], endpoint=f"api_{kind}_fill_start")
     @login_required
@@ -65,7 +72,8 @@ def add_fill_routes(bp, kind: str, job, extra=None) -> None:
     @bp.route(f"/api/{kind}/fill/status", endpoint=f"api_{kind}_fill_status")
     @login_required
     def status():
-        return jsonify(**job.snapshot(), **(extra(state().db) if extra else {}))
+        live = job.snapshot()
+        return jsonify(**{k: live[k] for k in fields}, **(extra(state().db) if extra else {}))
 
 
 # ── Settings (admin session) ─────────────────────────────────────────────────
@@ -73,8 +81,7 @@ def add_fill_routes(bp, kind: str, job, extra=None) -> None:
 @jobs_bp.route("/api/jobs")
 @login_required
 def api_jobs():
-    st = state()
-    return jsonify(jobs=[job_view(st, n) for n in bulk_fill.JOBS])
+    return jsonify(jobs=_jobs(state()), time_zone=job_schedule.zone_name())
 
 
 @jobs_bp.route("/api/settings/jobs", methods=["POST"])
@@ -87,10 +94,11 @@ def api_settings_jobs():
     updates: dict = {}
     for key in job_schedule.SCHEDULE_KEYS.values():
         if key in data:
-            value = str(data[key]).strip().lower()
-            if value != "off" and value not in job_schedule.INTERVALS:
-                return jsonify(ok=False, error="A schedule is off, daily, weekly or monthly."), 400
-            updates[key] = value
+            try:
+                parsed = job_schedule.parse(data[key])
+            except ValueError as exc:
+                return jsonify(ok=False, error=str(exc)), 400
+            updates[key] = str(parsed) if parsed else "off"
     if "fill_retry_days" in data:
         try:
             updates["fill_retry_days"] = max(0, min(MAX_RETRY_DAYS, int(data["fill_retry_days"])))
@@ -101,7 +109,7 @@ def api_settings_jobs():
     st.config.update(updates)
     save_settings(st.settings_path, updates)
     job_schedule.ensure_started(st.db, st.config)
-    return jsonify(ok=True, jobs=[job_view(st, n) for n in bulk_fill.JOBS])
+    return jsonify(ok=True, jobs=_jobs(st), time_zone=job_schedule.zone_name())
 
 
 # ── API keys ─────────────────────────────────────────────────────────────────
@@ -123,13 +131,18 @@ def api_v1_jobs():
     _key, denied = _gate()
     if denied:
         return denied
-    return jsonify(jobs=[job_view(state(), n) for n in bulk_fill.JOBS])
+    return jsonify(jobs=_jobs(state()))
 
 
 @jobs_bp.route("/api/v1/jobs/<name>", methods=["POST"])
 def api_v1_job_start(name: str):
     """Start a job: 202, or 409 when it is already running. Body (optional):
-    ``{"retry_not_found": true}`` also looks again at earlier misses."""
+    ``{"retry_not_found": true}`` also looks again at earlier misses (lyrics and
+    ISRCs and covers; the loudness and waveform jobs ignore it).
+
+    "filter" (a Library filter name, or several comma-separated), with
+    "genre" / "decade" / "q", runs the job on just the tracks that filter
+    shows (up to 5000), earlier misses included."""
     key, denied = _gate(name)
     if denied:
         return denied
@@ -138,11 +151,28 @@ def api_v1_job_start(name: str):
         return jsonify(error="bad_request",
                        message="Send a JSON object; retry_not_found is true or false."), 400
     st = state()
+    paths = None
+    if body.get("filter") is not None or body.get("genre") or body.get("decade") or body.get("q"):
+        from ...db.tracks import KNOWN_FILTERS, split_filters
+        filters = split_filters(body.get("filter"))
+        unknown = [f for f in filters if f not in KNOWN_FILTERS]
+        if unknown or not isinstance(body.get("q", ""), str):
+            return jsonify(error="bad_request",
+                           message=f"Unknown filter {', '.join(unknown)}." if unknown
+                           else "q is a string."), 400
+        decade = body.get("decade")
+        paths = [r["file_path"] for r in st.db.get_track_paths(
+            body.get("q") or "", filter=",".join(filters), genre=body.get("genre") or None,
+            decade=int(decade) // 10 * 10 if str(decade or "").isdigit() else None)]
+        if not paths:
+            return jsonify(ok=True, name=name, count=0, message="No tracks match."), 200
     if not bulk_fill.JOBS[name].start(st.db, st.config, "api",
-                                      retry_not_found=body.get("retry_not_found", False)):
+                                      retry_not_found=body.get("retry_not_found", False),
+                                      paths=paths):
         return jsonify(error="already_running", message=f"{name} is already running."), 409
-    log.info("Job %s started via key %r (%s)", name, key["name"], key["prefix"])
-    return jsonify(ok=True, name=name), 202
+    log.info("Job %s started via key %r (%s)%s", name, key["name"], key["prefix"],
+             f" on {len(paths)} filtered track(s)" if paths is not None else "")
+    return jsonify(ok=True, name=name, **({"count": len(paths)} if paths is not None else {})), 202
 
 
 @jobs_bp.route("/api/v1/jobs/<name>/status", methods=["GET"])

@@ -267,7 +267,8 @@ call):
 - `getUser` and `getUsers`: report the real folder list and roles.
 - Folder browsing (`getIndexes` / `getMusicDirectory`, `dir-` ids): one top-level
   directory per pool folder, with ids hashed from `folder_id` + relative path.
-- Not planned: podcasts, internet radio, shares, jukebox, video.
+- Not planned: podcasts, shares, jukebox, video. (Internet radio and the user
+  methods were added later; see docs/subsonic-api.md.)
 
 ### Per-account connections and preferences
 

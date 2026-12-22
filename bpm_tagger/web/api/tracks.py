@@ -13,6 +13,7 @@ from urllib.parse import quote
 import requests
 from flask import Blueprint, Response, abort, jsonify, request, session
 
+from ...db.tracks import OWNER_FILTERS
 from ...bpm.tags import get_file_hash, read_audio_quality, write_bpm_tag
 from ...bpm.waveform import compute_waveform_peaks
 from ...db import TRACK_SORTS
@@ -34,8 +35,34 @@ from .jobs import add_fill_routes
 log = logging.getLogger(__name__)
 
 # Library filters only the admin sees (the Tracks page hides them for members too).
+# Library-health filters are admin tools; "never played" and "stale" are for everyone.
 ADMIN_TRACK_FILTERS = frozenset({"review", "locked", "problems", "no_isrc", "unplaylisted", "deleted",
-                                 "orphan"})
+                                 "orphan", "no_art", "no_lyrics", "unsynced", "missing_tags", "no_bpm",
+                                 "no_loudness", "low_conf", "odd_length", "disagree",
+                                 "disliked_playlisted"})
+
+
+def _filter_opts(args) -> dict:
+    """?filter= (one, or several comma-separated that must all match; admin-only
+    ones dropped for other roles), ?account= (admin: read the rating and listening
+    filters as that account) and ?stale_days= (90, 180 or 365)."""
+    from ...db.tracks import STALE_CHOICES, STALE_DAYS, split_filters, valid_owner
+    admin = session.get("role") == "admin"
+    filters = [f for f in split_filters(args.get("filter", ""))
+               if admin or f not in ADMIN_TRACK_FILTERS]
+    account = str(args.get("account", "")).strip()
+    days = args.get("stale_days", type=int)
+    return {"filter": ",".join(filters),
+            "owner": account if admin and valid_owner(account) and account != "admin" else None,
+            "stale_days": days if days in STALE_CHOICES else STALE_DAYS}
+
+
+def _parse_facets(args) -> dict:
+    """?genre= and ?decade= (e.g. 1990): the Library page's genre and decade filters."""
+    genre = str(args.get("genre", "")).strip() or None
+    raw = str(args.get("decade", "")).strip()
+    decade = int(raw) // 10 * 10 if raw.isdigit() and 1000 <= int(raw) <= 2999 else None
+    return {"genre": genre, "decade": decade}
 
 tracks_bp = Blueprint("api_tracks", __name__)
 
@@ -618,12 +645,13 @@ def parse_tag_fields(data: dict) -> tuple[dict, str | None]:
     return tags, None
 
 
-def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False) -> tuple[str, str | None]:
+def write_tag_edit(st, path: str, tags: dict, apply_template: bool = False,
+                   clear=()) -> tuple[str, str | None]:
     """Write ``tags`` to the file, optionally rename it by the path template,
     then record it. The DB hash is refreshed AFTER all writes so the watcher
     won't re-analyze the file. Returns the (possibly new) path and the tag
     writer's warning, if the file's tags could not be written."""
-    warning = write_track_tags(path, tags, st.preserve_mtime)
+    warning = write_track_tags(path, tags, st.preserve_mtime, clear=clear)
     new_path = path
     if apply_template:
         ext = os.path.splitext(path)[1].lstrip(".")
@@ -886,16 +914,20 @@ def api_track_cover_put():
         # MIME sniffed from the actual bytes
         embed_cover(path, image, preserve_mtime=st.preserve_mtime)
         st.db.refresh_track_hash(path, get_file_hash(path))  # hash only; keep tags
+        st.db.set_has_cover([path], 1)
         return jsonify(ok=True)
     except Exception as exc:
         return jsonify(ok=False, error=str(exc)), 500
 
 
-def _library_filter(args):
-    """?library=mine — only the session's own library (step 5). Everything else
-    (or an account whose library is the whole pool) means no restriction."""
+def _library_filter(args, account=None):
+    """?library=mine — only the session's own library (step 5), or with an
+    account picked (admin), that account's. Everything else (or an account whose
+    library is the whole pool) means no restriction."""
     if str(args.get("library", "")).lower() != "mine":
         return None
+    if account:
+        return state().db.library_scope(account)
     from ..state import request_scope
     return request_scope()
 
@@ -921,20 +953,19 @@ def api_tracks():
             per_page = 50
     except (ValueError, TypeError):
         per_page = 50
-    filter_by = request.args.get("filter", "")
     # Curation filters (tagging review, locks, scan problems, ISRCs, deleted rows)
     # are admin tools; other roles get the plain library.
-    if session.get("role") != "admin" and filter_by in ADMIN_TRACK_FILTERS:
-        filter_by = ""
+    opts = _filter_opts(request.args)
+    filter_by = opts["filter"]
     sort = _parse_sort(request.args)
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
     rows, total = st.db.get_tracks_page(q, per_page, (page - 1) * per_page,
-                                        filter=filter_by,
                                         bpm_target=bpm_target, bpm_tol=bpm_tol,
                                         bpm_cadence=cadence, sort=sort,
                                         folder_id=_parse_folder(request.args),
-                                        scope=_library_filter(request.args))
+                                        scope=_library_filter(request.args, opts["owner"]),
+                                        **opts, **_parse_facets(request.args))
     rows = [_expose_decode_warnings(r) for r in rows]
     if session.get("role") in ("member", "admin"):
         # Step 5: members and the admin browse the whole pool; mark what is in
@@ -962,7 +993,20 @@ def api_tracks():
                    disliked_count=stats.get("disliked", 0),
                    unplaylisted_count=stats.get("unplaylisted", 0),
                    problems_count=stats.get("decode_problems", 0),
-                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0)
+                   orphan_count=st.db.count_orphans() if session.get("role") == "admin" else 0,
+                   # {no_art: n, no_lyrics: n, …}: the library-health filters' counts.
+                   health_counts={k: v for k, v in stats.get("health", {}).items()
+                                  if (session.get("role") == "admin" or k not in ADMIN_TRACK_FILTERS)
+                                  # Counted for the admin's marks, not the account's.
+                                  and not (opts["owner"] and k in OWNER_FILTERS)})
+
+
+@tracks_bp.route("/api/library/facets")
+@login_required
+def api_library_facets():
+    """Genres and decades in the library, for the Library page's filter menus."""
+    st = state()
+    return jsonify(genres=st.db.list_genres(), decades=st.db.list_decades())
 
 
 @tracks_bp.route("/api/tracks/paths")
@@ -972,13 +1016,12 @@ def api_track_paths():
     Shuffle so the queue matches the library view (capped in the DB layer)."""
     st = state()
     q = request.args.get("q", "").strip()
-    filter_by = request.args.get("filter", "")
-    if session.get("role") != "admin" and filter_by in ADMIN_TRACK_FILTERS:
-        filter_by = ""
+    opts = _filter_opts(request.args)
     bpm_target, bpm_tol = _parse_bpm_filter(request.args)
     cadence = request.args.get("bpm_cadence") in ("1", "true", "yes")
-    rows = st.db.get_track_paths(q, filter=filter_by, bpm_target=bpm_target, bpm_tol=bpm_tol,
+    rows = st.db.get_track_paths(q, bpm_target=bpm_target, bpm_tol=bpm_tol,
                                  bpm_cadence=cadence, sort=_parse_sort(request.args),
                                  folder_id=_parse_folder(request.args),
-                                 scope=_library_filter(request.args))
+                                 scope=_library_filter(request.args, opts["owner"]),
+                                 **opts, **_parse_facets(request.args))
     return jsonify(tracks=rows, count=len(rows))

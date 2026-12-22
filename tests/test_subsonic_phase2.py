@@ -217,6 +217,19 @@ def test_player_cannot_reach_tracks_outside_scope(lib):
     assert _body(call("getPlaylist", id=f"pl-{lib['synced']}"))["error"]["code"] == 70
 
 
+def test_player_assigned_playlists_listed_as_its_own(lib):
+    """Apps sort playlists by owner: an assigned playlist shows as the player's,
+    still read-only. The admin keeps seeing its real owner."""
+    mine = next(p for p in _body(lib["call"]("getPlaylists", as_="player"))["playlists"]["playlist"]
+                if p["name"] == "Mine")
+    assert mine["owner"] == "jogger" and mine["readonly"] is True
+    one = _body(lib["call"]("getPlaylist", as_="player", id=f"pl-{lib['local']}"))["playlist"]
+    assert one["owner"] == "jogger"
+    admin = next(p for p in _body(lib["call"]("getPlaylists"))["playlists"]["playlist"]
+                 if p["name"] == "Mine")
+    assert admin["owner"] != "jogger"
+
+
 def test_player_cannot_edit_playlists(lib):
     r = _body(lib["call"]("createPlaylist", as_="player", name="nope"))
     assert r["error"]["code"] == 50

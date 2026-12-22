@@ -1,10 +1,11 @@
-"""Bulk jobs (missing lyrics / ISRCs): what is remembered between runs, outages vs
+"""Bulk jobs (missing lyrics / ISRCs / loudness / waveforms): what is remembered between runs, outages vs
 misses, the schedules, and the API-key endpoints."""
 
 import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from zoneinfo import ZoneInfo
 
 from bpm_tagger.db import BPMDatabase
 from bpm_tagger.integrations import bulk_fill, isrc, job_schedule, lrclib, metadata, musicbrainz
@@ -231,6 +232,62 @@ def test_next_run(schedule, last, due):
     assert job_schedule.next_run({"isrc_fill_schedule": schedule}, "isrc-fill", last, NOW) == due
 
 
+LISBON = ZoneInfo("Europe/Lisbon")     # UTC+0 in December, UTC+1 in summer
+
+
+@pytest.mark.parametrize("text, normal", [
+    ("off", None), ("", None), (None, None),
+    ("weekly", "weekly"),
+    ("daily 3:00", "daily 03:00"),
+    ("WEEKLY Monday 03:00", "weekly mon 03:00"),
+    ("monthly 28 23:59", "monthly 28 23:59"),
+])
+def test_parse_schedules(text, normal):
+    parsed = job_schedule.parse(text)
+    assert (str(parsed) if parsed else None) == normal
+
+
+@pytest.mark.parametrize("text", ["hourly", "daily mon 03:00", "weekly 03:00", "monthly 03:00",
+                                  "monthly 29 03:00", "daily 24:00", "daily 03:60", "0 3 * * 1"])
+def test_parse_refuses(text):
+    with pytest.raises(ValueError):
+        job_schedule.parse(text)
+    assert job_schedule.schedule_of({"isrc_fill_schedule": text}, "isrc-fill") == "off"
+
+
+# NOW is Thursday 17 Dec 2026, 12:00 in Lisbon.
+@pytest.mark.parametrize("schedule, last, due", [
+    ("daily 03:00", None, datetime(2026, 12, 18, 3, tzinfo=LISBON)),                # never ran: next 03:00, not now
+    ("daily 13:00", None, datetime(2026, 12, 17, 13, tzinfo=LISBON)),
+    ("daily 03:00", _last(started=0.4, finished=0.4), datetime(2026, 12, 17, 3, tzinfo=LISBON)),  # a run that ended at 02:24 doesn't count for 03:00
+    ("daily 03:00", _last(started=0.3, finished=0.3), datetime(2026, 12, 18, 3, tzinfo=LISBON)),  # one that ran over 03:00 does
+    ("weekly mon 03:00", _last(started=3, finished=3), datetime(2026, 12, 21, 3, tzinfo=LISBON)),
+    ("weekly thu 03:00", _last(started=7, finished=7), datetime(2026, 12, 17, 3, tzinfo=LISBON)),  # missed this morning: catch up
+    ("weekly thu 03:00", _last(started=0.3, finished=0.25), datetime(2026, 12, 24, 3, tzinfo=LISBON)),
+    ("monthly 1 03:00", _last(started=10, finished=10), datetime(2027, 1, 1, 3, tzinfo=LISBON)),
+    ("monthly 20 03:00", _last(started=30, finished=30), datetime(2026, 11, 20, 3, tzinfo=LISBON)),  # overdue: due already
+    ("daily 03:00", _last("running", finished=None), NOW),                         # cut short: carry on now
+    ("daily 03:00", _last("stopped", started=0.4, finished=0.3), NOW - timedelta(days=0.3) + timedelta(hours=6)),
+])
+def test_next_run_at_a_time(schedule, last, due):
+    assert job_schedule.next_run({"isrc_fill_schedule": schedule}, "isrc-fill", last, NOW, LISBON) == due
+
+
+def test_timed_schedules_keep_the_wall_clock_across_dst():
+    s = job_schedule.parse("weekly sun 03:00")
+    before = datetime(2026, 3, 22, 4, tzinfo=LISBON)         # Lisbon moves to summer time on 29 March
+    slot = job_schedule.next_slot(s, before, LISBON)
+    assert slot.astimezone(LISBON) == datetime(2026, 3, 29, 3, tzinfo=LISBON)
+    assert slot == datetime(2026, 3, 29, 2, tzinfo=timezone.utc)
+
+
+def test_local_zone_reads_tz(monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/Lisbon")
+    assert job_schedule.local_zone() == LISBON and job_schedule.zone_name() == "Europe/Lisbon"
+    monkeypatch.setenv("TZ", "Not/AZone")
+    assert job_schedule.local_zone() is not None
+
+
 def test_tick_starts_what_is_due_once(db, monkeypatch):
     _add(db, "a")
     _answers(monkeypatch, lambda t: ([], []))
@@ -261,11 +318,14 @@ def test_scheduled_run_sends_a_summary_only_when_asked(db, monkeypatch):
     cfg = {"ntfy_url": "http://ntfy", "ntfy_topic": "t", "fill_notify": True}
     job = bulk_fill.ISRCS
     result = {"total": 3, "done": 3, "filled": 1, "not_found": 1, "ambiguous": 1, "failed": 0}
-    bulk_fill._notify({**cfg, "fill_notify": False}, job.label, "done", result)
-    bulk_fill._notify(cfg, job.label, "done", {**result, "total": 0})      # nothing to do: quiet
+    bulk_fill._notify({**cfg, "fill_notify": False}, job, "done", result)
+    bulk_fill._notify(cfg, job, "done", {**result, "total": 0})      # nothing to do: quiet
     assert sent == []
-    bulk_fill._notify(cfg, job.label, "done", result)
+    bulk_fill._notify(cfg, job, "done", result)
     assert sent == [("BPM Tagger: Fill missing ISRCs", "1 filled, 1 not found, 1 to review (3 of 3 checked)")]
+    sent.clear()
+    bulk_fill._notify(cfg, bulk_fill.LOUDNESS, "done", {"total": 4, "done": 4, "measured": 3, "tagged": 1, "failed": 0})
+    assert sent == [("BPM Tagger: Measure missing loudness", "3 measured, 1 read from tags (4 of 4 checked)")]
 
 
 # ── HTTP ─────────────────────────────────────────────────────────────────────
@@ -288,7 +348,7 @@ def test_jobs_api_runs_a_job_with_a_key(web, monkeypatch):
     _answers(monkeypatch, lambda t: ([], []))
     c = app.test_client()
     assert [j["name"] for j in c.get("/api/v1/jobs", headers=auth).get_json()["jobs"]] == [
-        "lyrics-fill", "isrc-fill", "loudness-fill", "waveform-fill"]
+        "lyrics-fill", "isrc-fill", "loudness-fill", "waveform-fill", "cover-fill"]
     r = c.post("/api/v1/jobs/isrc-fill", headers=auth)
     assert r.status_code == 202 and "Set-Cookie" not in r.headers
     _wait(bulk_fill.ISRCS)
@@ -328,12 +388,19 @@ def test_jobs_api_errors(web):
 def test_settings_save_schedules_without_a_restart(web):
     app, st, _auth, admin, csrf = web
     assert admin.post("/api/settings/jobs", json={}).status_code == 403          # no CSRF token
-    assert admin.post("/api/settings/jobs", json={"isrc_fill_schedule": "hourly"}, headers=csrf).status_code == 400
+    for bad in ("hourly", "weekly 03:00", "daily 25:00", "monthly 31 03:00", "weekly xyz 03:00"):
+        r = admin.post("/api/settings/jobs", json={"isrc_fill_schedule": bad}, headers=csrf)
+        assert r.status_code == 400 and "daily 03:00" in r.get_json()["error"]
     r = admin.post("/api/settings/jobs", headers=csrf, json={
-        "isrc_fill_schedule": "weekly", "lyrics_fill_schedule": "off", "fill_retry_days": 9999, "fill_notify": True})
-    jobs = {j["name"]: j for j in r.get_json()["jobs"]}
+        "isrc_fill_schedule": "weekly", "lyrics_fill_schedule": "off", "fill_retry_days": 9999, "fill_notify": True,
+        "waveform_fill_schedule": " Weekly  Monday 3:05 "})
+    body = r.get_json()
+    jobs = {j["name"]: j for j in body["jobs"]}
     assert jobs["isrc-fill"]["schedule"] == "weekly" and jobs["isrc-fill"]["next_run"]
     assert jobs["lyrics-fill"]["next_run"] is None
+    assert jobs["waveform-fill"]["schedule"] == "weekly mon 03:05" == st.config["waveform_fill_schedule"]
+    assert jobs["loudness-fill"]["outcomes"][1] == ["tagged", "read from tags"]
+    assert body["time_zone"]
     assert st.config["fill_retry_days"] == 365 and st.config["fill_notify"] is True
 
 
@@ -366,33 +433,33 @@ def test_fetching_lyrics_during_an_outage_marks_nothing(web, monkeypatch):
     assert st.db.get_track(path)["lyrics_status"] is None
 
 
-# ── the jobs that decode audio (loudness, waveforms) ─────────────────────────
+# ── loudness and waveforms ───────────────────────────────────────────────────
 
-def test_loudness_and_waveforms_run_as_jobs(db, monkeypatch):
-    paths = [_add(db, n) for n in ("tag", "measure", "broken")]
-    loud = {paths[0]: (-14.0, "tag"), paths[1]: (-9.0, "measured"), paths[2]: (None, None)}
-    monkeypatch.setattr(bulk_fill, "analyze_loudness", lambda p: loud[p])
-    monkeypatch.setattr(bulk_fill, "compute_waveform_peaks",
-                        lambda p: None if p == paths[2] else '{"peaks": [1]}')
-    s = _run(bulk_fill.LOUDNESS, db)
-    assert (s["total"], s["done"], s["measured"], s["tagged"], s["failed"]) == (3, 3, 1, 1, 1)
+def test_loudness_job_measures_what_is_missing(db, monkeypatch):
+    a, b, c = _add(db, "a"), _add(db, "b"), _add(db, "c")
+    db.save_loudness(c, -9.0, "measured")
+    answers = {a: (-11.5, "measured"), b: (None, None)}
+    monkeypatch.setattr(bulk_fill, "analyze_loudness", lambda p: answers[p])
+    s = _run(bulk_fill.LOUDNESS, db, started_by="schedule")
+    assert (s["total"], s["measured"], s["tagged"], s["failed"]) == (2, 1, 0, 1)
+    assert db.get_track(a)["loudness_lufs"] == -11.5
+    assert db.get_job_state("loudness-fill")["result"]["measured"] == 1
+
+
+def test_waveform_job_builds_what_is_missing(db, monkeypatch):
+    a = _add(db, "a")
+    monkeypatch.setattr(bulk_fill, "compute_waveform_peaks", lambda p: '{"peaks": [1, 2]}')
     s = _run(bulk_fill.WAVEFORMS, db)
-    assert (s["total"], s["filled"], s["failed"]) == (3, 2, 1)
-    # Only the file that failed is left for the next run.
-    assert _run(bulk_fill.LOUDNESS, db)["total"] == _run(bulk_fill.WAVEFORMS, db)["total"] == 1
-    assert db.get_job_state("loudness-fill")["result"]["failed"] == 1
+    assert (s["total"], s["filled"], s["failed"]) == (1, 1, 0)
+    assert db.count_missing_waveforms() == 0 and db.get_track(a)["waveform_peaks"]
 
 
-def test_a_failing_file_never_stops_a_local_job(db, monkeypatch):
-    for i in range(bulk_fill.MAX_FAILURES + 3):
-        _add(db, str(i))
-    monkeypatch.setattr(bulk_fill, "analyze_loudness", lambda p: (None, None))
-    assert _run(bulk_fill.LOUDNESS, db)["done"] == bulk_fill.MAX_FAILURES + 3
-
-
-def test_the_scheduler_starts_the_audio_jobs(db, monkeypatch):
+def test_jobs_api_starts_the_local_jobs(web, monkeypatch):
+    app, st, auth, _admin, _csrf = web
+    _add(st.db, "a")
     monkeypatch.setattr(bulk_fill, "compute_waveform_peaks", lambda p: None)
-    sched = job_schedule.JobScheduler(db, {"waveform_fill_schedule": "weekly"})
-    assert sched.tick() == ["waveform-fill"]
+    c = app.test_client()
+    assert c.post("/api/v1/jobs/waveform-fill", headers=auth).status_code == 202
     _wait(bulk_fill.WAVEFORMS)
-    assert sched.tick() == []
+    last = c.get("/api/v1/jobs/waveform-fill/status", headers=auth).get_json()["last_run"]
+    assert last["started_by"] == "api" and last["result"]["failed"] == 1

@@ -151,11 +151,55 @@ def read_audio_quality(file_path: str) -> dict:
     return out
 
 
+# Folder images players show for a whole album (Navidrome's own list, roughly).
+FOLDER_COVERS = ("cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg",
+                 "folder.png", "front.jpg", "front.png")
+
+COVER_NONE, COVER_EMBEDDED, COVER_FOLDER = 0, 1, 2
+
+
+def has_embedded_cover(file_path: str) -> bool:
+    """True when the file carries a picture. Reads the tag frames only, not the image."""
+    ext = Path(file_path).suffix.lower()
+    try:
+        if ext == ".mp3":
+            return bool(ID3(file_path).getall("APIC"))
+        if ext == ".flac":
+            return bool(FLAC(file_path).pictures)
+        if ext in (".m4a", ".aac", ".mp4"):
+            return bool((MP4(file_path).tags or {}).get("covr"))
+        audio = mutagen.File(file_path)
+        tags = getattr(audio, "tags", None)
+        return bool(tags and tags.get("metadata_block_picture"))
+    except Exception as exc:
+        log.debug("cover check failed for %s: %s", file_path, exc)
+        return False
+
+
+def folder_cover_path(directory: str):
+    """The album's folder image (cover.jpg, folder.png…), or None."""
+    try:
+        names = {n.lower(): n for n in os.listdir(directory)}
+    except OSError:
+        return None
+    for name in FOLDER_COVERS:
+        if name in names:
+            return os.path.join(directory, names[name])
+    return None
+
+
+def cover_state(file_path: str) -> int:
+    """COVER_EMBEDDED, COVER_FOLDER (only a folder image) or COVER_NONE."""
+    if has_embedded_cover(file_path):
+        return COVER_EMBEDDED
+    return COVER_FOLDER if folder_cover_path(os.path.dirname(file_path)) else COVER_NONE
+
+
 def read_tags(file_path: str) -> dict:
-    """Best-effort metadata read for the grabber tag index. Missing fields → None."""
+    """Best-effort metadata read for the tag index. Missing fields → None."""
     out = {"title": None, "artist": None, "album": None, "album_artist": None,
            "track_no": None, "disc_no": None, "year": None, "isrc": None,
-           "duration_ms": None, "genre": None}
+           "duration_ms": None, "genre": None, "has_cover": cover_state(file_path)}
     try:
         easy = mutagen.File(file_path, easy=True)
         if easy is None:

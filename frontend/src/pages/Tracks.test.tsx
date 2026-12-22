@@ -196,3 +196,37 @@ describe("Tracks — filters per role", () => {
     expect(screen.queryByText("Library health")).toBeNull();
   });
 });
+
+describe("Tracks — combined and per-account filters", () => {
+  it("adds filters up with Combine on, and lists them to remove one", () => {
+    h.params = new URLSearchParams("filter=no_lyrics");
+    h.data = page([], { health_counts: { no_lyrics: 5, disagree: 2 } });
+    render(<Tracks />);
+    fireEvent.click(document.querySelector(".filter-more-btn")!);
+    fireEvent.click(screen.getByLabelText("Combine filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Detectors disagree 2" }));
+    const next = h.setParams.mock.calls.at(-1)![0](new URLSearchParams("filter=no_lyrics"));
+    expect(next.get("filter")).toBe("no_lyrics,disagree");
+  });
+
+  it("shows the combined filters as removable chips", () => {
+    h.params = new URLSearchParams("filter=no_lyrics,starred");
+    h.data = page([]);
+    render(<Tracks />);
+    expect(screen.getByRole("button", { name: /2 filters/ })).toBeTruthy();
+    const chips = screen.getByRole("group", { name: "Combined filters" });
+    fireEvent.click(chips.querySelector("button")!);
+    const next = h.setParams.mock.calls.at(-1)![0](new URLSearchParams("filter=no_lyrics,starred"));
+    expect(next.get("filter")).toBe("starred");
+  });
+
+  it("offers a stale period once that filter is on", () => {
+    h.params = new URLSearchParams("filter=stale&stale_days=365");
+    h.data = page([]);
+    render(<Tracks />);
+    expect((screen.getByLabelText("Not played for") as HTMLSelectElement).value).toBe("365");
+    fireEvent.click(document.querySelector(".filter-more-btn")!);
+    // The More button names it, and so does its pill in the panel.
+    expect(screen.getAllByRole("button", { name: "Not played in a year" })).toHaveLength(2);
+  });
+});
