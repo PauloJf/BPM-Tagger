@@ -123,6 +123,90 @@ def _presets(cfg) -> list[dict]:
     return out
 
 
+def build_queue(st, cfg: dict, owner: str, *, target: float, count: int,
+                playlist_id: int | None = None, exclude=(), library_scope=None,
+                playlist_filter_scope=None, max_stretch: float | None = None) -> dict:
+    """The run queue for ``target``: the whole of Run mode's picking, shared by
+    the web Run page (``/api/run/queue``) and the Subsonic ``getRunQueue``
+    (web/subsonic/run.py), so the two can never pick differently.
+
+    Eligibility is the shared ``_eligible`` rule (octave fold + stretch limit);
+    among eligible tracks the draw is rating-weighted for ``owner`` (D11) —
+    tempo closeness is not a preference. With a playlist, its matches come
+    first and the rest is topped up from the account's wider pool at the same
+    cadence. ``exclude`` (file paths) drops what the caller already queued; if
+    that empties the pool, the exclusion is dropped and the pool reshuffled
+    (``recycled``).
+
+    ``library_scope`` filters the wider pool (a scoped player's pool is its own
+    playlists, never the whole library); ``playlist_filter_scope`` filters a
+    playlist's entries. ``max_stretch`` (a fraction) may only tighten the
+    account's stretch limit, never loosen it.
+
+    Returns ``picked`` — ``(track, folded_bpm, deviation)`` tuples in playback
+    order — plus ``marks`` (file path → the owner's rating/disliked/starred),
+    ``playlist_paths``, ``topped_up``, ``recycled``, ``octave_fold``,
+    ``limit`` and ``use_ratings``."""
+    octave, limit = _run_settings(cfg)
+    if max_stretch is not None:
+        limit = max(0.01, min(limit, float(max_stretch)))
+    use_ratings = bool(cfg.get("pick_use_ratings", True)) and owner != "guest"
+    weights = weights_from_config(cfg, owner)
+    # Whose dislikes keep a track out of the pool: the account's own. The shared
+    # Guest login can't dislike anything, so it follows the admin's.
+    pool_owner = "admin" if owner == "guest" else owner
+    exclude = {str(p) for p in exclude}
+
+    def _matches(cands, exclude_paths):
+        return _eligible([t for t in cands if t["file_path"] not in exclude_paths],
+                         target, octave, limit)
+
+    def _pick(found, k):
+        """Rating-weighted sample of k (track, folded, dev) tuples from the
+        eligible set; annotate_marks resolves the owner's marks onto copies."""
+        if not found:
+            return []
+        rows = [dict(t) for t, _folded, _dev in found]
+        st.db.annotate_marks(rows, owner)
+        by_path = {r["file_path"]: r for r in rows}
+        return sample(found, k, lambda m: weights.weight(by_path[m[0]["file_path"]]))
+
+    def _library_pool(exclude_paths):
+        return _matches(st.db.filter_visible(st.db.get_run_candidates(None, owner=pool_owner),
+                                             library_scope), exclude_paths)
+
+    def _build(exclude_paths):
+        if playlist_id is None:
+            return _pick(_library_pool(exclude_paths), count), set(), False
+        pl_found = _matches(st.db.filter_visible(
+            st.db.get_run_candidates(playlist_id, owner=pool_owner), playlist_filter_scope),
+            exclude_paths)
+        pl_paths = {t["file_path"] for t, _f, _d in pl_found}
+        pl = _pick(pl_found, count)
+        if len(pl) >= count:
+            return pl, pl_paths, False
+        # Not enough playlist tracks match here — fill the rest from the wider
+        # pool, excluding what's already picked so nothing repeats.
+        lib = _pick(_library_pool(set(exclude_paths) | pl_paths), count - len(pl))
+        return pl + lib, pl_paths, bool(lib)
+
+    picked, pl_paths, topped_up = _build(exclude)
+    recycled = False
+    if not picked and exclude:
+        picked, pl_paths, topped_up = _build(set())
+        recycled = True
+
+    # The sample decides WHICH tracks; this decides the order they play in, so
+    # two runs at the same target don't sound identical.
+    picked = picked[:count]
+    random.shuffle(picked)
+    marks = {r["file_path"]: r for r in
+             st.db.annotate_marks([dict(t) for t, _f, _d in picked], owner)}
+    return {"picked": picked, "marks": marks, "playlist_paths": pl_paths,
+            "topped_up": topped_up, "recycled": recycled, "octave_fold": octave,
+            "limit": limit, "use_ratings": use_ratings}
+
+
 @run_bp.route("/api/run/queue", methods=["GET", "POST"])
 @login_required
 def api_run_queue():
@@ -184,87 +268,16 @@ def api_run_queue():
     except (ValueError, TypeError):
         count = int(cfg.get("run_queue_size", 20))
     owner = session_owner()
-    # Whose dislikes keep a track out of the pool: the account's own. The shared
-    # Guest login can't dislike anything, so it follows the admin's.
-    pool_owner = "admin" if owner == "guest" else owner
-    use_ratings = bool(cfg.get("pick_use_ratings", True)) and owner != "guest"
-    weights = weights_from_config(cfg, owner)
     # Max stretch is the single eligibility rule: how far playbackRate may move
-    # from 1 to land a track on the target. Enforced here at selection so nothing
-    # unreachable enters the queue, and again client-side by lockRate at playback
-    # (the target slider can move a built queue, and the limit itself can drop).
-    octave, limit = _run_settings(cfg)
-
-    # Eligibility is the shared _eligible rule; this adds the queue-only part —
-    # dropping what the caller excluded. Tempo closeness is no longer a
-    # preference (D11): everything within the stretch limit is equally
-    # eligible, and _pick below draws among them by rating weight.
-    def _matches(cands, exclude_paths):
-        return _eligible(
-            [t for t in cands if t["file_path"] not in exclude_paths],
-            target, octave, limit)
-
-    def _pick(found, k):
-        """Rating-weighted sample of k (track, folded, dev) tuples from the
-        eligible set. annotate_marks resolves the owner's rating/disliked/is_new
-        onto a copy of each track dict, keyed by the tuple's identity."""
-        if not found:
-            return []
-        rows = [dict(t) for t, _folded, _dev in found]
-        st.db.annotate_marks(rows, owner)
-        by_path = {r["file_path"]: r for r in rows}
-        return sample(found, k, lambda m: weights.weight(by_path[m[0]["file_path"]]))
-
-    def _library_pool(exclude_paths):
-        """The wider pool a run tops up from (and the whole pool for a library-source
-        run). A full-access session draws from the whole library; a scoped player
-        draws only from its own assigned playlists — never the whole library, so a
-        thin playlist can't leak out-of-scope tracks into the queue."""
-        # Step 5: the pool is the account's library (for a migrated scoped player,
-        # exactly its assigned playlists; for most accounts, everything).
-        return _matches(st.db.filter_visible(st.db.get_run_candidates(None, owner=pool_owner),
-                                            request_scope()), exclude_paths)
-
-    def _build(exclude_paths):
-        """Playlist matches first, then topped up from the session's wider pool at
-        the same cadence when the playlist can't fill the queue — so a small
-        playlist (few tracks matching this target) never degenerates into one
-        song looping. A library-source run (no playlist) just matches that wider
-        pool. Returns (matches, playlist_paths, topped_up) — the second item is
-        the set of file paths that came from the playlist itself."""
-        if playlist_id is None:
-            return _pick(_library_pool(exclude_paths), count), set(), False
-        pl_found = _matches(st.db.filter_visible(
-            st.db.get_run_candidates(playlist_id, owner=pool_owner), playlist_scope()), exclude_paths)
-        pl_paths = {t["file_path"] for t, _f, _d in pl_found}
-        pl = _pick(pl_found, count)
-        if len(pl) >= count:
-            return pl, pl_paths, False
-        # Not enough playlist tracks match here — fill the rest from the wider
-        # pool, excluding what's already picked so nothing repeats.
-        lib = _pick(_library_pool(set(exclude_paths) | pl_paths), count - len(pl))
-        return pl + lib, pl_paths, bool(lib)
-
-    picked, pl_paths, topped_up = _build(exclude_set)
-    recycled = False
-    if not picked and exclude_set:
-        # Everything eligible was excluded (small pool, long run) — drop the
-        # exclusion and reshuffle rather than starve the refill.
-        picked, pl_paths, topped_up = _build(set())
-        recycled = True
-
-    # Playback order shuffled (the sample above only decides WHICH tracks; this
-    # decides the order they play in) so two runs at the same target don't
-    # sound identical.
-    picked = picked[:count]
-    random.shuffle(picked)
-
-    # One batch resolve of the owner's marks for the final, truncated slice —
-    # cheaper than a per-track lookup, and _pick already resolved marks for its
-    # own candidate sets (which this doesn't reuse, since they cover more than
-    # what was picked).
-    marked = {r["file_path"]: r for r in
-             st.db.annotate_marks([dict(t) for t, _f, _d in picked], owner)}
+    # from 1 to land a track on the target. Enforced at selection (build_queue)
+    # so nothing unreachable enters the queue, and again client-side by lockRate
+    # at playback (the target slider can move a built queue).
+    q = build_queue(st, cfg, owner, target=target, count=count, playlist_id=playlist_id,
+                    exclude=exclude_set, library_scope=request_scope(),
+                    playlist_filter_scope=playlist_scope())
+    picked, marked, pl_paths = q["picked"], q["marks"], q["playlist_paths"]
+    octave, limit, use_ratings = q["octave_fold"], q["limit"], q["use_ratings"]
+    recycled, topped_up = q["recycled"], q["topped_up"]
 
     tracks = []
     for (t, folded, _dev) in picked:

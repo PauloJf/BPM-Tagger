@@ -63,6 +63,7 @@ def _status():
         "transcode": bool(st.config.get("subsonic_transcode")),
         "ffmpeg_available": ffmpeg_path() is not None,
         "run_playlists": bool(st.config.get("subsonic_run_playlists", True)),
+        "run_api": bool(st.config.get("subsonic_run_api", True)),
         "fetch_lyrics": bool(st.config.get("subsonic_fetch_lyrics")),
         "artist_info": bool(st.config.get("subsonic_artist_info", True)),
         "user_management": bool(st.config.get("subsonic_user_management")),
@@ -134,8 +135,8 @@ def api_subsonic_settings():
     data = request.get_json(force=True, silent=True) or {}
     updates = {}
     for key in ("subsonic_enabled", "subsonic_allow_plain_password",
-                "subsonic_transcode", "subsonic_run_playlists", "subsonic_fetch_lyrics",
-                "subsonic_artist_info", "subsonic_user_management"):
+                "subsonic_transcode", "subsonic_run_playlists", "subsonic_run_api",
+                "subsonic_fetch_lyrics", "subsonic_artist_info", "subsonic_user_management"):
         if key in data:
             updates[key] = bool(data[key])
     st.config.update(updates)

@@ -25,6 +25,7 @@ from . import ids, views
 from .dirs import dir_index, library_roots, real_dir
 from .. import covers
 from . import artist_info, lyrics_fetch, transcode
+from . import run as run_ext
 from .activity import registry as activity
 from .envelope import E_GENERIC, E_MISSING_PARAM, E_NOT_AUTHORIZED, E_NOT_FOUND, SubsonicError, ok
 
@@ -147,7 +148,7 @@ def get_open_subsonic_extensions(st, who):
         {"name": "formPost", "versions": [1]},
         {"name": "songLyrics", "versions": [1]},
         {"name": "indexBasedQueue", "versions": [1]},
-    ])
+    ] + ([run_ext.EXTENSION] if run_ext.enabled(st) else []))
 
 
 def token_info(st, who):
@@ -1041,7 +1042,7 @@ def scrobble(st, who):
             played_at = None
         try:
             event_id = st.db.record_play_event(who.owner, path, duration_ms=track.get("duration_ms"),
-                                               now=played_at)
+                                               run=run_ext.run_context(), now=played_at)
             from ..api.media import _submit_listenbrainz
             _submit_listenbrainz(st, event_id, who.owner)
         except Exception as exc:  # pragma: no cover - attribution is best effort
@@ -1088,6 +1089,8 @@ METHODS = {
     "star": star, "unstar": unstar, "setRating": set_rating,
     "getStarred2": get_starred2, "getStarred": get_starred,
     "scrobble": scrobble,
+    # OpenSubsonic extension bpmTaggerRun (web/subsonic/run.py)
+    **run_ext.METHODS,
 }
 
 # Methods kept in their own modules (they import the helpers above, so they
