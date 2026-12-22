@@ -510,6 +510,9 @@ def build_config() -> dict:
         # Let the admin's Subsonic credential create, change and delete accounts
         # (createUser / updateUser / deleteUser). Off: a leaked admin key can't.
         "subsonic_user_management":   os.environ.get("SUBSONIC_USER_MANAGEMENT", "false").lower() == "true",
+        # OpenSubsonic extension bpmTaggerRun: Run mode (queues on a cadence,
+        # run journal, dislikes) for apps such as BPM Run.
+        "subsonic_run_api":           os.environ.get("SUBSONIC_RUN_API", "true").lower() == "true",
         "index_tags":                 os.environ.get("INDEX_TAGS", "true").lower() == "true",
         # Chromaprint fingerprints link copies of one song (step 4); needs fpcalc.
         "fingerprint_enabled":        os.environ.get("FINGERPRINT_ENABLED", "true").lower() == "true",

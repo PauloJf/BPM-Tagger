@@ -27,6 +27,14 @@ def _forbidden():
     return None
 
 
+def _clear_lockouts() -> None:
+    """New credentials start clean. A client still retrying with the old ones has
+    usually tripped the login lockout by now, and while it lasts even the new
+    credentials are refused with the same "wrong password" error. Clears every
+    lockout, like the admin's reset-lockouts action: these routes are admin-only too."""
+    state().clear_login_lockouts()
+
+
 def _account(owner: str, username: str, kind: str, cred: dict, enabled: bool = True) -> dict:
     return {
         "owner": owner, "username": username, "kind": kind, "enabled": enabled,
@@ -55,6 +63,7 @@ def _status():
         "transcode": bool(st.config.get("subsonic_transcode")),
         "ffmpeg_available": ffmpeg_path() is not None,
         "run_playlists": bool(st.config.get("subsonic_run_playlists", True)),
+        "run_api": bool(st.config.get("subsonic_run_api", True)),
         "fetch_lyrics": bool(st.config.get("subsonic_fetch_lyrics")),
         "artist_info": bool(st.config.get("subsonic_artist_info", True)),
         "user_management": bool(st.config.get("subsonic_user_management")),
@@ -126,8 +135,8 @@ def api_subsonic_settings():
     data = request.get_json(force=True, silent=True) or {}
     updates = {}
     for key in ("subsonic_enabled", "subsonic_allow_plain_password",
-                "subsonic_transcode", "subsonic_run_playlists", "subsonic_fetch_lyrics",
-                "subsonic_artist_info", "subsonic_user_management"):
+                "subsonic_transcode", "subsonic_run_playlists", "subsonic_run_api",
+                "subsonic_fetch_lyrics", "subsonic_artist_info", "subsonic_user_management"):
         if key in data:
             updates[key] = bool(data[key])
     st.config.update(updates)
@@ -155,6 +164,7 @@ def api_subsonic_api_key(owner):
         return jsonify(ok=True)
     key = secrets.token_urlsafe(32)
     db.set_subsonic_api_key_hash(owner, hash_api_key(key))
+    _clear_lockouts()
     return jsonify(ok=True, api_key=key)
 
 
@@ -176,4 +186,5 @@ def api_subsonic_password(owner):
     # URL-safe and short enough to type into a phone: 24 chars ≈ 143 bits.
     password = secrets.token_urlsafe(18)
     db.set_subsonic_password(owner, password)
+    _clear_lockouts()
     return jsonify(ok=True, password=password)

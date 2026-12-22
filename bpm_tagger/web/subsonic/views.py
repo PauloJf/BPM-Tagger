@@ -93,6 +93,13 @@ def song(track: dict, roots) -> dict:
         # OpenSubsonic: the whole point of this server.
         "bpm": int(round(track["bpm"])) if track.get("bpm") else None,
         "isrc": [track["isrc"]] if track.get("isrc") else None,
+        # OpenSubsonic replayGain from the measured integrated loudness
+        # (ReplayGain 2.0 reference: -18 LUFS). Omitted until it's measured.
+        "replayGain": ({"trackGain": round(-18.0 - float(track["loudness_lufs"]), 2)}
+                       if track.get("loudness_lufs") is not None else None),
+        # The caller's own dislike (bpmTaggerRun setDislike), like "starred":
+        # rows reach here through annotate_marks. Omitted unless true.
+        "disliked": True if track.get("disliked") else None,
     }
 
 
