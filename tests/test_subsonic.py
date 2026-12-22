@@ -172,6 +172,20 @@ def test_failures_feed_the_login_lockout(env):
     assert body["status"] == "failed" and "Too many" in body["error"]["message"]
 
 
+@pytest.mark.parametrize("kind", ["api-key", "password"])
+def test_new_credentials_lift_the_lockout(env, kind):
+    # Clients retrying with stale credentials lock everyone out; generating new
+    # ones must let the new ones in at once instead of after the lockout.
+    for _ in range(6):
+        _get(env, "ping", apiKey="wrong")
+    fresh = env["admin"].post(f"/api/subsonic/accounts/admin/{kind}",
+                              headers=env["csrf"]).get_json()
+    auth = ({"apiKey": fresh["api_key"]} if kind == "api-key"
+            else {"u": "admin", "p": fresh["password"]})
+    r = env["client"].get("/rest/ping", query_string={**auth, "v": "1.16.1", "c": "test", "f": "json"})
+    assert _json(r)["status"] == "ok"
+
+
 def test_revoked_key_stops_working(env):
     env["admin"].delete("/api/subsonic/accounts/admin/api-key", headers=env["csrf"])
     assert _json(_get(env, "ping"))["error"]["code"] == 44
