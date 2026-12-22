@@ -120,6 +120,7 @@ Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around firs
 | `LISTENBRAINZ_TOKEN` | _(empty)_ | Seeds the admin's ListenBrainz user token on first start (secret) |
 | `SUBSONIC_ENABLED` | `false` | Serve the Subsonic API at `/rest` for Subsonic apps, browser-based ones (Feishin web) included; own credentials in Settings → Subsonic API, which (like the admin's Home) shows who's connected and what they're playing |
 | `MUSIC_GRABBER_URL` / `MUSIC_GRABBER_API_KEY` | _(empty)_ | Optional link to a Music Grabber: request a playlist's missing tracks (key needs the `request` scope); a song the library already has is added to the requester's library instead of downloaded, and a finished one joins the library of each account that asked; also in Settings → Music Grabber |
+| `ECOSYSTEM_SECRET` | _(empty)_ | Optional single sign-on into a companion app behind the same gateway: the same 32+ character value on both apps. Env only |
 | `INGEST_MAX_MB` | `300` | Largest file the ingest API (`POST /api/v1/ingest`, API key with the `ingest` scope from Settings → API keys) accepts; uploads go into the main folder, are analysed at once and are linked to an existing song when they are a copy. The same key can list accounts (`GET /api/v1/accounts`) and add songs already in the library to one (`POST /api/v1/library-items`) |
 | `MCP_ENABLED` | `false` | Serve an MCP server at `/api/mcp` so Claude Code / Claude Desktop can search the library, compare detector BPMs, fix tempos and tags, rate and build playlists (API key with the `mcp` read or `mcp:write` scope from Settings → API keys; every edit has a dry run). The same tools are a plain REST API at `/api/v1/tools` for scripts. Also a toggle in Settings → Integrations → MCP & tools API |
 | `STATS_API_TOKEN` | _(empty)_ | Turns on the read-only dashboard feed `GET /api/stats/summary` (own bearer token; empty = 404) |
@@ -169,7 +170,7 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Prepare offline** chips download whole cadence queues in advance — so a run survives network dead zones.
 
-**Also** — BPM review queue (step through it from the track page with **Approve & next**), per-track re-analyze, save & lock, Stats page (BPM histogram, detector breakdown, run totals, library sources), light/dark toggle with a custom accent colour saved to your account, live settings changes without restart, and a `/healthz` endpoint.
+**Also** — BPM review queue (step through it from the track page with **Approve & next**), per-track re-analyze, save & lock, Stats page (BPM histogram, detector breakdown, run totals, library sources), light/dark toggle with a custom accent colour saved to your account, live settings changes without restart, and a `/healthz` endpoint with a built-in Docker health check.
 
 Full feature detail: [README on GitHub](https://github.com/PauloJf/BPM-Tagger#readme).
 

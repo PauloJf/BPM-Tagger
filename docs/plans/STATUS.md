@@ -24,6 +24,7 @@ ships or a new plan lands.** Last updated: 2026-11-04 (Music Grabber link, membe
 | One Player for Run and Listen (UI revamp step 6) | [run-listen-merge.md](run-listen-merge.md) | ✅ Built (2026-10-28) on `feature/ui-revamp-nav` (PR #22), unreleased: shared shell, Run | Listen switch, Listen → Run dialog, radio and offline loose ends; README screenshots still to re-shoot |
 | ListenBrainz scrobbling + history export | — | ✅ Built on `feature/ui-revamp-nav` (PR #22), unreleased |
 | Song pool, user libraries, duplicates, standalone mode, per-account connections and preferences; accounts/2FA later | [users-and-libraries.md](users-and-libraries.md) | 🔶 Proposal rev. 2 (2026-12-09): folders feed one pool, per-account libraries, logical + physical dedup. Steps 1 (explicit standalone mode), 2 (identity groundwork), 3 (multiple folders), 4 (logical dedup with fingerprints), 5 (per-account libraries), 6 (member playlists), 7 (Duplicates workbench), 8 (per-account ListenBrainz and Navidrome links), 9 (Music Grabber requests per account), 10 (ingest API, BPM Tagger side) and 11 (per-account preferences) built on `feature/standalone-mode`, unreleased |
+| Single sign-on for companion apps (`ECOSYSTEM_SECRET`) | [ecosystem/ADR-002-identity.md](ecosystem/ADR-002-identity.md) | ✅ Built (Unreleased), BPM Tagger's side; not yet run under Docker with a companion |
 
 ---
 
