@@ -21,12 +21,19 @@ concurrency:
   group: docker-publish
   cancel-in-progress: false
 
+# The release job asks for write access itself.
+permissions:
+  contents: read
+
+# `event == 'push'` below: CI also completes for pull requests, and a fork's branch
+# can be called main too. Only a push to this repository's main may publish.
 jobs:
   check:
     runs-on: ubuntu-latest
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     outputs:
       version: ${{ steps.decide.outputs.version }}
       publish: ${{ steps.decide.outputs.publish }}

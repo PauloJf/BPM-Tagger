@@ -18,6 +18,14 @@ from functools import lru_cache, wraps
 log = logging.getLogger(__name__)
 
 
+def same_secret(a: str, b: str) -> bool:
+    """Constant-time comparison of two strings. ``hmac.compare_digest`` raises on
+    non-ASCII ``str``, and both sides here can be anything a visitor types (or a
+    password with an accent in it), so compare the bytes."""
+    return hmac.compare_digest(str(a).encode("utf-8", "surrogatepass"),
+                               str(b).encode("utf-8", "surrogatepass"))
+
+
 def _csrf_token() -> str:
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
@@ -39,7 +47,7 @@ def verify_ui_password(candidate: str) -> bool:
         except Exception:
             return False
     expected = current_app.config.get("UI_PASSWORD", "")
-    return bool(expected) and hmac.compare_digest(candidate, expected)
+    return bool(expected) and same_secret(candidate, expected)
 
 
 def admin_username() -> str:
@@ -84,7 +92,7 @@ def verify_run_password(candidate: str) -> bool:
         except Exception:
             return False
     expected = current_app.config.get("RUN_PASSWORD", "")
-    return bool(expected) and hmac.compare_digest(candidate, expected)
+    return bool(expected) and same_secret(candidate, expected)
 
 
 @lru_cache(maxsize=1)
@@ -123,18 +131,25 @@ def verify_player(username: str, candidate: str) -> Optional[dict]:
     return None
 
 
-def password_stamp(hashed: str, plain: str) -> str:
+def password_stamp(hashed: str, plain: str, key: str = "") -> str:
     """A short opaque value tied to the current password. Stored in every
     session at login and checked by login_required, so changing the password
-    invalidates all previously issued sessions."""
-    return hashlib.sha256(f"pw:{hashed or plain}".encode()).hexdigest()[:16]
+    invalidates all previously issued sessions.
+
+    The session cookie is signed, not encrypted: whoever holds one can read the
+    stamp. A salted hash gives nothing away, but a plaintext password (the
+    UI_PASSWORD / RUN_PASSWORD env vars) must be keyed with the app's secret, or
+    a stolen cookie could be used to guess it offline."""
+    if hashed:
+        return hashlib.sha256(f"pw:{hashed}".encode()).hexdigest()[:16]
+    return hmac.new(str(key).encode(), f"pw:{plain}".encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def _check_csrf():
     token = (request.form.get("csrf_token")
              or request.headers.get("X-CSRF-Token", ""))
     stored = session.get("csrf_token", "")
-    if not token or not stored or not hmac.compare_digest(token, stored):
+    if not token or not stored or not same_secret(token, stored):
         abort(403)
 
 
@@ -164,12 +179,13 @@ def login_required(f):
                 return jsonify(error="unauthorized"), 401
             g.player = row
             return f(*args, **kwargs)
-        # Admin, or the shared guest (RUN_PASSWORD) player with no player_id: a
-        # session is valid if its stamp matches the admin or the run-only password.
-        valid = {current_app.config.get("PW_STAMP"),
-                 current_app.config.get("RUN_PW_STAMP")}
-        valid.discard(None)
-        if session.get("pw") not in valid:
+        # Admin, or the shared guest (RUN_PASSWORD) player with no player_id. Each
+        # role answers to its own password only: accepting either stamp for either
+        # role kept an old admin session alive after a password change whenever the
+        # guest password was the same as the old admin one.
+        key = "PW_STAMP" if session.get("role") == "admin" else "RUN_PW_STAMP"
+        stamp = current_app.config.get(key)
+        if not stamp or session.get("pw") != stamp:
             return jsonify(error="unauthorized"), 401
         return f(*args, **kwargs)
     return wrapper

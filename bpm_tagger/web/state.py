@@ -55,6 +55,9 @@ class AppState:
     global_attempts: list = field(default_factory=list)
     global_lockout_until: float = 0.0
     login_lock: Lock = field(default_factory=Lock)
+    # The newest admin 2FA time step already used to sign in (guarded by
+    # login_lock): a code seen over a shoulder or in a log can't be used again.
+    totp_last_step: int = 0
     max_login_attempts: int = 5
     lockout_seconds: int = 300
     attempt_window: int = 60

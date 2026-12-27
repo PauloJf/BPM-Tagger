@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Tests need to read the code and nothing else.
+permissions:
+  contents: read
+
 jobs:
   # Docker Hub caps a repository's overview at 25,000 bytes, and the publish
   # workflow syncs DOCKERHUB_README.md into it verbatim. Checked here, on every

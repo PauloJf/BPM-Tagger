@@ -9,6 +9,7 @@ waitress>=3.0
 # Fuzzy track matching — Navidrome playlist/star/play-count sync, Related panel
 rapidfuzz>=3.9.0
 # Cover-art handling — tag/cover editing, playlist covers
-pillow>=10.0.0,<11
+# 13.0 fixes a long list of image-parsing CVEs that the old <11 pin kept in.
+pillow>=13.0.0,<14
 # Europe/Lisbon calendar windows for GET /api/stats/summary (the slim image has no tz database)
 tzdata>=2024.1

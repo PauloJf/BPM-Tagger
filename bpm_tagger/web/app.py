@@ -269,7 +269,7 @@ def create_app(config: dict) -> Flask:
     # Sessions carry this stamp; login_required rejects sessions minted under a
     # previous password, so a password change logs out every other device.
     app.config["PW_STAMP"] = password_stamp(
-        app.config["UI_PASSWORD_HASH"], app.config["UI_PASSWORD"])
+        app.config["UI_PASSWORD_HASH"], app.config["UI_PASSWORD"], secret)
     # Player-only ("Run-only") password — a second credential whose sessions are
     # confined to the Run page by the player-scope gate below. Its stamp is None
     # when unset, so login_required never accepts a stale player session once the
@@ -278,7 +278,7 @@ def create_app(config: dict) -> Flask:
     app.config["RUN_PASSWORD_HASH"] = config.get("run_password_hash", "")
     _run_stamp_src = app.config["RUN_PASSWORD_HASH"] or app.config["RUN_PASSWORD"]
     app.config["RUN_PW_STAMP"] = (
-        password_stamp(app.config["RUN_PASSWORD_HASH"], app.config["RUN_PASSWORD"])
+        password_stamp(app.config["RUN_PASSWORD_HASH"], app.config["RUN_PASSWORD"], secret)
         if _run_stamp_src else None)
     # Player session length (see _RoleSessionInterface). Clamped to a sane range.
     _run_days = max(1, min(365, int(config.get("run_session_days", 30) or 30)))
@@ -361,6 +361,7 @@ def create_app(config: dict) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "same-origin"
+        resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         # Vite emits external, hashed script bundles, so 'unsafe-inline' is no
         # longer needed for scripts. Inline styles are still used (React style
         # props), so style-src keeps 'unsafe-inline'.
