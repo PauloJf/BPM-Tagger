@@ -192,3 +192,20 @@ class PlayersMixin:
         """The subset of list_playlists() a restricted player is scoped to."""
         allowed = self.playlist_ids_for_player(player_id)
         return [p for p in self.list_playlists() if p["id"] in allowed]
+
+    # Ended sign-ins (web/auth.py: sign_out). Created on first use.
+    _SIGNED_OUT = "CREATE TABLE IF NOT EXISTS signed_out (key TEXT PRIMARY KEY, until REAL NOT NULL)"
+
+    def add_signed_out(self, key: str, until: float) -> None:
+        with self._connect() as conn:
+            conn.execute(self._SIGNED_OUT)
+            conn.execute("INSERT OR REPLACE INTO signed_out (key, until) VALUES (?, ?)", (key, until))
+            conn.commit()
+
+    def signed_out_sessions(self, now: float) -> dict:
+        """The ended sign-ins whose cookies could still be presented; drops the rest."""
+        with self._connect() as conn:
+            conn.execute(self._SIGNED_OUT)
+            conn.execute("DELETE FROM signed_out WHERE until < ?", (now,))
+            conn.commit()
+            return {r["key"]: r["until"] for r in conn.execute("SELECT key, until FROM signed_out")}

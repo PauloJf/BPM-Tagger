@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Track } from "../lib/types";
 import { basename } from "../lib/paths";
+import { Icon } from "../ui";
 import { audioUrl } from "../lib/api";
 import { usePlayer, type PlayerTrack } from "../lib/player";
 
@@ -9,11 +10,11 @@ export function trackTitle(t: Track): string {
   return (t.title && t.title.trim()) || basename(t.file_path);
 }
 
-/** Secondary line: "Artist · Album" using whichever of the two is available. */
+/** Secondary line: "Artist, Album" using whichever of the two is available. */
 export function trackSubtitle(t: Track): string {
   const artist = t.artist?.trim();
   const album = t.album?.trim();
-  if (artist && album) return `${artist} · ${album}`;
+  if (artist && album) return `${artist}, ${album}`;
   return artist || album || "";
 }
 
@@ -39,34 +40,33 @@ export function QueueButton({ track, extraBtn = false }: { track: PlayerTrack; e
   return (
     <button
       className={"row-play" + (extraBtn && !queued ? " row-extra-btn" : "")}
-      style={queued ? { color: "var(--ok-fg)", borderColor: "var(--ok-bd)" } : undefined}
       aria-label={queued ? "Remove from queue" : "Add to queue"}
       aria-pressed={queued}
-      title={queued ? "In the queue — click to remove" : "Add to queue"}
+      title={queued ? "In the queue. Click to remove" : "Add to queue"}
       onClick={onClick}
     >
       {queued ? (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+        <Icon name="check" size={14} />
       ) : (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        <Icon name="queue" size={15} />
       )}
     </button>
   );
 }
 
 export function confColor(v: number): string {
-  return v >= 0.7 ? "var(--ok-fg)" : v >= 0.4 ? "var(--accent-2)" : "var(--warn-fg)";
+  return v >= 0.7 ? "var(--ok-fg)" : v >= 0.4 ? "var(--muted)" : "var(--warn-fg)";
 }
 
 export function ConfBar({ value }: { value: number | null }) {
-  if (value == null) return <span style={{ color: "var(--muted)" }}>—</span>;
+  if (value == null) return <span style={{ color: "var(--muted)" }}>–</span>;
   return (
     <div className="conf-bar-wrap">
       <div className="conf-bar-track">
         <div className="conf-bar-fill" style={{ width: `${Math.round(value * 100)}%`, background: confColor(value) }} />
       </div>
-      <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
-        {value.toFixed(2)}
+      <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+        {Math.round(value * 100)}%
       </span>
     </div>
   );
@@ -127,9 +127,7 @@ export function DecodeWarningBadge({ track }: { track: Track }) {
 }
 
 export const FolderIcon = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-    <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
-  </svg>
+  <Icon name="folder" size={14} />
 );
 
 export const ArrowIcon = () => (
@@ -176,8 +174,8 @@ export function PreviewButton({ track, resolveUrl, libraryPath }: {
     path: syntheticPath, title: track.title, artist: track.artist,
     src: effectiveUrl || "", ephemeral: true,
   };
-  const fullLabel = playing ? (ducking ? "Stop preview — resume the queue" : "Pause preview") : "Preview full track";
-  const clipLabel = playing ? (ducking ? "Stop preview — resume the queue" : "Pause preview") : "Preview (30s clip)";
+  const fullLabel = playing ? (ducking ? "Stop preview and go back to the queue" : "Pause preview") : "Preview full track";
+  const clipLabel = playing ? (ducking ? "Stop preview and go back to the queue" : "Pause preview") : "Preview (30 second clip)";
   const label = unavailable ? "No preview available" : fullSrc ? fullLabel : clipLabel;
 
   const onClick = () => {
@@ -209,13 +207,7 @@ export function PreviewButton({ track, resolveUrl, libraryPath }: {
       aria-label={label}
       onClick={onClick}
     >
-      {playing ? (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />
-        </svg>
-      ) : (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
-      )}
+      {playing ? <Icon name="pause" size={14} /> : <Icon name="play" size={14} />}
     </button>
   );
 }

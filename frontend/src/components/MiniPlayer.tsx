@@ -1,3 +1,4 @@
+import { Icon } from "../ui";
 import { coverSrc } from "../lib/cover";
 import { useRef } from "react";
 import { usePlayer, type TempoLock } from "../lib/player";
@@ -19,7 +20,7 @@ function lockFromStorage(): TempoLock {
 }
 
 const ctlBtn: React.CSSProperties = {
-  width: 38, height: 38, borderRadius: 999, display: "inline-flex",
+  width: 38, height: 38, borderRadius: "var(--radius-round)", display: "inline-flex",
   alignItems: "center", justifyContent: "center", background: "var(--surface)",
   border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer",
   flexShrink: 0,
@@ -42,7 +43,7 @@ export default function MiniPlayer() {
 
   if (!current) {
     return (
-      <div style={{ display: "grid", placeItems: "center", height: "100vh", color: "var(--muted)", fontSize: 13, fontFamily: "var(--mono)" }}>
+      <div style={{ display: "grid", placeItems: "center", height: "100vh", color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
         Nothing playing
       </div>
     );
@@ -109,7 +110,7 @@ export default function MiniPlayer() {
           <Cover
             path={current.path}
             size={56}
-            style={{ borderRadius: 10, flexShrink: 0, objectFit: "cover", boxShadow: "0 6px 18px -8px rgba(0,0,0,0.6)" }}
+            style={{ borderRadius: "var(--radius-control)", flexShrink: 0, objectFit: "cover", boxShadow: "0 6px 18px -8px rgba(0,0,0,0.6)" }}
           />
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -117,12 +118,12 @@ export default function MiniPlayer() {
             {/* Beat-paced equalizer — bounces with what's audible (the locked
                 cadence, or the native BPM); frozen staircase while paused. */}
             <EqBars playing={playing} beatMs={cadence ? Math.round(60000 / cadence) : undefined} size={13} />
-            <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: "-0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+            <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
               {current.title}
             </div>
           </div>
           {current.artist && (
-            <div style={{ fontSize: 12, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }}>
+            <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }}>
               {current.artist}
             </div>
           )}
@@ -132,11 +133,11 @@ export default function MiniPlayer() {
             onClick={toggleLock}
             aria-pressed={locked}
             title={locked
-              ? `Tempo locked to ${tempoLock!.target} BPM — click to release`
-              : "Tempo unlocked — click to lock onto your run cadence"}
+              ? `Tempo locked to ${tempoLock!.target} BPM. Click to release`
+              : "Tempo unlocked. Click to lock onto your run cadence"}
             style={{
               display: "inline-flex", alignItems: "center", gap: 6,
-              padding: "6px 11px 6px 9px", borderRadius: 999, cursor: "pointer", flexShrink: 0,
+              padding: "6px 11px 6px 9px", borderRadius: "var(--radius-round)", cursor: "pointer", flexShrink: 0,
               background: locked ? "var(--accent-soft)" : "var(--surface)",
               border: `1px solid ${locked ? "var(--accent-border)" : "var(--border)"}`,
               color: locked ? "var(--accent-2)" : "var(--muted)",
@@ -161,11 +162,11 @@ export default function MiniPlayer() {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(pct)}
-          style={{ height: 6, borderRadius: 999, background: "var(--border)", cursor: dur > 0 ? "pointer" : "default", overflow: "hidden" }}
+          style={{ height: 6, borderRadius: "var(--radius-round)", background: "var(--border)", cursor: dur > 0 ? "pointer" : "default", overflow: "hidden" }}
         >
-          <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", borderRadius: 999 }} />
+          <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", borderRadius: "var(--radius-round)" }} />
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 3 }}>
           <span>{fmtTime(time)}</span>
           <span>-{fmtTime(Math.max(0, dur - time))}</span>
         </div>
@@ -174,23 +175,23 @@ export default function MiniPlayer() {
       <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 16, flexShrink: 0, position: "relative" }}>
         {hasQueue && (
           <button style={ctlBtn} onClick={prev} aria-label="Previous" title="Previous">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14h2V5H6zm3 7l11 7V5l-11 7z" /></svg>
+            <Icon name="prev" size={18} />
           </button>
         )}
         <button
-          style={{ ...ctlBtn, width: 48, height: 48, background: "var(--accent)", border: "none", color: "white", boxShadow: "0 10px 30px -10px var(--accent)" }}
+          style={{ ...ctlBtn, width: 48, height: 48, background: "var(--accent)", border: "none", color: "var(--on-accent)", boxShadow: "0 10px 30px -10px var(--accent)" }}
           onClick={toggle}
           aria-label={playing ? "Pause" : "Play"}
         >
           {playing ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
           ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="white" style={{ marginLeft: 2 }}><polygon points="6,4 20,12 6,20" /></svg>
+            <Icon name="play" size={20} />
           )}
         </button>
         {hasQueue && (
           <button style={ctlBtn} onClick={next} aria-label="Next" title="Next">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5v14h2V5h-2zM4 19l11-7L4 5v14z" /></svg>
+            <Icon name="next" size={18} />
           </button>
         )}
         {/* Volume pinned right, matching the player bar's control. */}

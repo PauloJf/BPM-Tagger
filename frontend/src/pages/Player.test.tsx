@@ -67,8 +67,8 @@ describe("Player — which page", () => {
   it("hands the page an inline switch for the header and a full-width one for a phone", () => {
     render(<Player mode="run" />);
     const [inline, full] = screen.getAllByTestId("mode-switch");
-    expect(inline.style.width).toBe("");
-    expect(full.style.width).toBe("100%");
+    expect(inline.className).not.toContain("segmented--fill");
+    expect(full.className).toContain("segmented--fill");
   });
 });
 

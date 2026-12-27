@@ -22,7 +22,7 @@ export function AppearanceCard() {
     setAccentHueState(hue);
     if (accentSaveTimer.current) window.clearTimeout(accentSaveTimer.current);
     accentSaveTimer.current = window.setTimeout(() => {
-      api.post("/api/accent", { hue: Math.round(hue) }).catch(() => { /* stays local */ });
+      api.post("/api/accent", { hue: Math.round(hue) === 290 ? 291 : Math.round(hue) }).catch(() => { /* stays local */ });
     }, 400);
   };
   useEffect(() => () => {
@@ -35,7 +35,7 @@ export function AppearanceCard() {
       <div id="sec-appearance" className="settings-card card">
         <div className="settings-card-header">
           <h2>Appearance</h2>
-          <p>Accent color used across the interface — logo, buttons, focus rings, progress bars, and the login screen. Saved to your account, so it follows you across browsers and devices.</p>
+          <p>The colour that marks what is playing, locked, or ready to press. Saved to your account, so it follows you across devices.</p>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
           {ACCENT_PRESETS.map((p) => {
@@ -51,7 +51,7 @@ export function AppearanceCard() {
                 style={{
                   width: 34,
                   height: 34,
-                  borderRadius: 10,
+                  borderRadius: "var(--radius-control)",
                   cursor: "pointer",
                   background: accentSwatch(p.hue),
                   border: "2px solid transparent",
@@ -83,7 +83,7 @@ export function AppearanceCard() {
             Primary
           </button>
           <span className="badge badge--accent">Accent</span>
-          <div style={{ flex: 1, maxWidth: 120, height: 8, borderRadius: 4, background: "linear-gradient(90deg, var(--accent), var(--accent-2))" }} />
+          <div style={{ flex: 1, maxWidth: 120, height: 8, borderRadius: "var(--radius-mark)", background: "var(--accent)" }} />
         </div>
       </div>
     </>
@@ -113,15 +113,15 @@ export function ArtworkCard() {
         </div>
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/artwork", { fetch_artist_images: fetchArtistImages, artist_images_to_library: artistImagesToLibrary }, setArtworkSaved); }}>
           <div className="field-row">
-            {fieldLabel("Fetch artist images online", "Look up artists without a local artist.jpg on Deezer's public API (no account needed) and cache the image on disk — each artist is fetched at most once a day, and lookups are rate-limited well under Deezer's quota. Sends artist names to Deezer, so it's off by default.")}
+            {fieldLabel("Fetch artist images online", "Look up artists without a local artist.jpg on Deezer's public API (no account needed) and cache the image on disk. Each artist is fetched at most once a day, and lookups are rate-limited well under Deezer's quota. Sends artist names to Deezer, so it's off by default.")}
             <Toggle on={fetchArtistImages} onChange={setFetchArtistImages} label="Fetch artist images online" />
           </div>
           <div className="field-row">
-            {fieldLabel("Save artist images into the library", "Write fetched or hand-picked artist images as artist.jpg in the artist's own folder, so Navidrome and other players see them too. Only folders that exclusively contain that artist's tracks are written to — flat or shared layouts keep using the app cache.")}
+            {fieldLabel("Save artist images into the library", "Write fetched or hand-picked artist images as artist.jpg in the artist's own folder, so Navidrome and other players see them too. Only folders that exclusively contain that artist's tracks are written to. Flat or shared layouts keep using the app cache.")}
             <Toggle on={artistImagesToLibrary} onChange={setArtistImagesToLibrary} label="Save artist images into the library" />
           </div>
           <div style={{ marginTop: 14 }}>
-            <SaveButton state={artworkSaved} label="Save Artwork Settings" />
+            <SaveButton state={artworkSaved} label="Save artwork settings" />
           </div>
         </form>
       </div>
@@ -163,22 +163,22 @@ export function LyricsCard() {
       <div id="sec-lyrics" className="settings-card card">
         <div className="settings-card-header">
           <h2>Lyrics</h2>
-          <p>Lyrics come from <a href="https://lrclib.net" target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)" }}>LRCLIB</a> — a free, community-run lyrics database (no account needed). Synced (LRC) lyrics are preferred when available; Navidrome and most players pick them up.</p>
+          <p>Lyrics come from <a href="https://lrclib.net" target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)" }}>LRCLIB</a>, a free, community-run lyrics database (no account needed). Synced (LRC) lyrics are preferred when available; Navidrome and most players pick them up.</p>
         </div>
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/lyrics", { lyrics_mode: lyricsCfg.mode }, setLyricsSaved); }}>
           <div className="field-row">
-            {fieldLabel("Storage", "Embed writes the lyrics into the file's tag (travels with the file). Sidecar writes a .lrc text file next to the audio file instead — the file itself is untouched.")}
+            {fieldLabel("Storage", "Embed writes the lyrics into the file's tag (travels with the file). Sidecar writes a .lrc text file next to the audio file instead. The file itself is untouched.")}
             <select value={lyricsCfg.mode} onChange={(e) => setLyricsCfg({ ...lyricsCfg, mode: e.target.value })}>
               <option value="embed">Embed in the file tag</option>
               <option value="sidecar">.lrc sidecar file</option>
             </select>
           </div>
           <div style={{ marginTop: 14 }}>
-            <SaveButton state={lyricsSaved} label="Save Lyrics Settings" />
+            <SaveButton state={lyricsSaved} label="Save lyrics settings" />
           </div>
         </form>
         <div style={{ borderTop: "1px solid var(--border)", marginTop: 16, paddingTop: 14 }}>
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, lineHeight: 1.5, maxWidth: 500 }}>
+          <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10, lineHeight: 1.5, maxWidth: 500 }}>
             Fetch lyrics for every library track that doesn't have any yet (needs title + artist tags). Tracks already carrying embedded lyrics or a .lrc sidecar are indexed, not re-fetched.
           </p>
           {(() => {
@@ -195,8 +195,8 @@ export function LyricsCard() {
                   Retry tracks previously not found
                 </ToggleRow>
                 {f && (f.running || f.total > 0) && (
-                  <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} checked · {f.filled} filled · {f.not_found} not found{f.failed ? ` · ${f.failed} failed` : ""}
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                    {f.done}/{f.total} checked, {f.filled} filled, {f.not_found} not found{f.failed ? `, ${f.failed} failed` : ""}
                   </span>
                 )}
               </div>

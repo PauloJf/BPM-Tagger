@@ -105,7 +105,7 @@ export default function Settings() {
       <div className="settings-head">
         <PageHeader
           title="Settings"
-          subtitle={<>Change behaviour at runtime — saved to <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>settings.json</span>.</>}
+          subtitle={"Changes save as you make them, or with the button on the card. No restart unless a setting says so."}
         />
       </div>
 

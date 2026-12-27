@@ -257,7 +257,7 @@ describe("Listen — radio mode", () => {
     h.radioMode = "similar";
     h.listenSource = null;
     render(<Listen />);
-    expect(screen.getByText("radio adds similar tracks")).toBeTruthy();
+    expect(screen.getByText("Radio adds similar songs")).toBeTruthy();
     expect(screen.getByTestId("radio-toggle").getAttribute("title")).toContain("similar tracks from your library");
   });
 });
@@ -269,8 +269,8 @@ describe("Listen — radio under a tempo lock", () => {
     h.listenSource = 7;
     h.tempoLock = { target: 165, octave: true, stretchLimitPct: 15 };
     render(<Listen />);
-    expect(screen.getByText("radio tops up with tracks that fit the pace")).toBeTruthy();
-    expect(screen.queryByText("radio keeps this topped up")).toBeNull();
+    expect(screen.getByText("Radio adds songs that fit the pace")).toBeTruthy();
+    expect(screen.queryByText("Radio keeps this going")).toBeNull();
   });
 });
 
@@ -287,14 +287,14 @@ describe("Listen — the offline note", () => {
     cleanup();
     seed({ "/x.mp3": { size: 8 * 1024 * 1024 }, "/y.mp3": { size: 4 * 1024 * 1024 } });
     render(<Listen />);
-    expect(screen.getByTestId("offline-note").textContent).toBe("2 tracks saved offline · 12.0 MB");
+    expect(screen.getByTestId("offline-note").textContent).toBe("2 songs saved on this device, 12.0 MB");
   });
 
-  it("says track, not tracks, for one", () => {
+  it("says song, not songs, for one", () => {
     h.current = { path: "/a.mp3", title: "A", bpm: 120 };
     seed({ "/x.mp3": { size: 3 * 1024 * 1024 } });
     render(<Listen />);
-    expect(screen.getByTestId("offline-note").textContent).toBe("1 track saved offline · 3.0 MB");
+    expect(screen.getByTestId("offline-note").textContent).toBe("1 song saved on this device, 3.0 MB");
   });
 
   it("stays away where the browser has no offline cache (plain http)", () => {
@@ -409,7 +409,7 @@ describe("Listen — desktop two-column layout", () => {
     const { container } = render(<Listen />);
     expect(container.querySelector(".run-desktop-body")).toBeTruthy();
     expect(screen.getByTestId("queue-list")).toBeTruthy();
-    expect(screen.getByText("Queue · 2")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Queue 2" })).toBeTruthy();
   });
 
   it("keeps the queue column even for a single-track queue", () => {
@@ -417,7 +417,7 @@ describe("Listen — desktop two-column layout", () => {
     h.orderedQueue = [{ path: "/a.mp3", title: "A" }];
     render(<Listen />);
     expect(screen.getByTestId("queue-list")).toBeTruthy();
-    expect(screen.getByText("Queue · 1")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Queue 1" })).toBeTruthy();
   });
 
   it("hosts the source picker in the queue panel mid-playback", () => {
@@ -465,7 +465,7 @@ describe("Listen — mobile one-screen layout (bottom tabs)", () => {
   it("the Queue tab swaps the cover for the queue and hard-caps the column", () => {
     track();
     const { container } = render(<Listen />);
-    fireEvent.click(screen.getByText(/^Queue · 2$/));
+    fireEvent.click(screen.getByRole("button", { name: "Queue (2)" }));
     expect(screen.getByTestId("queue-list")).toBeTruthy();
     expect(screen.queryByTestId("cover-slot")).toBeNull();
     // Hard height cap so the queue scrolls inside its card, not the page.
@@ -477,7 +477,7 @@ describe("Listen — mobile one-screen layout (bottom tabs)", () => {
     render(<Listen />);
     // Playing view: no picker (it would steal cover height).
     expect(screen.queryByLabelText("Source to play")).toBeNull();
-    fireEvent.click(screen.getByText(/^Queue · 2$/));
+    fireEvent.click(screen.getByRole("button", { name: "Queue (2)" }));
     expect(screen.getByTestId("queue-source")).toBeTruthy();
     expect(screen.getByLabelText("Source to play")).toBeTruthy();
   });
@@ -485,7 +485,7 @@ describe("Listen — mobile one-screen layout (bottom tabs)", () => {
   it("keeps the transport reachable from the Queue tab", () => {
     track();
     render(<Listen />);
-    fireEvent.click(screen.getByText(/^Queue · 2$/));
+    fireEvent.click(screen.getByRole("button", { name: "Queue (2)" }));
     expect(screen.getByLabelText("Play")).toBeTruthy();
     expect(screen.getByLabelText("Next")).toBeTruthy();
   });

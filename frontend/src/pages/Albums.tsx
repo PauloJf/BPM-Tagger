@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader";
 import LibraryTabs from "../components/LibraryTabs";
 import TempoStrip, { tempoParams } from "../components/TempoStrip";
 import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
+import { Icon } from "../ui";
 
 export interface AlbumRow {
   album: string;
@@ -92,7 +93,7 @@ export default function Albums() {
     <>
       <PageHeader
         title="Albums"
-        subtitle={<><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{all.length}</span> albums</>}
+        subtitle={<><span style={{ color: "var(--text)" }}>{all.length}</span> albums</>}
         tabs={<LibraryTabs />}
       />
 
@@ -134,10 +135,7 @@ export default function Albums() {
           </label>
           <div className="search-wrap">
             <span className="search-icon">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <circle cx="11" cy="11" r="6" />
-                <path d="M16 16 L21 21" />
-              </svg>
+              <Icon name="search" size={14} />
             </span>
             <input
               type="text"
@@ -158,7 +156,7 @@ export default function Albums() {
       ) : shown.length === 0 ? (
         <div className="card" style={{ color: "var(--muted)" }}>
           {all.length === 0
-            ? "No albums yet — tag metadata shows up here after a scan."
+            ? "No albums yet. Tag metadata shows up here after a scan."
             : onlyFitting && !filter.trim()
               ? "No album has tracks at this tempo. Widen the range, include half / double time, or pick Any."
               : "No albums match."}
@@ -178,12 +176,12 @@ export default function Albums() {
                   <span className="album-cover">
                     {showArt
                       ? <Cover path={a.sample_path} size={200} style={{ width: "100%", height: "100%" }} />
-                      : <span className="album-cover-blank" aria-hidden="true">♪</span>}
+                      : <span className="album-cover-blank" aria-hidden="true"><Icon name="note" size={18} /></span>}
                     {badge && <span className="album-badge" title={badge.hint}>{badge.text}</span>}
                   </span>
                   <span className="album-title" title={a.album}>{a.album}</span>
                   <span className="album-sub" title={a.album_artist}>
-                    {a.album_artist || "Unknown artist"}{a.year ? ` · ${a.year}` : ""}
+                    {a.album_artist || "Unknown artist"}{a.year ? `, ${a.year}` : ""}
                   </span>
                   <span className="album-foot">
                     {active && <span className="album-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>}

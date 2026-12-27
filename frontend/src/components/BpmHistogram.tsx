@@ -71,32 +71,27 @@ export default function BpmHistogram({ dist, median, mini, emptyText = "No data 
   return (
     <>
       <div className="histogram-wrap" style={mini ? { height: 84 } : undefined}>
-        <div className="hist-gridline" style={{ bottom: "75%" }} />
-        <div className="hist-gridline" style={{ bottom: "50%" }} />
-        <div className="hist-gridline" style={{ bottom: "25%" }} />
         {bars.length ? (
           <>
             {bars.map((dd, i) => (
               <div
                 key={i}
                 className="hist-bar"
-                title={`${dd.bpm}–${dd.bpm + BUCKET} BPM · ${dd.count}${dd.bpm === peakBpm ? " (peak)" : ""}`}
-                style={{
-                  height: `${(dd.count / maxCount) * 100}%`,
-                  background: dd.bpm === peakBpm ? "var(--accent-2)" : dd.bpm >= 100 && dd.bpm <= 160 ? "var(--accent)" : "var(--accent-soft-strong)",
-                }}
+                title={`${dd.bpm}–${dd.bpm + BUCKET} BPM, ${dd.count}${dd.bpm === peakBpm ? " (peak)" : ""}`}
+                data-peak={dd.bpm === peakBpm || undefined}
+                style={{ height: `${(dd.count / maxCount) * 100}%` }}
               />
             ))}
             {medianPct != null && (
-              <div title={`Median: ${median!.toFixed(1)} BPM`} style={{ position: "absolute", top: 0, bottom: 0, width: 2, background: "var(--warn-fg)", opacity: 0.8, left: `${medianPct}%`, pointerEvents: "none", borderRadius: 1 }} />
+              <div title={`Median: ${median!.toFixed(1)} BPM`} style={{ position: "absolute", top: 0, bottom: 0, width: 2, background: "var(--accent)", left: `${medianPct}%`, pointerEvents: "none", borderRadius: "var(--radius-mark)" }} />
             )}
           </>
         ) : (
-          <p style={{ color: "var(--muted)", fontSize: 13, alignSelf: "center", padding: 20 }}>{emptyText}</p>
+          <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", alignSelf: "center", padding: 20 }}>{emptyText}</p>
         )}
       </div>
       {ticks.length > 0 && (
-        <div className="hist-x-labels" style={mini ? { fontSize: 9, marginTop: 4 } : undefined}>
+        <div className="hist-x-labels" style={mini ? { fontSize: "var(--fs-2xs)", marginTop: 4 } : undefined}>
           {ticks.map((t, i) => <span key={i}>{t}</span>)}
         </div>
       )}

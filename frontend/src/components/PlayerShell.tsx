@@ -2,20 +2,12 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
 import { fmtTime } from "../hooks/useAudioTime";
 import { LyricsPanel } from "./LyricsPanel";
+import { Icon } from "../ui";
 
 /** The pieces Run and Listen share: the same cover glow, lyrics drawer, waveform
  *  strip, transport buttons and queue card, drawn once. Each page still owns what
  *  makes it itself (Run's cadence cockpit, Listen's source and radio controls) and
  *  passes the few sizes that differ between them as props. */
-
-/** A round transport button's base style at a given diameter. */
-export function ctlButtonStyle(size: number): CSSProperties {
-  return {
-    width: size, height: size, borderRadius: 999, display: "inline-flex", alignItems: "center",
-    justifyContent: "center", background: "var(--surface)", border: "1px solid var(--border)",
-    color: "var(--text)", cursor: "pointer",
-  };
-}
 
 /** Ambient glow tinted from the cover art, sitting behind the nav and content
  *  (z-index -1 paints above the plain body background, below everything with
@@ -60,10 +52,10 @@ export function WaveformStrip({ canvasRef, time, dur }: {
 }) {
   return (
     <>
-      <canvas ref={canvasRef} style={{ width: "100%", height: 44, display: "block", cursor: "pointer" }} />
-      <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+      <canvas ref={canvasRef} className="wave" />
+      <div className="wave-times">
         <span>{fmtTime(time)}</span>
-        <span>-{fmtTime(Math.max(0, dur - time))}</span>
+        <span>−{fmtTime(Math.max(0, dur - time))}</span>
       </div>
     </>
   );
@@ -81,26 +73,18 @@ export function TransportButtons({ playing, onPrev, onToggle, onNext, sideSize, 
   playSize: number;
   iconSize: number;
 }) {
-  const ctl = ctlButtonStyle(sideSize);
+  const side = { width: sideSize, height: sideSize };
   return (
     <>
-      <button style={ctl} onClick={onPrev} aria-label="Previous" title="Previous">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14h2V5H6zm3 7l11 7V5l-11 7z" /></svg>
-      </button>
+      <button type="button" className="ctl" style={side} onClick={onPrev} aria-label="Previous" title="Previous"><Icon name="prev" size={22} /></button>
       <button
-        style={{ ...ctl, width: playSize, height: playSize, background: "var(--accent)", border: "none", boxShadow: "0 12px 40px -10px var(--accent)" }}
-        onClick={onToggle}
-        aria-label={playing ? "Pause" : "Play"}
+        type="button" className="ctl ctl--main" data-playing={playing || undefined}
+        style={{ width: playSize, height: playSize }}
+        onClick={onToggle} aria-label={playing ? "Pause" : "Play"}
       >
-        {playing ? (
-          <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
-        ) : (
-          <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="white" style={{ marginLeft: 3 }}><polygon points="6,4 20,12 6,20" /></svg>
-        )}
+        <Icon key={playing ? "pause" : "play"} name={playing ? "pause" : "play"} size={iconSize} className="icon-swap" />
       </button>
-      <button style={ctl} onClick={onNext} aria-label="Next" title="Next">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5v14h2V5h-2zM4 19l11-7L4 5v14z" /></svg>
-      </button>
+      <button type="button" className="ctl" style={side} onClick={onNext} aria-label="Next" title="Next"><Icon name="next" size={22} /></button>
     </>
   );
 }
@@ -127,13 +111,13 @@ export function QueueCard({ column, bottomGap, header, between, listRef, listTes
   children: ReactNode;
 }) {
   const card: CSSProperties = column
-    ? { padding: 0, margin: 0, position: "absolute", inset: 0, display: "flex", flexDirection: "column" }
-    : { padding: 0, marginBottom: bottomGap, display: "flex", flexDirection: "column", minHeight: 0, flexShrink: 1 };
+    ? { margin: 0, position: "absolute", inset: 0, display: "flex", flexDirection: "column" }
+    : { marginBottom: bottomGap, display: "flex", flexDirection: "column", minHeight: 0, flexShrink: 1 };
   const list: CSSProperties = column
     ? { flex: 1, minHeight: 0, overflowY: "auto" }
     : { minHeight: 0, overflowY: "auto" };
   return (
-    <div className="card" style={card}>
+    <div className="queue-card" style={card}>
       {header}
       {between}
       <div data-testid={listTestId} ref={listRef} style={list}>

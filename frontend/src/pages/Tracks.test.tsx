@@ -117,7 +117,7 @@ describe("Tracks — filter row", () => {
     expect(screen.queryByRole("button", { name: "Locked 3" })).toBeNull();
     openMore();
     expect(screen.getByRole("button", { name: "Locked 3" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "★3+" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "3 stars and up" })).toBeTruthy();
   });
 
   it("closes the popover once a filter is picked", () => {

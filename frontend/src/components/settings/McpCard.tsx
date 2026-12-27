@@ -58,7 +58,7 @@ export function McpCard() {
           <div className="field-row">
             {fieldLabel("Connect", "Create a key with the mcp or mcp:write scope under API keys, then run this where Claude Code runs.")}
             <code data-testid="mcp-command"
-                  style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all", maxWidth: 460 }}>
+                  style={{ fontSize: "var(--fs-xs)", wordBreak: "break-all", maxWidth: 460 }}>
               {command}
             </code>
           </div>
@@ -67,12 +67,12 @@ export function McpCard() {
           <div className="field-row">
             {fieldLabel("REST", "GET /api/v1/tools lists the tools and their arguments; POST a JSON object to /api/v1/tools/<name> to call one.")}
             <code data-testid="mcp-curl"
-                  style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all", maxWidth: 460 }}>
+                  style={{ fontSize: "var(--fs-xs)", wordBreak: "break-all", maxWidth: 460 }}>
               {curl}
             </code>
           </div>
         )}
-        {err && <span style={{ fontSize: 12, color: "var(--err-fg)" }}>{err}</span>}
+        {err && <span style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)" }}>{err}</span>}
       </div>
     </div>
   );

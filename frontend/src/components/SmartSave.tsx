@@ -70,7 +70,7 @@ export default function SmartSave({ params, onSaved }: { params: URLSearchParams
           Save as smart playlist
         </button>
         {saved && (
-          <span style={{ fontSize: 12, color: "var(--muted)" }} role="status">
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }} role="status">
             Saved <Link to={`/playlist?id=${saved.id}`}>{saved.name}</Link> ({saved.count} tracks)
           </span>
         )}
@@ -90,11 +90,11 @@ export default function SmartSave({ params, onSaved }: { params: URLSearchParams
         value={name}
         maxLength={200}
         onChange={(e) => setName(e.target.value)}
-        style={{ fontSize: 12, width: 180 }}
+        style={{ fontSize: "var(--fs-xs)", width: 180 }}
       />
       <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !name.trim()}>Save</button>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOpen(false); setErr(null); }}>Cancel</button>
-      {err && <span style={{ fontSize: 12, color: "var(--danger)" }} role="alert">{err}</span>}
+      {err && <span style={{ fontSize: "var(--fs-xs)", color: "var(--danger)" }} role="alert">{err}</span>}
     </form>
   );
 }

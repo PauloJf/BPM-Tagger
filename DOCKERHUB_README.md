@@ -99,7 +99,7 @@ Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around firs
 | `REVIEW_DISAGREE_THRESHOLD` | `15` | BPM gap that flags a track for review |
 | `ENABLE_UI` | `false` | Start the web UI |
 | `UI_PASSWORD` | _(empty)_ | Web UI password — **required** when UI is enabled |
-| `UI_USERNAME` | _(empty)_ | Optional admin username (for password managers); blank keeps password-only sign-in |
+| `UI_USERNAME` | _(empty)_ | Optional admin username ; empty means `admin`, or a blank username |
 | `UI_SESSION_HOURS` | `24` | Admin session length — signed out after this many idle hours (sliding) |
 | `RUN_PASSWORD` | _(empty)_ | **Deprecated.** The shared guest login to the player kiosk. Convert it to a named player (same password) in Settings → People & security, then remove the variable |
 | `RUN_SESSION_DAYS` | `30` | How long a player login stays signed in (days) |
@@ -167,9 +167,9 @@ The UI password is stored as a salted hash once changed in **Settings** (never p
 
 **Members** — named accounts that get the regular app without the admin tools: browse, play, rate and dislike with their own ratings, but no scanning, tag editing, review, duplicates or settings. Each account has its own **library** inside the shared pool (everything, chosen folders or playlists, or what they add themselves), and its own playlists, private until shared (a shared playlist shows each person only the songs in their library).
 
-**PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Prepare offline** chips download whole cadence queues in advance — so a run survives network dead zones.
+**PWA & offline** — installable to your home screen, or as a desktop app from Chrome/Edge (needs HTTPS), with lock-screen and media-key controls. The player preloads the next few queue tracks into a capped per-device cache, and per-preset **Save for offline** chips download whole cadence queues in advance — so a run survives network dead zones.
 
-**Also** — BPM review queue (step through it from the track page with **Approve & next**), per-track re-analyze, save & lock, Stats page (BPM histogram, detector breakdown, run totals, library sources), light/dark toggle with a custom accent colour saved to your account, live settings changes without restart, and a `/healthz` endpoint.
+**Also** — BPM review (play a doubtful track and press the tempo you hear, or step through from the track page with **Approve & next**), per-track re-analyze, save & lock, Stats page (BPM histogram, detector breakdown, run totals, library sources), light/dark toggle with a custom accent colour saved to your account, live settings changes without restart, and a `/healthz` endpoint.
 
 Full feature detail: [README on GitHub](https://github.com/PauloJf/BPM-Tagger#readme).
 

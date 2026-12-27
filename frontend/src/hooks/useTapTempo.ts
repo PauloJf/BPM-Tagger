@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // passes false while the tempo lock is on — tapping there only makes sense at
 // the track's true speed, so it's disabled until the lock is released.
 export function useTapTempo(enabled = true) {
-  const [display, setDisplay] = useState<string>("—"); // "—" or a fixed(1) BPM string
+  const [display, setDisplay] = useState<string>("–"); // "–" or a fixed(1) BPM string
   const [taps, setTaps] = useState(0);
   const intervals = useRef<number[]>([]);
   const lastTap = useRef<number | null>(null);
@@ -21,7 +21,7 @@ export function useTapTempo(enabled = true) {
       window.clearTimeout(timeout.current);
       timeout.current = undefined;
     }
-    setDisplay("—");
+    setDisplay("–");
     setTaps(0);
   }, []);
 
@@ -40,7 +40,7 @@ export function useTapTempo(enabled = true) {
         setTaps(intervals.current.length);
       } else {
         intervals.current = [];
-        setDisplay("—");
+        setDisplay("–");
         setTaps(0);
       }
     }
@@ -66,5 +66,5 @@ export function useTapTempo(enabled = true) {
     if (timeout.current) window.clearTimeout(timeout.current);
   }, []);
 
-  return { display, taps, canApply: display !== "—", onTap, reset };
+  return { display, taps, canApply: display !== "–", onTap, reset };
 }

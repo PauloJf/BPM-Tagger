@@ -76,7 +76,7 @@ vi.mock("../lib/player", () => ({
   }),
 }));
 vi.mock("../lib/miniPlayer", () => ({ useMiniPlayer: () => ({ supported: false, isOpen: false, toggle() {} }) }));
-vi.mock("../hooks/useTapTempo", () => ({ useTapTempo: () => ({ display: "—", taps: 0, canApply: false, onTap() {}, reset() {} }) }));
+vi.mock("../hooks/useTapTempo", () => ({ useTapTempo: () => ({ display: "–", taps: 0, canApply: false, onTap() {}, reset() {} }) }));
 vi.mock("../hooks/useWaveform", () => ({ useWaveform: () => ({ loading: false }) }));
 vi.mock("../hooks/useAudioTime", () => ({ useAudioTime: () => ({ time: 0, dur: 0 }), fmtTime: () => "0:00" }));
 vi.mock("../hooks/useTitle", () => ({ useTitle: () => {} }));
@@ -310,7 +310,7 @@ describe("Run — connection visibility", () => {
     h.orderedQueue = [h.current];
     h.online = false;
     render(<Run />);
-    expect(screen.getByText(/Offline — waiting for connection/)).toBeTruthy();
+    expect(screen.getByText(/Offline, waiting for a connection/)).toBeTruthy();
   });
 
   it("shows a buffering banner with percentage while stalled and online", () => {
@@ -320,7 +320,7 @@ describe("Run — connection visibility", () => {
     h.buffering = true;
     h.bufferedPct = 42;
     render(<Run />);
-    expect(screen.getByText(/Buffering · 42%/)).toBeTruthy();
+    expect(screen.getByText(/Buffering, 42%/)).toBeTruthy();
   });
 
   it("shows detailed buffer diagnostics (phase, %, ahead, tries) when available", () => {
@@ -330,7 +330,7 @@ describe("Run — connection visibility", () => {
     h.buffering = true;
     h.bufferInfo = { phase: "hold", pct: 63, aheadSec: 3.2, stalls: 2, ready: 2, net: 2 };
     render(<Run />);
-    expect(screen.getByText(/Rebuffering · 63% · 3\.2s ahead · try 2/)).toBeTruthy();
+    expect(screen.getByText(/Rebuffering, 63%, 3\.2s ahead, try 2/)).toBeTruthy();
   });
 
   it("does not show a buffering banner when offline (offline takes priority)", () => {
@@ -365,7 +365,7 @@ describe("Run — connection visibility", () => {
     h.current = null;
     h.online = false;
     render(<Run />);
-    const note = screen.getByText(/Offline — waiting for connection/);
+    const note = screen.getByText(/Offline, waiting for a connection/);
     expect(note.closest(".run-transport")).toBeNull();
   });
 });
@@ -402,7 +402,7 @@ describe("Run — queue rating controls come from the track, not the build respo
     h.current = { path: "/b.mp3", title: "B", bpm: 120 };
     h.orderedQueue = [{ path: "/b.mp3", title: "B", bpm: 120, rating: null }];
     render(<Run />);
-    fireEvent.click(screen.getByLabelText("Not rated — click to change"));
+    fireEvent.click(screen.getByLabelText(/^Not rated/));
     fireEvent.click(screen.getByLabelText("Rate 5 stars"));
     // Reflected through the player (not queueInfo), so refilled rows update too.
     expect(h.ratings).toContainEqual(["/b.mp3", 5]);
@@ -491,8 +491,8 @@ describe("Run — beat pulse shows the ×2 octave schematically", () => {
 });
 
 describe("Run — the queue header reports the limit the queue was built under", () => {
-  it("shows 'built for N BPM · max ±X%' from the build response", async () => {
-    localStorage.setItem(MODE_KEY, "queue");
+  it("shows the pace and the stretch limit from the build response", async () => {
+    h.mobile = false;   // the queue sits beside the pace
     localStorage.setItem(TARGET_KEY, "155");
     vi.mocked(api.get).mockResolvedValue({
       tracks: [{ path: "/x.mp3", title: "X", artist: "Ar", bpm: 155, starred: false, run_bpm: 155, rate: 1 }],
@@ -500,8 +500,8 @@ describe("Run — the queue header reports the limit the queue was built under",
       prefer_starred: true, playlist: null,
     });
     render(<Run />);
-    fireEvent.click(screen.getByLabelText("Start run"));
-    expect(await screen.findByText(/built for 155 BPM · max ±15\.0%/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+    expect(await screen.findByText(/Picked for 155 BPM, stretched up to 15\.0%/)).toBeTruthy();
   });
 });
 
@@ -525,7 +525,7 @@ describe("Run — starting a run sets the tempo lock and run source, after playQ
     localStorage.setItem(SOURCE_KEY, "pl:1");
     build();
     render(<Run />);
-    fireEvent.click(screen.getByLabelText("Start run"));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await screen.findByLabelText("Rebuild queue");
 
     // The run is locked to the target and scoped to the chosen playlist.
@@ -548,7 +548,7 @@ describe("Run — starting a run sets the tempo lock and run source, after playQ
     ];
     build();
     render(<Run />);
-    fireEvent.click(screen.getByLabelText("Start run"));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await screen.findByLabelText("Rebuild queue");
 
     expect(h.sourceSet).toBe("mine");
@@ -569,7 +569,7 @@ describe("Run — changing the source mid-run prompts a Rebuild", () => {
     render(<Run />);
     // Build the queue for playlist 1; wait for the build to settle (the primary
     // action flips Start run → Rebuild queue once queueInfo is set).
-    fireEvent.click(screen.getByLabelText("Start run"));
+    fireEvent.click(screen.getByRole("button", { name: "Start run" }));
     await screen.findByLabelText("Rebuild queue");
     // No stale-source warning yet — source still matches the build.
     expect(screen.queryByText(/Source changed/i)).toBeNull();

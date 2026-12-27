@@ -53,7 +53,7 @@ describe("SubsonicClients", () => {
     ];
     render(<SubsonicClients />);
     const [a, b] = screen.getAllByTestId("subsonic-client");
-    expect(a.textContent).toContain("Last played Hills — Ann · 10 min ago");
+    expect(a.textContent).toContain("Last played Hills by Ann, 10 min ago");
     expect(a.textContent).toContain("seen 17 min ago");
     expect(b.textContent).toContain("Browsing");
   });
@@ -80,7 +80,7 @@ describe("SubsonicClients", () => {
     })];
     render(<SubsonicClients />);
     const row = screen.getByTestId("subsonic-client");
-    expect(row.textContent).toContain("Pace · 172 BPM");
+    expect(row.textContent).toContain("Pace, 172 BPM");
     expect(screen.queryByTestId("subsonic-history")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Recent (1)" }));
     expect(screen.getByTestId("subsonic-history").textContent).toContain("Hills");

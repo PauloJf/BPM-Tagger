@@ -146,7 +146,7 @@ export default function TempoStrip({ bpm, tol, cadence, total, fitLabel, onApply
           title={active ? "Also match half- and double-time tracks (running cadence)" : "Pick a tempo first, then include half- and double-time tracks"}
         >
           <input type="checkbox" checked={cadence} disabled={!active} onChange={(e) => onCadence(e.target.checked)} />
-          half / double time
+          Count half and double time
         </label>
       </div>
 
@@ -161,7 +161,7 @@ export default function TempoStrip({ bpm, tol, cadence, total, fitLabel, onApply
                 className="tempo-bar"
                 data-reach={r}
                 aria-label={`${b.bpm} to ${b.bpm + BUCKET} BPM, ${b.count} ${b.count === 1 ? "track" : "tracks"}`}
-                title={`${b.bpm}–${b.bpm + BUCKET} BPM · ${b.count}`}
+                title={`${b.bpm}–${b.bpm + BUCKET} BPM, ${b.count} ${b.count === 1 ? "track" : "tracks"}`}
                 style={{ height: `${Math.max(6, Math.round((b.count / maxCount) * 100))}%` }}
                 onClick={() => onApply({ bpm: String(Math.round(b.bpm + BUCKET / 2)), tol })}
               />

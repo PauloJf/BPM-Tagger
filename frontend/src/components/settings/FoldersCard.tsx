@@ -71,13 +71,13 @@ export function FoldersCard() {
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {folders.map((f) => (
             <div key={f.id} data-testid={`folder-${f.id}`}
-                 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13, opacity: f.enabled ? 1 : 0.6 }}>
+                 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: "var(--fs-sm)", opacity: f.enabled ? 1 : 0.6 }}>
               <strong style={{ fontWeight: 600 }}>{f.name}</strong>
               {f.is_main && <span className="badge badge--accent">main</span>}
-              {f.enabled && !f.online && <span style={{ fontSize: 11, color: "var(--warn-fg)" }}>offline</span>}
-              {!f.enabled && <span style={{ fontSize: 11, color: "var(--muted)" }}>disabled</span>}
-              <code style={{ fontSize: 12, color: "var(--muted)" }}>{f.path}</code>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{f.tracks} tracks</span>
+              {f.enabled && !f.online && <span style={{ fontSize: "var(--fs-xs)", color: "var(--warn-fg)" }}>offline</span>}
+              {!f.enabled && <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>disabled</span>}
+              <code style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{f.path}</code>
+              <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{f.tracks} tracks</span>
               <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => rename(f)}>Rename</button>
                 {!f.is_main && f.enabled && (
@@ -104,12 +104,12 @@ export function FoldersCard() {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <input type="text" aria-label="Folder name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 140 }} />
               <input type="text" aria-label="Folder path" placeholder="/music2" value={path} onChange={(e) => setPath(e.target.value)}
-                     style={{ width: 260, fontFamily: "var(--mono)", fontSize: 12 }} />
+                     style={{ width: 260, fontSize: "var(--fs-xs)" }} />
               <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !path.trim()}>Add folder</button>
             </div>
           </div>
         </form>
-        {msg && <p style={{ fontSize: 12, margin: 0, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
+        {msg && <p style={{ fontSize: "var(--fs-xs)", margin: 0, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
       </div>
     </div>
   );

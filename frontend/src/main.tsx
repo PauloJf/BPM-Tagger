@@ -12,10 +12,10 @@ import { applyAccentHue, initialAccentHue } from "./lib/accent";
 import "./index.css";
 
 applyTheme(initialTheme());
-applyAccentHue(initialAccentHue());
+applyAccentHue(initialAccentHue(), { remember: false });
 
 // iOS 17+ standalone PWAs auto-zoom on input focus even with 16px fonts (the
-// CSS layer in design-system.css). maximum-scale=1 suppresses only that
+// CSS layer in styles/design-system.css). maximum-scale=1 suppresses only that
 // auto-zoom on iOS — pinch gestures ignore it since iOS 10 — but Android
 // Chrome would honor it and block pinch-zoom entirely, so it must be applied
 // at runtime, gated to iOS, never in the static index.html.

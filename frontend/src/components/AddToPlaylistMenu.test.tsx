@@ -61,7 +61,7 @@ describe("AddToPlaylistMenu — bulk import mode", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Alpha/ }));
 
     await waitFor(() =>
-      expect(screen.getByText("Alpha: Added 2 · 1 already there · 3 not in library")).toBeTruthy());
+      expect(screen.getByText("Alpha: Added 2, 1 already there, 3 not in library")).toBeTruthy());
     expect(h.post).toHaveBeenCalledWith("/api/playlists/1/import", { from_playlist_id: 2 });
   });
 
@@ -84,7 +84,7 @@ describe("AddToPlaylistMenu — bulk paths mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to playlist" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Alpha/ }));
 
-    await waitFor(() => expect(screen.getByText("Alpha: Added 3 · 1 already there")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Alpha: Added 3, 1 already there")).toBeTruthy());
     expect(h.post).toHaveBeenCalledWith("/api/playlists/1/tracks",
       { paths: ["/music/a.mp3", "/music/b.mp3"] });
   });

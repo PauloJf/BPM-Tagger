@@ -1,3 +1,4 @@
+import { Icon } from "../ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -80,7 +81,7 @@ function AddToPlaylistMenuInner({
       const parts = [`Added ${c.added}`];
       if (c.already_present) parts.push(`${c.already_present} already there`);
       if (c.skipped_missing) parts.push(`${c.skipped_missing} not in library`);
-      return { ok: true, text: `${name}: ${parts.join(" · ")}` };
+      return { ok: true, text: `${name}: ${parts.join(", ")}` };
     };
     if (importFrom != null) {
       const res = await api.post<{ counts: Counts }>(
@@ -165,19 +166,19 @@ function AddToPlaylistMenuInner({
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
         style={{
           position: "fixed", top: pos.top, left: pos.left, width, zIndex: 201,
-          background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12,
-          boxShadow: "0 18px 50px -18px rgba(0,0,0,0.6)", padding: 6, maxHeight: "60vh",
+          background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius-surface)",
+          boxShadow: "var(--shadow-float)", padding: 6, maxHeight: "60vh",
           overflowY: "auto", display: "flex", flexDirection: "column", gap: 2,
         }}
       >
-        <div style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--muted)", padding: "4px 8px" }}>
+        <div style={{ fontSize: "var(--fs-2xs)", color: "var(--muted)", padding: "4px 8px" }}>
           {heading}
         </div>
 
         {playlistsQ.isLoading ? (
-          <div style={{ fontSize: 12, color: "var(--muted)", padding: "6px 8px" }}>Loading…</div>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", padding: "6px 8px" }}>Loading…</div>
         ) : locals.length === 0 && !creating ? (
-          <div style={{ fontSize: 12, color: "var(--muted)", padding: "6px 8px" }}>No local playlists yet.</div>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", padding: "6px 8px" }}>No local playlists yet.</div>
         ) : (
           locals.map((p) => (
             <button
@@ -185,7 +186,7 @@ function AddToPlaylistMenuInner({
               role="menuitem"
               className="btn btn-bare btn-sm"
               disabled={addTo.isPending}
-              style={{ justifyContent: "flex-start", width: "100%", textAlign: "left", padding: "6px 8px", fontSize: 13 }}
+              style={{ justifyContent: "flex-start", width: "100%", textAlign: "left", padding: "6px 8px", fontSize: "var(--fs-sm)" }}
               onClick={() => addTo.mutate(p.id)}
               title={`Add to “${p.name}”`}
             >
@@ -202,7 +203,7 @@ function AddToPlaylistMenuInner({
               value={newName}
               placeholder="Playlist name"
               maxLength={120}
-              style={{ flex: 1, minWidth: 0, fontSize: 13, padding: "6px 8px" }}
+              style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-sm)", padding: "6px 8px" }}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && newName.trim()) createAndAdd.mutate(newName.trim());
@@ -221,7 +222,7 @@ function AddToPlaylistMenuInner({
           <button
             role="menuitem"
             className="btn btn-bare btn-sm"
-            style={{ justifyContent: "flex-start", width: "100%", textAlign: "left", padding: "6px 8px", fontSize: 13, color: "var(--accent-2)", borderTop: "1px solid var(--border)", borderRadius: 0, marginTop: 2 }}
+            style={{ justifyContent: "flex-start", width: "100%", textAlign: "left", padding: "6px 8px", fontSize: "var(--fs-sm)", color: "var(--accent-2)", borderTop: "1px solid var(--border)", marginTop: 2 }}
             onClick={() => { setStatus(null); setCreating(true); }}
           >
             ＋ New playlist…
@@ -229,7 +230,7 @@ function AddToPlaylistMenuInner({
         )}
 
         {status && (
-          <div style={{ fontSize: 12, padding: "4px 8px", color: status.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>
+          <div style={{ fontSize: "var(--fs-xs)", padding: "4px 8px", color: status.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>
             {status.text}
           </div>
         )}
@@ -251,10 +252,7 @@ function AddToPlaylistMenuInner({
         title={title}
         onClick={toggle}
       >
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={label ? { marginRight: 5 } : undefined}>
-          <path d="M3 6h11M3 12h8M3 18h8" />
-          <path d="M18 9v9M13.5 13.5h9" />
-        </svg>
+        <Icon name="addTo" size={iconSize} />
         {label}
       </button>
       {menu}

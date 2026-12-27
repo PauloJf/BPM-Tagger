@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, setCsrfToken, setUnauthorizedHandler } from "./api";
 import type { ListenMode, Me, Role } from "./types";
-import { applyAccentHue } from "./accent";
+import { accentOrDefault, applyAccentHue } from "./accent";
 import { setCacheCapMb } from "./offline";
 import { deviceOr } from "./devicePrefs";
 import { applyTheme } from "./theme";
@@ -83,7 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // main.tsx already applied the localStorage value pre-mount to avoid a flash;
     // this overrides it once the server tells us the account's real preference.
     // null = no preference → keep whatever localStorage/default is showing.
-    if (me.accent_hue != null) applyAccentHue(me.accent_hue);
+    if (me.accent_hue != null) {
+      const hue = accentOrDefault(me.accent_hue);
+      applyAccentHue(hue, { remember: hue === me.accent_hue });   // the sign-in page shows it too
+    }
   }, []);
 
   const dismissInstallPingAsk = useCallback(() => setInstallPingAsk(false), []);

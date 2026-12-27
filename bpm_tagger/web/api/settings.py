@@ -5,6 +5,7 @@ Persist to settings.json and update live AppState. GET masks secrets.
 
 import logging
 import re
+import time
 
 import requests
 from flask import Blueprint, current_app, jsonify, request, session
@@ -45,7 +46,31 @@ def _player_settings_keys(cfg: dict) -> list:
 
 
 def _json_body() -> dict:
-    return request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _int(value, lo: int, hi: int, default: int) -> int:
+    try:
+        return max(lo, min(hi, int(value or default)))
+    except (ValueError, TypeError):
+        return default
+
+
+def _confirm_password(candidate: str):
+    """None when ``candidate`` is the admin password, else the response to send.
+    Rate-limited like the login (on its own counters, so a typo here never locks
+    the login page): an open session must not be a way to guess the password."""
+    st = state()
+    ip, now = f"confirm:{request.remote_addr or 'unknown'}", time.time()
+    with st.login_lock:
+        if st.login_locked(ip, "confirm", now):
+            return jsonify(ok=False, error="Too many wrong passwords. Wait a few minutes and try again."), 429
+        if not verify_ui_password(candidate):
+            st.login_failed(ip, "confirm", now)
+            return jsonify(ok=False, error="Current password is incorrect."), 400
+        st.login_succeeded(ip, "confirm")
+    return None
 
 
 @settings_bp.route("/api/settings")
@@ -96,8 +121,8 @@ def api_settings_ntfy():
     updates = {
         "ntfy_url":           str(data.get("ntfy_url", "")).strip(),
         "ntfy_topic":         str(data.get("ntfy_topic", "")).strip(),
-        "ntfy_batch_size":    int(data.get("ntfy_batch_size", 10) or 10),
-        "ntfy_min_interval":  int(data.get("ntfy_min_interval", 300) or 300),
+        "ntfy_batch_size":    _int(data.get("ntfy_batch_size"), 1, 1000, 10),
+        "ntfy_min_interval":  _int(data.get("ntfy_min_interval"), 0, 86400, 300),
         "ntfy_notify_review": bool(data.get("ntfy_notify_review")),
     }
     st.config.update(updates)
@@ -135,6 +160,10 @@ def api_settings_scan():
         bpm_max = float(data.get("bpm_max", 200.0) or 200.0)
     except (ValueError, TypeError):
         bpm_min, bpm_max = 60.0, 200.0
+    # The range is what half/double-time results are folded into: one that is
+    # empty, or upside down, quietly switches that folding off.
+    if not 20 <= bpm_min < bpm_max <= 400:
+        return jsonify(ok=False, error="The lowest BPM must be below the highest, both between 20 and 400."), 400
 
     wf_mode = str(data.get("compute_waveforms", st.config.get("compute_waveforms", "auto"))).lower()
     if wf_mode not in WAVEFORM_MODES:
@@ -706,8 +735,8 @@ def api_settings_password():
     current = str(data.get("current_password", ""))
     new_pw  = str(data.get("new_password", ""))
     confirm = str(data.get("confirm_password", ""))
-    if not verify_ui_password(current):
-        return jsonify(ok=False, error="Current password is incorrect."), 400
+    if (denied := _confirm_password(current)):
+        return denied
     if len(new_pw) < 8:
         return jsonify(ok=False, error="New password must be at least 8 characters."), 400
     if new_pw != confirm:
@@ -741,6 +770,14 @@ def _require_admin():
     return None
 
 
+def _already_on():
+    """Enrolling again would swap the second factor, which is as good as turning
+    it off: that takes the password, so this refuses while 2FA is on."""
+    if state().config.get("totp_enabled"):
+        return jsonify(ok=False, error="Two-factor is already on. Disable it first to set it up again."), 409
+    return None
+
+
 @settings_bp.route("/api/settings/totp/setup", methods=["POST"])
 @login_required
 def api_settings_totp_setup():
@@ -749,11 +786,14 @@ def api_settings_totp_setup():
     if (deny := _require_admin()):
         return deny
     _check_csrf()
+    if (denied := _already_on()):
+        return denied
+    from ..auth import admin_username
     from ..totp import generate_secret, provisioning_uri
     secret = generate_secret()
     session["totp_pending"] = secret
     return jsonify(ok=True, secret=secret,
-                   otpauth_uri=provisioning_uri(secret, account="admin"))
+                   otpauth_uri=provisioning_uri(secret, account=admin_username() or "admin"))
 
 
 @settings_bp.route("/api/settings/totp/confirm", methods=["POST"])
@@ -765,6 +805,8 @@ def api_settings_totp_confirm():
         return deny
     _check_csrf()
     st = state()
+    if (denied := _already_on()):
+        return denied
     secret = session.get("totp_pending", "")
     if not secret:
         return jsonify(ok=False, error="Start setup again."), 400
@@ -794,8 +836,8 @@ def api_settings_totp_disable():
         return deny
     _check_csrf()
     st = state()
-    if not verify_ui_password(str(_json_body().get("password", ""))):
-        return jsonify(ok=False, error="Current password is incorrect."), 400
+    if (denied := _confirm_password(str(_json_body().get("password", "")))):
+        return denied
     st.config["totp_enabled"] = False
     st.config["totp_secret"] = ""
     st.config["totp_recovery_hashes"] = []

@@ -44,6 +44,7 @@ export function useWaveform(
     // can't read the live CSS variable.
     let WF_ACCENT = resolveColor("var(--accent)");
     let WF_WAVE = resolveColor("var(--wave)");
+    let WF_HEAD = resolveColor("var(--text)");
 
     let logicalW = 0;
     let logicalH = 88;
@@ -82,7 +83,7 @@ export function useWaveform(
       }
       if (duration > 0) {
         const headX = progress * logicalW;
-        ctx!.fillStyle = "rgba(255,255,255,0.75)";
+        ctx!.fillStyle = WF_HEAD;
         ctx!.fillRect(headX - 0.75, 0, 1.5, logicalH);
       }
     }
@@ -151,6 +152,7 @@ export function useWaveform(
     const onAppearance = () => {
       WF_ACCENT = resolveColor("var(--accent)");
       WF_WAVE = resolveColor("var(--wave)");
+      WF_HEAD = resolveColor("var(--text)");
       renderNow();
     };
 

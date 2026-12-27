@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { coverSrc } from "../lib/cover";
+import { Icon } from "../ui";
 
 /** Hold-then-swap cover art for the full-screen players (Run, Listen).
  *
@@ -50,20 +51,20 @@ export default function PlayerCover({ path, coverSize, fillHeight, onClick, onMo
     ? {
         position: "absolute", top: 0, bottom: 0, left: "50%", transform: "translateX(-50%)",
         width: "auto", maxWidth: "100%", aspectRatio: "1 / 1",
-        borderRadius: 20, overflow: "hidden",
-        boxShadow: "0 18px 50px -18px rgba(0,0,0,0.6)", background: "var(--surface)",
+        borderRadius: "var(--radius-surface)", overflow: "hidden",
+        background: "var(--surface)",
         border: "none", padding: 0, cursor: onClick ? "pointer" : "default",
       }
     : {
         position: "relative", display: "block", width: `min(${coverSize}, 100%)`,
-        aspectRatio: "1 / 1", margin: "0 auto", borderRadius: 20, overflow: "hidden",
-        boxShadow: "0 18px 50px -18px rgba(0,0,0,0.6)", background: "var(--surface)",
+        aspectRatio: "1 / 1", margin: "0 auto", borderRadius: "var(--radius-surface)", overflow: "hidden",
+        background: "var(--surface)",
         border: "none", padding: 0, cursor: onClick ? "pointer" : "default",
       };
   const inner = (
     <>
       {failed ? (
-        <span className="art-thumb" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 48 }} aria-hidden>♪</span>
+        <span className="art-thumb" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }} aria-hidden><Icon name="note" size={48} /></span>
       ) : (
         <img src={src(shown)} alt="" onError={() => setFailed(true)} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
       )}

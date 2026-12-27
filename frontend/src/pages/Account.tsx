@@ -14,7 +14,7 @@ export default function Account() {
       <div className="section-label" style={{ marginBottom: 10 }}>
         <span>Account</span>
       </div>
-      <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 18 }}>Your account</h1>
+      <h1 style={{ fontSize: "var(--fs-2xl)", fontWeight: 700, marginBottom: 18 }}>Your account</h1>
       <div style={{ marginBottom: 18 }}><RunJournal hint="your runs, newest first" /></div>
       <div className="settings-card card">
         <div className="settings-card-header">

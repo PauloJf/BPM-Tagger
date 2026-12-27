@@ -45,9 +45,9 @@ export function fmtRunDur(ms: number): string {
 
 /** A run's start as "12 Mar, 07:40" — the date matters, the year rarely does. */
 export function fmtRunWhen(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const t = new Date(iso);
-  if (isNaN(t.getTime())) return "—";
+  if (isNaN(t.getTime())) return "–";
   return `${t.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ` +
     t.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
@@ -142,14 +142,14 @@ export default function RunJournal({ owner = "all", hint = "every run since per-
         <span className="section-hint">{hint}</span>
       </div>
       {unattributed ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-          Listening recorded before per-account attribution has no per-run detail — only the
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>
+          Listening recorded before per-account attribution has no per-run detail. Only the
           all-time totals above.
         </p>
       ) : failed ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Failed to load the run journal.</p>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>Failed to load the run journal.</p>
       ) : items.length === 0 ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>
           {loading ? "Loading runs…" : "No runs recorded yet. Start one from the Run page."}
         </p>
       ) : (
@@ -178,13 +178,13 @@ export default function RunJournal({ owner = "all", hint = "every run since per-
                       >
                         <td>
                           {fmtRunWhen(r.started_at)}
-                          {r.open && <span style={{ color: "var(--accent-2)", marginLeft: 6 }}>· live</span>}
+                          {r.open && <span style={{ color: "var(--accent-2)", marginLeft: 6 }}>live</span>}
                         </td>
                         <td>{r.owner_label}</td>
                         <td className="num" style={{ textAlign: "left" }}>{fmtRunDur(r.duration_ms)}</td>
                         <td className="src" title={r.source_label}>{r.source_label}</td>
                         <td className="num">{r.tracks}</td>
-                        <td className="num">{r.avg_cadence != null ? Math.round(r.avg_cadence) : "—"}</td>
+                        <td className="num">{r.avg_cadence != null ? Math.round(r.avg_cadence) : "–"}</td>
                         <td className="num">{r.stretched_pct}%</td>
                       </tr>
                       {isOpen && (
@@ -192,17 +192,17 @@ export default function RunJournal({ owner = "all", hint = "every run since per-
                           <td colSpan={7} style={{ padding: 0 }}>
                             <div style={{ padding: "6px 10px 12px", background: "var(--surface-2)" }}>
                               {list == null || list === "loading" ? (
-                                <p style={{ color: "var(--muted)", fontSize: 12, margin: "6px 0" }}>Loading tracks…</p>
+                                <p style={{ color: "var(--muted)", fontSize: "var(--fs-xs)", margin: "6px 0" }}>Loading tracks…</p>
                               ) : list === "error" ? (
-                                <p style={{ color: "var(--muted)", fontSize: 12, margin: "6px 0" }}>Failed to load this run's tracks.</p>
+                                <p style={{ color: "var(--muted)", fontSize: "var(--fs-xs)", margin: "6px 0" }}>Failed to load this run's tracks.</p>
                               ) : list.length === 0 ? (
-                                <p style={{ color: "var(--muted)", fontSize: 12, margin: "6px 0" }}>No tracks recorded for this run.</p>
+                                <p style={{ color: "var(--muted)", fontSize: "var(--fs-xs)", margin: "6px 0" }}>No tracks recorded for this run.</p>
                               ) : (
                                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                                   {list.map((t) => (
-                                    <div key={t.path} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, padding: "4px 2px" }}>
+                                    <div key={t.path} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-xs)", padding: "4px 2px" }}>
                                       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                        {t.title}{t.artist && <span style={{ color: "var(--muted)" }}> · {t.artist}</span>}
+                                        {t.title}{t.artist && <span style={{ color: "var(--muted)" }}>, {t.artist}</span>}
                                       </span>
                                       {!isGuest && (
                                         <>

@@ -13,7 +13,7 @@ describe("ActivityList", () => {
   it("shows a count and a bar for a job that knows its total", () => {
     render(<ActivityList items={[{ id: "loudness", label: "Measuring loudness", done: 120, total: 900 }]} />);
     expect(screen.getByText("Measuring loudness")).toBeTruthy();
-    expect(screen.getByText("120 / 900")).toBeTruthy();
+    expect(screen.getByText("120 of 900")).toBeTruthy();
     const fill = document.querySelector(".sidebar-scan-fill") as HTMLElement;
     expect(fill.style.width).toBe("13%");
   });

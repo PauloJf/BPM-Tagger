@@ -1,0 +1,126 @@
+/* Design tokens: the only place raw colours, sizes, radii and timings are
+   written down. Everything else (CSS and inline styles alike) refers to these by
+   name; `src/ui/tokens.test.ts` fails when a page writes its own.
+   The reasoning behind them is in DESIGN-SYSTEM.md. */
+
+/* ── Type ─────────────────────────────────────────────────────────────────── */
+/* One variable family. Its width axis does the work a second typeface usually
+   does: normal width for text, condensed and heavy for tempo figures. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("/static/fonts/archivo-latin-ext.woff2") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("/static/fonts/archivo-latin.woff2") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* File paths, keys and code only. Never for numbers or labels. */
+  --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --fs-2xs: 11px;   /* axis ticks, counters */
+  --fs-xs:  12px;   /* secondary lines, hints */
+  --fs-sm:  13px;   /* controls, table cells */
+  --fs-md:  14px;   /* body */
+  --fs-lg:  17px;   /* section headings, now-playing title */
+  --fs-xl:  21px;   /* sheet and card titles */
+  --fs-2xl: 28px;   /* page titles */
+  --fs-3xl: 40px;   /* tempo figures */
+  --fs-4xl: 64px;   /* one per page at most */
+
+  /* ── Shape ──────────────────────────────────────────────────────────────── */
+  /* Radius says what a thing is: marks, controls, surfaces, things you press
+     while running. */
+  --radius-mark:    3px;
+  --radius-control: 8px;
+  --radius-surface: 14px;
+  --radius-sheet:   22px;
+  --radius-round:   999px;
+
+  /* ── Space (4px base) ───────────────────────────────────────────────────── */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+
+  /* ── Motion ─────────────────────────────────────────────────────────────── */
+  /* press: feedback under the finger. move: something changed place or state.
+     sheet: a surface arrived. Anything that loops is paced by --beat. */
+  --dur-press: 110ms;
+  --dur-move:  220ms;
+  --dur-sheet: 320ms;
+  --ease-out:  cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-snap: cubic-bezier(0.3, 1.35, 0.5, 1);
+  --beat: 500ms;
+
+  /* ── Elevation: only for things that float over the page ────────────────── */
+  --shadow-float: 0 12px 32px -8px oklch(0.10 0.03 215 / 0.55);
+  --scrim: oklch(0.14 0.03 215 / 0.62);
+
+  /* ── Colour, dark: petrol ground, hi-vis accent ─────────────────────────── */
+  --bg:            oklch(0.262 0.042 212);
+  --surface:       oklch(0.302 0.044 212);
+  --surface-2:     oklch(0.350 0.046 212);
+  --border:        oklch(0.398 0.044 212);
+  --border-strong: oklch(0.500 0.044 212);
+  --text:          oklch(0.965 0.008 200);
+  --muted:         oklch(0.785 0.028 208);
+  --chip-bg:       oklch(0.340 0.045 212);
+  --row-hover:     oklch(0.322 0.045 212);
+  --wave:          oklch(0.520 0.044 212);
+  --thumb:         oklch(0.455 0.048 212);   /* the raised part of a sliding switch */
+  --bar:           oklch(0.455 0.048 212);   /* chart bars: at rest, and out of reach */
+  --bar-dim:       oklch(0.375 0.045 212);
+
+  /* The accent means "this is playing, locked, or the thing to press". Only the
+     hue is the user's to change; the lightness keeps every hue readable under
+     --on-accent ink. */
+  --accent-h:           50;
+  --accent:             oklch(0.765 0.165 var(--accent-h));
+  --accent-2:           oklch(0.815 0.135 var(--accent-h));
+  --accent-soft:        oklch(0.345 0.055 var(--accent-h));
+  --accent-soft-strong: oklch(0.430 0.080 var(--accent-h));
+  --accent-border:      oklch(0.520 0.105 var(--accent-h));
+  --on-accent:          oklch(0.210 0.035 var(--accent-h));
+
+  --ok-fg:   oklch(0.830 0.140 155); --ok-bg:   oklch(0.330 0.055 160); --ok-bd:   oklch(0.440 0.075 158);
+  --warn-fg: oklch(0.870 0.135 98);  --warn-bg: oklch(0.335 0.050 100); --warn-bd: oklch(0.470 0.080 98);
+  --warn-bg-hover: oklch(0.365 0.055 100);
+  --err-fg:  oklch(0.780 0.125 22);  --err-bg:  oklch(0.330 0.070 22);  --err-bd:  oklch(0.480 0.110 22);
+  --info-fg: oklch(0.820 0.095 235); --info-bg: oklch(0.335 0.055 238); --info-bd: oklch(0.450 0.075 236);
+}
+
+:root[data-theme="light"] {
+  --bg:            oklch(0.955 0.010 205);
+  --surface:       oklch(0.988 0.004 205);
+  --surface-2:     oklch(0.925 0.014 205);
+  --border:        oklch(0.872 0.016 208);
+  --border-strong: oklch(0.720 0.026 212);
+  --text:          oklch(0.270 0.040 215);
+  --muted:         oklch(0.460 0.034 215);
+  --chip-bg:       oklch(0.930 0.013 205);
+  --row-hover:     oklch(0.935 0.013 205);
+  --wave:          oklch(0.760 0.024 212);
+  --thumb:         oklch(0.995 0.002 205);
+  --bar:           oklch(0.700 0.036 212);
+  --bar-dim:       oklch(0.845 0.020 210);
+
+  --accent:             oklch(0.735 0.170 var(--accent-h));
+  --accent-2:           oklch(0.505 0.135 var(--accent-h));
+  --accent-soft:        oklch(0.925 0.045 var(--accent-h));
+  --accent-soft-strong: oklch(0.860 0.080 var(--accent-h));
+  --accent-border:      oklch(0.740 0.120 var(--accent-h));
+
+  --ok-fg:   oklch(0.460 0.110 158); --ok-bg:   oklch(0.925 0.050 160); --ok-bd:   oklch(0.780 0.085 158);
+  --warn-fg: oklch(0.480 0.095 90);  --warn-bg: oklch(0.935 0.070 98);  --warn-bd: oklch(0.800 0.110 95);
+  --warn-bg-hover: oklch(0.905 0.080 98);
+  --err-fg:  oklch(0.500 0.170 24);  --err-bg:  oklch(0.935 0.035 22);  --err-bd:  oklch(0.790 0.090 22);
+  --info-fg: oklch(0.480 0.105 240); --info-bg: oklch(0.925 0.035 238); --info-bd: oklch(0.790 0.060 238);
+
+  --shadow-float: 0 12px 32px -10px oklch(0.35 0.04 215 / 0.35);
+  --scrim: oklch(0.30 0.04 215 / 0.45);
+}

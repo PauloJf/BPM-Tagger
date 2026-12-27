@@ -54,12 +54,12 @@ def test_wrong_username_is_rejected(named_app):
 
 
 def test_unconfigured_username_keeps_password_only_login(app):
-    """Default install: no admin username, so any username is a player attempt."""
+    """Default install: no admin username, so any name but "admin" is a player attempt."""
     c = app.test_client()
     assert c.post("/api/login", json={"password": "s3cret"}).status_code == 200
     c2 = app.test_client()
     assert c2.post("/api/login",
-                   json={"username": "admin", "password": "s3cret"}).status_code == 401
+                   json={"username": "someone", "password": "s3cret"}).status_code == 401
 
 
 def test_guest_password_still_needs_a_blank_username(base_config, tmp_path):

@@ -45,7 +45,7 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
     api.get<View>(`/api/account/prefs${q}`).then(adopt).catch(() => setMsg({ ok: false, text: "Couldn't load preferences." }));
   }, [owner]);
 
-  if (!view || !form) return msg ? <p style={{ fontSize: 12, color: "var(--err-fg)" }}>{msg.text}</p> : null;
+  if (!view || !form) return msg ? <p style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)" }}>{msg.text}</p> : null;
   const d = view.defaults;
   const set = <K extends keyof Values>(k: K, v: Values[K]) => setForm({ ...form, [k]: v });
 
@@ -67,8 +67,8 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
   }
 
   const dflt = (text: string, changed: boolean, reset: () => void) => (
-    <span style={{ fontSize: 11, color: "var(--muted)" }}>
-      {changed ? <>Default: {text} · <button type="button" className="btn btn-bare btn-sm" style={{ fontSize: 11, padding: 0 }} onClick={reset}>use default</button></> : "Default"}
+    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+      {changed ? <>Default: {text}, <button type="button" className="btn btn-bare btn-sm" style={{ fontSize: "var(--fs-xs)", padding: 0 }} onClick={reset}>use default</button></> : "Default"}
     </span>
   );
 
@@ -80,9 +80,9 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {form.run_presets.map((p, i) => (
             <div key={i} style={{ display: "flex", gap: 6 }}>
-              <input type="text" aria-label={`Preset ${i + 1} name`} value={p.name} maxLength={20} style={{ width: 110, fontSize: 13 }}
+              <input type="text" aria-label={`Preset ${i + 1} name`} value={p.name} maxLength={20} style={{ width: 110, fontSize: "var(--fs-sm)" }}
                      onChange={(e) => set("run_presets", form.run_presets.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
-              <input type="number" aria-label={`Preset ${i + 1} BPM`} value={p.bpm} min={30} max={300} style={{ width: 70, fontSize: 13 }}
+              <input type="number" aria-label={`Preset ${i + 1} BPM`} value={p.bpm} min={30} max={300} style={{ width: 70, fontSize: "var(--fs-sm)" }}
                      onChange={(e) => set("run_presets", form.run_presets.map((x, j) => j === i ? { ...x, bpm: Number(e.target.value) } : x))} />
             </div>
           ))}
@@ -92,7 +92,7 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
       <div className="field-row">
         {fieldLabel("Max stretch", "How far a track's tempo may move to land on the cadence, in %.")}
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <input type="number" aria-label="Max stretch" min={1} max={50} value={form.run_stretch_limit_pct} style={{ width: 80, fontSize: 13 }}
+          <input type="number" aria-label="Max stretch" min={1} max={50} value={form.run_stretch_limit_pct} style={{ width: 80, fontSize: "var(--fs-sm)" }}
                  onChange={(e) => set("run_stretch_limit_pct", Number(e.target.value))} />
           {dflt(`${d.run_stretch_limit_pct}%`, form.run_stretch_limit_pct !== d.run_stretch_limit_pct, () => set("run_stretch_limit_pct", d.run_stretch_limit_pct))}
         </div>
@@ -113,7 +113,7 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
       <div className="field-row">
         {fieldLabel("Target loudness", "LUFS; −14 is what streaming services use.")}
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <input type="number" aria-label="Target loudness" min={-30} max={-5} value={form.loudness_target_lufs} style={{ width: 80, fontSize: 13 }}
+          <input type="number" aria-label="Target loudness" min={-30} max={-5} value={form.loudness_target_lufs} style={{ width: 80, fontSize: "var(--fs-sm)" }}
                  onChange={(e) => set("loudness_target_lufs", Number(e.target.value))} />
           {dflt(`${d.loudness_target_lufs} LUFS`, form.loudness_target_lufs !== d.loudness_target_lufs, () => set("loudness_target_lufs", d.loudness_target_lufs))}
         </div>
@@ -131,7 +131,7 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void save()}>
           {busy ? "Saving…" : "Save preferences"}
         </button>
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
       {!owner && <DevicePrefs defaults={view.device_defaults} />}
     </div>
@@ -141,7 +141,7 @@ export default function AccountPrefs({ owner, admin, member }: { owner?: string;
 const DEVICE_LABELS: Record<DeviceKey, [string, string]> = {
   preload_ahead: ["Look-ahead", "Tracks downloaded ahead of the one playing (0 = off)."],
   preload_cache_mb: ["Offline cache", "How much audio this device keeps, in MB."],
-  run_preload_tracks: ["Prepare offline", "Tracks per preset that Prepare offline downloads."],
+  run_preload_tracks: ["Save for offline", "Tracks per preset that Save for offline downloads."],
 };
 
 /** This browser's own sizes: stored on the device, never on the server. */
@@ -160,17 +160,17 @@ export function DevicePrefs({ defaults }: { defaults: Record<string, number | nu
   return (
     <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-label"><span>This device</span></div>
-      <p style={{ fontSize: 12, color: "var(--muted)", margin: 0 }}>These depend on this phone's storage and network, so they're kept in this browser only. Leave one empty to use the server's value.</p>
+      <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: 0 }}>These depend on this phone's storage and network, so they're kept in this browser only. Leave one empty to use the server's value.</p>
       {DEVICE_KEYS.map((k) => (
         <div className="field-row" key={k}>
           {fieldLabel(DEVICE_LABELS[k][0], DEVICE_LABELS[k][1])}
           <input type="number" aria-label={DEVICE_LABELS[k][0]} value={vals[k]} placeholder={String(defaults[k] ?? "")}
-                 style={{ width: 90, fontSize: 13 }} onChange={(e) => { setVals({ ...vals, [k]: e.target.value }); setSaved(false); }} />
+                 style={{ width: 90, fontSize: "var(--fs-sm)" }} onChange={(e) => { setVals({ ...vals, [k]: e.target.value }); setSaved(false); }} />
         </div>
       ))}
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <button type="button" className="btn btn-soft btn-sm" onClick={save}>Save for this device</button>
-        {saved && <span style={{ fontSize: 12, color: "var(--ok-fg)" }}>Saved on this device.</span>}
+        {saved && <span style={{ fontSize: "var(--fs-xs)", color: "var(--ok-fg)" }}>Saved on this device.</span>}
       </div>
     </div>
   );

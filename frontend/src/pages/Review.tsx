@@ -3,131 +3,96 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { usePlayer } from "../lib/player";
 import type { ReviewPage, Track } from "../lib/types";
 import { trackSubtitle, trackTitle } from "../components/trackBits";
-import { DetectorBar } from "../components/DetectorBar";
+import { DetectorBar, detectorReadings } from "../components/DetectorBar";
+import { Cover } from "../components/Artwork";
+import { Icon } from "../ui";
 import { useTitle } from "../hooks/useTitle";
 import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
+import Pagination from "../components/Pagination";
 import EmptyState from "../components/EmptyState";
 
-const SEP = /[/\\]/;
-function pathParts(p: string) {
-  const parts = p.split(SEP);
-  return {
-    fname: parts[parts.length - 1] || p,
-    album: parts.length >= 2 ? parts[parts.length - 2] : "",
-    artist: parts.length >= 3 ? parts[parts.length - 3] : "",
+/** The tempos worth offering for a track in doubt: what each detector heard, then
+ *  half and double the current BPM (the usual mistake), without near-duplicates of
+ *  each other or of the BPM already in use. */
+export function tempoChoices(t: Track): { bpm: number; from: string }[] {
+  const out: { bpm: number; from: string }[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) / b < 0.01;
+  const add = (bpm: number, from: string) => {
+    if (bpm < 40 || bpm > 240) return;
+    if (t.bpm && near(bpm, t.bpm)) return;
+    const same = out.find((c) => near(bpm, c.bpm));
+    if (same) { if (!same.from.includes(from)) same.from += ` and ${from}`; return; }
+    out.push({ bpm, from });
   };
+  for (const r of detectorReadings(t)) add(r.bpm, r.name);
+  if (t.bpm) { add(t.bpm / 2, "half time"); add(t.bpm * 2, "double time"); }
+  return out;
 }
 
-function ReviewCard({ track, idx, total, confThreshold, onApprove, approving }: {
+function why(t: Track, confThreshold: number): string {
+  if (t.status === "error") return t.error_message || "This file couldn't be analysed.";
+  const reasons: string[] = [];
+  if (detectorReadings(t).length > 1 && t.needs_review) reasons.push("The detectors disagree");
+  if (t.bpm_confidence != null && t.bpm_confidence < confThreshold) reasons.push(`Only ${Math.round(t.bpm_confidence * 100)}% sure`);
+  if (t.detector === "librosa") reasons.push("Only the fallback detector gave a reading");
+  return reasons.length ? `${reasons.join(". ")}.` : "Flagged for a check.";
+}
+
+function ReviewCard({ track: t, pos, confThreshold, busy, onKeep, onUse }: {
   track: Track;
-  idx: number;
-  total: number;
+  pos: number;
   confThreshold: number;
-  onApprove: (fp: string) => void;
-  approving: boolean;
+  busy: boolean;
+  onKeep: () => void;
+  onUse: (bpm: number) => void;
 }) {
-  const t = track;
-  const { fname, album, artist } = pathParts(t.file_path);
-  const sub = trackSubtitle(t);
+  const player = usePlayer();
+  const title = trackTitle(t);
+  const playing = player.isCurrent(t.file_path) && player.playing;
   return (
-    <div className="review-card">
-      <div className="review-card-grid">
-        <div className="review-left">
-          <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 6, flexWrap: "wrap" }}>
-            <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
-              {String(idx).padStart(2, "0")} / {String(total).padStart(2, "0")}
-            </span>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {t.status === "error" ? (
-                <span className="badge badge--error">
-                  <span className="badge-dot" />
-                  error
-                </span>
-              ) : (
-                <>
-                  {t.needs_review ? (
-                    <span className="badge badge--review">
-                      <span className="badge-dot" />
-                      disagreement
-                    </span>
-                  ) : null}
-                  {t.bpm_confidence != null && t.bpm_confidence < confThreshold ? (
-                    <span className="badge badge--review">low confidence</span>
-                  ) : null}
-                  {t.detector === "librosa" ? <span className="badge badge--neutral">fallback only</span> : null}
-                </>
-              )}
-            </div>
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 4, color: "var(--text)", wordBreak: "break-word" }}>{trackTitle(t)}</div>
-          {sub && <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 4 }}>{sub}</div>}
-          <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 18, display: "flex", alignItems: "center", gap: 6 }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-              <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
-            </svg>
-            <span style={{ fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>
-              {artist}
-              {artist && album ? " / " : ""}
-              {album}
-              {t.title?.trim() ? `${artist || album ? " / " : ""}${fname}` : ""}
-            </span>
-          </div>
-          {t.status === "error" ? (
-            <div style={{ padding: "12px 14px", background: "var(--err-bg)", border: "1px solid var(--err-bd)", borderRadius: 10, fontSize: 12, color: "var(--err-fg)", fontFamily: "var(--mono)" }}>
-              {t.error_message || "Unknown error"}
-            </div>
-          ) : (
-            <>
-              <DetectorBar track={t} />
-              <div className="review-legend">
-                <span style={{ color: "var(--accent)" }}>
-                  ● DR <span style={{ color: "var(--text)" }}>{t.bpm_dr ? t.bpm_dr.toFixed(1) : "—"}</span>
-                </span>
-                <span style={{ color: "var(--accent-2)" }}>
-                  ● ES <span style={{ color: "var(--text)" }}>{t.bpm_es ? t.bpm_es.toFixed(1) : "—"}</span>
-                </span>
-                <span style={{ color: "var(--info-fg)" }}>
-                  ● LB <span style={{ color: "var(--text)" }}>{t.bpm_lb ? t.bpm_lb.toFixed(1) : "—"}</span>
-                </span>
-                <span style={{ marginLeft: "auto", color: "var(--muted)" }}>
-                  conf <span style={{ color: "var(--text)" }}>{t.bpm_confidence != null ? t.bpm_confidence.toFixed(2) : "—"}</span>
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-        <div className="review-right">
-          <div>
-            <div style={{ fontFamily: "var(--mono)", fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--muted)", marginBottom: 6 }}>Detected BPM</div>
-            <span style={{ fontFamily: "var(--mono)", fontSize: 38, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums", color: t.status === "error" ? "var(--muted)" : "var(--text)" }}>
-              {t.bpm ? t.bpm.toFixed(1) : "—"}
-            </span>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-            <button className="btn btn-ghost btn-sm" style={{ flex: 1, color: "var(--ok-fg)" }} disabled={approving} onClick={() => onApprove(t.file_path)}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 12 L10 17 L19 7" />
-              </svg>
-              Approve
-            </button>
-            <Link to={`/track?path=${encodeURIComponent(t.file_path)}&back=review&pos=${idx}`} className="btn btn-primary btn-sm" style={{ flex: 1, textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-              Review
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M5 12 H19 M13 6 L19 12 L13 18" />
-              </svg>
-            </Link>
-          </div>
+    <article className="review-card" aria-label={title}>
+      <div className="review-song">
+        <button type="button" className="review-play" aria-label={playing ? `Pause ${title}` : `Play ${title}`}
+          onClick={() => (player.isCurrent(t.file_path) ? player.toggle()
+            : player.play({ path: t.file_path, title, artist: t.artist || "", bpm: t.bpm, loudnessLufs: t.loudness_lufs }))}>
+          <Cover path={t.file_path} size={56} />
+          <Icon name={playing ? "pause" : "play"} size={20} />
+        </button>
+        <div style={{ minWidth: 0 }}>
+          <h2><Link to={`/track?path=${encodeURIComponent(t.file_path)}&back=review&pos=${pos}`}>{title}</Link></h2>
+          <p title={t.file_path}>{trackSubtitle(t) || t.file_path}</p>
+          <p className={t.status === "error" ? "review-why review-why--error" : "review-why"}>{why(t, confThreshold)}</p>
         </div>
       </div>
-    </div>
+      {t.status !== "error" && <DetectorBar track={t} />}
+      <div className="review-choices">
+        {t.bpm ? (
+          <button type="button" className="review-choice review-choice--keep" disabled={busy} onClick={onKeep}>
+            <b>{t.bpm.toFixed(1)}</b><span>Keep this one</span>
+          </button>
+        ) : (
+          <button type="button" className="review-choice" disabled={busy} onClick={onKeep}><span>Dismiss</span></button>
+        )}
+        {tempoChoices(t).map((c) => (
+          <button key={c.bpm} type="button" className="review-choice" disabled={busy} onClick={() => onUse(c.bpm)}
+                  aria-label={`Use ${c.bpm.toFixed(1)} BPM, ${c.from}`}>
+            <b>{c.bpm.toFixed(1)}</b><span>{c.from}</span>
+          </button>
+        ))}
+        <Link className="review-choice" to={`/track?path=${encodeURIComponent(t.file_path)}&back=review&pos=${pos}`}>
+          <Icon name="tap" size={20} /><span>Tap it yourself</span>
+        </Link>
+      </div>
+    </article>
   );
 }
 
 export default function Review() {
-  useTitle("Needs Review");
+  useTitle("BPM review");
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const { refresh: refreshMe } = useAuth();
@@ -138,12 +103,19 @@ export default function Review() {
     queryFn: () => api.get<ReviewPage>(`/api/review?page=${page}`),
   });
 
-  const approve = useMutation({
-    mutationFn: (fp: string) => api.post<{ ok: boolean }>("/api/approve", { file_path: fp }),
+  // Keeping the BPM only marks the track as checked. Picking another one saves it
+  // to the file and locks it, the same as on the track's own page.
+  const decide = useMutation({
+    mutationFn: async ({ path, bpm }: { path: string; bpm?: number }) => {
+      const r = await api.post<{ ok: boolean; error?: string }>(
+        bpm == null ? "/api/approve" : "/api/save_bpm",
+        bpm == null ? { file_path: path } : { file_path: path, bpm: Math.round(bpm * 10) / 10 });
+      if (!r.ok) throw new Error(r.error || "Couldn't save that BPM.");
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["review"] });
       qc.invalidateQueries({ queryKey: ["tracks"] });
-      // The sidebar's "BPM Review" count comes from /api/me.
+      // The sidebar's "BPM review" count comes from /api/me.
       refreshMe().catch(() => {});
     },
   });
@@ -157,63 +129,39 @@ export default function Review() {
   }, [listedTotal, refreshMe]);
   const tracks = data?.tracks ?? [];
   const total = data?.total ?? 0;
-  const pages = data?.pages ?? 1;
-
-  const pageNums: (number | "…")[] = [];
-  for (let p = 1; p <= pages; p++) {
-    if (p <= 3 || p > pages - 3 || (p >= page - 2 && p <= page + 2)) pageNums.push(p);
-    else if (p === 4 || p === pages - 3) pageNums.push("…");
-  }
-  function setPage(n: number) {
-    setParams({ page: String(n) });
-  }
 
   return (
     <>
       <PageHeader
-        title="Needs review"
-        subtitle={<><span style={{ fontFamily: "var(--mono)", color: "var(--warn-fg)" }}>{total}</span> tracks flagged · review them one by one or open directly</>}
+        title="BPM review"
+        subtitle={total > 0
+          ? `${total.toLocaleString()} ${total === 1 ? "track needs" : "tracks need"} a check. Play one, then pick the tempo you hear.`
+          : undefined}
       />
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {decide.isError && <p className="review-error" role="alert">{(decide.error as Error).message}</p>}
+      <div className="review-list">
         {reviewQ.isError && !data ? (
           <LoadError what="the review list" onRetry={() => void reviewQ.refetch()} retrying={reviewQ.isFetching} />
         ) : tracks.length === 0 ? (
-          <EmptyState message={reviewQ.isLoading ? "Loading…" : "No tracks need review."} />
+          <EmptyState
+            message={reviewQ.isLoading ? "Loading…" : "Every BPM is settled. Tracks land here when the detectors disagree or aren't sure."}
+            action={reviewQ.isLoading ? undefined : <Link to="/run" className="btn btn-soft">Go for a run</Link>}
+          />
         ) : (
           tracks.map((t, i) => (
             <ReviewCard
               key={t.file_path}
               track={t}
-              idx={(page - 1) * (data?.per_page ?? 50) + i + 1}
-              total={total}
+              pos={(page - 1) * (data?.per_page ?? 50) + i + 1}
               confThreshold={data?.conf_threshold ?? 0.4}
-              approving={approve.isPending}
-              onApprove={(fp) => approve.mutate(fp)}
+              busy={decide.isPending}
+              onKeep={() => decide.mutate({ path: t.file_path })}
+              onUse={(bpm) => decide.mutate({ path: t.file_path, bpm })}
             />
           ))
         )}
       </div>
-
-      {pages > 1 && (
-        <div className="pagination" style={{ marginTop: 20 }}>
-          {page > 1 && <button type="button" onClick={() => setPage(page - 1)}>← Prev</button>}
-          {pageNums.map((p, i) =>
-            p === "…" ? (
-              <span key={`e${i}`}>…</span>
-            ) : p === page ? (
-              <span key={p} className="current" aria-current="page">
-                {p}
-              </span>
-            ) : (
-              <button type="button" key={p} onClick={() => setPage(p)} aria-label={`Page ${p}`}>
-                {p}
-              </button>
-            ),
-          )}
-          {page < pages && <button type="button" onClick={() => setPage(page + 1)}>Next →</button>}
-        </div>
-      )}
+      <Pagination page={page} pages={data?.pages ?? 1} onPage={(n) => setParams({ page: String(n) })} />
     </>
   );
 }

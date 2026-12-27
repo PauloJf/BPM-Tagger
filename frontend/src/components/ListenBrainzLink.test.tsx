@@ -41,7 +41,7 @@ describe("ListenBrainzLink", () => {
     h.link = { ...base, enabled: true };
     render(<ListenBrainzLink />);
     await waitFor(() => expect(h.gets).toEqual(["/api/account/listenbrainz"]));
-    expect(await screen.findByText("0 sent · 2 waiting")).toBeTruthy();
+    expect(await screen.findByText("0 sent, 2 waiting")).toBeTruthy();
   });
 
   it("targets another account for the admin and saves the typed token", async () => {

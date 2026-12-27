@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../lib/api";
+import { Sheet } from "../ui";
 
 /** "Split…" — fan one playlist out into several Local playlists.
  *
@@ -109,106 +110,98 @@ export default function PlaylistSplit({ playlistId, playlistName }: {
 
   return (
     <>
-      <button className="btn btn-soft btn-sm" onClick={() => setOpen(true)}
+      <button className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}
         title="Split this playlist into local playlists by cadence or by artist">
         Split…
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Split playlist" onClick={close}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 200, display: "grid", placeItems: "center", padding: 16 }}>
-          <div className="card" onClick={(e) => e.stopPropagation()}
-            style={{ width: "min(560px, 100%)", maxHeight: "84vh", overflowY: "auto" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 600, flex: 1 }}>Split “{playlistName}”</h2>
-              <button className="btn btn-ghost btn-sm" onClick={close} aria-label="Close">✕</button>
-            </div>
+        <Sheet title={`Split “${playlistName}”`} onClose={close}>
 
-            <div className="filter-pills" style={{ width: "fit-content", marginBottom: 12 }}>
-              {(["cadence", "artist"] as SplitMode[]).map((m) => (
-                <button key={m} className={"filter-pill" + (mode === m ? " active" : "")}
-                  onClick={() => { setMode(m); setResult(null); setErr(""); }}>
-                  {m === "cadence" ? "By cadence" : "By artist"}
-                </button>
-              ))}
-            </div>
-
-            <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>
-              {mode === "cadence"
-                ? "One local playlist per run preset, holding what a run at that cadence could actually use. A track that reaches two presets appears in both."
-                : `One local playlist per album artist with at least ${p?.artist.min_group ?? 3} tracks here. Smaller artists are left alone.`}
-              {" "}Existing playlists of the same name are topped up, not duplicated.
-            </p>
-
-            {result ? (
-              <div style={{ fontSize: 13 }}>
-                {result.playlists.length === 0 ? (
-                  <p style={{ color: "var(--muted)" }}>Nothing to split — no group was big enough.</p>
-                ) : (
-                  result.playlists.map((out) => (
-                    <div key={out.id} style={{ marginBottom: 4 }}>
-                      <Link to={`/playlist?id=${out.id}`} style={{ color: "var(--accent-2)" }} onClick={close}>
-                        {out.name}
-                      </Link>
-                      <span style={{ color: "var(--muted)", fontSize: 12 }}>
-                        {" — "}{out.created ? "created" : "updated"}, added {out.added}
-                        {out.already_present ? ` · ${out.already_present} already there` : ""}
-                      </span>
-                    </div>
-                  ))
-                )}
-                {result.skipped.length > 0 && (
-                  <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
-                    Skipped: {result.skipped.map((s) =>
-                      `${s.group || "untagged"} (${REASONS[s.reason] ?? s.reason})`).join(", ")}
-                  </p>
-                )}
-              </div>
-            ) : previewQ.isLoading ? (
-              <p style={{ fontSize: 13, color: "var(--muted)" }}>Working out the groups…</p>
-            ) : previewQ.isError ? (
-              <p style={{ fontSize: 13, color: "var(--err-fg)" }}>Couldn't preview this split.</p>
-            ) : (
-              <>
-                {groups.length === 0 ? (
-                  <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                    Nothing here would form a group — this playlist has no matched tracks that qualify.
-                  </p>
-                ) : (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-                    {groups.map((g) => (
-                      <span key={g.label} className="chip chip--neutral" style={{ textTransform: "none" }}>
-                        {g.label} · {g.count}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {skipped.length > 0 && (
-                  <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
-                    Skipped: {skipped.map((s) =>
-                      `${s.group || "untagged"} (${REASONS[s.reason] ?? s.reason})`).join(", ")}
-                  </p>
-                )}
-              </>
-            )}
-
-            {err && <div style={{ color: "var(--err-fg)", fontSize: 12, marginBottom: 8 }}>{err}</div>}
-
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
-              <button className="btn btn-ghost btn-sm" onClick={close}>
-                {result ? "Done" : "Cancel"}
+          <div className="filter-pills" style={{ width: "fit-content", marginBottom: 12 }}>
+            {(["cadence", "artist"] as SplitMode[]).map((m) => (
+              <button key={m} className={"filter-pill" + (mode === m ? " active" : "")}
+                onClick={() => { setMode(m); setResult(null); setErr(""); }}>
+                {m === "cadence" ? "By cadence" : "By artist"}
               </button>
-              {!result && (
-                <button className="btn btn-primary btn-sm"
-                  disabled={split.isPending || groups.length === 0}
-                  onClick={() => split.mutate()}>
-                  {split.isPending ? "Splitting…"
-                    : `Create ${groups.length} playlist${groups.length === 1 ? "" : "s"}`}
-                </button>
+            ))}
+          </div>
+
+          <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 12 }}>
+            {mode === "cadence"
+              ? "One local playlist per run preset, holding what a run at that cadence could actually use. A track that reaches two presets appears in both."
+              : `One local playlist per album artist with at least ${p?.artist.min_group ?? 3} tracks here. Smaller artists are left alone.`}
+            {" "}Existing playlists of the same name are topped up, not duplicated.
+          </p>
+
+          {result ? (
+            <div style={{ fontSize: "var(--fs-sm)" }}>
+              {result.playlists.length === 0 ? (
+                <p style={{ color: "var(--muted)" }}>Nothing to split. No group was big enough.</p>
+              ) : (
+                result.playlists.map((out) => (
+                  <div key={out.id} style={{ marginBottom: 4 }}>
+                    <Link to={`/playlist?id=${out.id}`} style={{ color: "var(--accent-2)" }} onClick={close}>
+                      {out.name}
+                    </Link>
+                    <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
+                      {": "}{out.created ? "created" : "updated"}, added {out.added}
+                      {out.already_present ? `, ${out.already_present} already there` : ""}
+                    </span>
+                  </div>
+                ))
+              )}
+              {result.skipped.length > 0 && (
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 8 }}>
+                  Skipped: {result.skipped.map((s) =>
+                    `${s.group || "untagged"} (${REASONS[s.reason] ?? s.reason})`).join(", ")}
+                </p>
               )}
             </div>
+          ) : previewQ.isLoading ? (
+            <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Working out the groups…</p>
+          ) : previewQ.isError ? (
+            <p style={{ fontSize: "var(--fs-sm)", color: "var(--err-fg)" }}>Couldn't preview this split.</p>
+          ) : (
+            <>
+              {groups.length === 0 ? (
+                <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
+                  Nothing here would form a group. This playlist has no matched tracks that qualify.
+                </p>
+              ) : (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                  {groups.map((g) => (
+                    <span key={g.label} className="chip chip--neutral" style={{ textTransform: "none" }}>
+                      {g.label}, {g.count}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {skipped.length > 0 && (
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10 }}>
+                  Skipped: {skipped.map((s) =>
+                    `${s.group || "untagged"} (${REASONS[s.reason] ?? s.reason})`).join(", ")}
+                </p>
+              )}
+            </>
+          )}
+
+          {err && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)", marginBottom: 8 }}>{err}</div>}
+
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
+            <button className="btn btn-ghost btn-sm" onClick={close}>
+              {result ? "Done" : "Cancel"}
+            </button>
+            {!result && (
+              <button className="btn btn-primary btn-sm"
+                disabled={split.isPending || groups.length === 0}
+                onClick={() => split.mutate()}>
+                {split.isPending ? "Splitting…"
+                  : `Create ${groups.length} playlist${groups.length === 1 ? "" : "s"}`}
+              </button>
+            )}
           </div>
-        </div>
+        </Sheet>
       )}
     </>
   );

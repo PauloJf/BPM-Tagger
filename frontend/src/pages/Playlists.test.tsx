@@ -118,7 +118,7 @@ describe("Playlists — pinning", () => {
   it("shows a description on the card when there is one", () => {
     h.playlists = [pl({ description: "Threshold intervals" })];
     render(<Playlists />);
-    expect(screen.getByText("Threshold intervals")).toBeTruthy();
+    expect(screen.getByText(/Threshold intervals/)).toBeTruthy();
   });
 });
 
@@ -140,34 +140,15 @@ describe("Playlists — card artwork", () => {
   });
 });
 
-describe("Playlists — cadence strip", () => {
-  it("renders one card per preset with the library-wide count", () => {
-    h.readiness = READINESS;
-    const { container } = render(<Playlists />);
-
-    const cards = Array.from(container.querySelectorAll(".cadence-card"));
-    expect(cards).toHaveLength(3);
-    expect(cards[0].textContent).toContain("Easy");
-    expect(cards[0].textContent).toContain("155");
-    expect(cards[0].textContent).toContain("78 ready");
-    expect(cards[0].getAttribute("href")).toBe("/cadence?bpm=155");
-  });
-
-  it("renders nothing at all while readiness is loading — no layout jump", () => {
-    const { container } = render(<Playlists />);
-    expect(container.querySelector(".cadence-strip")).toBeNull();
-  });
-});
-
 describe("Playlists — per-preset readiness badges", () => {
   it("shows a badge per preset the playlist has tracks for, and skips the zeroes", () => {
     h.readiness = READINESS;
     h.playlists = [pl({ id: 7, name: "Long Runs" })];
     render(<Playlists />);
 
-    expect(screen.getByRole("button", { name: "Easy 11" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Steady 8" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Tempo/ })).toBeNull();   // zero-count preset omitted
+    expect(screen.getByRole("button", { name: "Run Long Runs at Easy, 155 BPM, 11 tracks" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Run Long Runs at Steady, 165 BPM, 8 tracks" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /at Tempo/ })).toBeNull();   // zero-count preset omitted
   });
 
   it("preselects the playlist as the run source and deep-links the target", () => {
@@ -175,25 +156,25 @@ describe("Playlists — per-preset readiness badges", () => {
     h.playlists = [pl({ id: 7, name: "Long Runs" })];
     render(<Playlists />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Easy 11" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run Long Runs at Easy, 155 BPM, 11 tracks" }));
     expect(localStorage.getItem("bpm.run.source")).toBe("pl:7");
     expect(h.navigated).toEqual(["/run?bpm=155"]);
   });
 
-  it("uses buttons, not links — the whole card is already an anchor", () => {
+  it("uses buttons, not links — the name beside them is the link", () => {
     // An <a> inside an <a> is invalid HTML; browsers un-nest it and the inner
     // link stops behaving like one.
     h.readiness = READINESS;
     h.playlists = [pl({ id: 7, name: "Long Runs" })];
     render(<Playlists />);
-    expect(screen.getByRole("button", { name: "Easy 11" }).tagName).toBe("BUTTON");
+    expect(screen.getByRole("button", { name: "Run Long Runs at Easy, 155 BPM, 11 tracks" }).tagName).toBe("BUTTON");
   });
 
   it("renders no badge row for a playlist with nothing runnable", () => {
     h.readiness = { ...READINESS, playlists: [{ id: 7, name: "Long Runs", counts: { "155": 0, "165": 0, "175": 0 } }] };
     h.playlists = [pl({ id: 7, name: "Long Runs" })];
     render(<Playlists />);
-    expect(screen.queryByRole("button", { name: /^Easy/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /at Easy/ })).toBeNull();
   });
 });
 
@@ -208,11 +189,11 @@ describe("Playlists — merge reporting", () => {
 
   it("names each way a track failed to be added, in the same words as the copy flow", () => {
     expect(mergeSummary(c({ added: 3, already_present: 2, skipped_duplicate: 1, not_in_library: 4 })))
-      .toBe("Added 3 · 2 already there · 1 duplicate · 4 not in library");
+      .toBe("Added 3, 2 already there, 1 duplicate, 4 not in library");
   });
 
   it("pluralizes the cross-source duplicate skip", () => {
-    expect(mergeSummary(c({ skipped_duplicate: 2 }))).toBe("Added 0 · 2 duplicates");
+    expect(mergeSummary(c({ skipped_duplicate: 2 }))).toBe("Added 0, 2 duplicates");
   });
 });
 
@@ -283,7 +264,7 @@ describe("Playlists — list filters and smart playlists", () => {
   it("marks a smart playlist and offers to refresh it", () => {
     h.playlists = [pl({ id: 9, name: "Needs lyrics", source: "smart", editable: true })];
     render(<Playlists />);
-    expect(screen.getByTitle("Smart playlist")).toBeTruthy();
+    expect(screen.getByText(/tracks, Smart/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(api.post).toHaveBeenCalledWith("/api/playlists/9/sync");
   });

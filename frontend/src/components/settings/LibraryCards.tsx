@@ -56,16 +56,16 @@ export function LibraryCard() {
             <input type="text" value={library.publicUrl}
                    onChange={(e) => setLibrary({ ...library, publicUrl: e.target.value })}
                    placeholder="https://bpm.example.com"
-                   style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                   style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
           </div>
           <div className="field-row">
             {fieldLabel("Path template", "File layout used when editing a track's tags renames the file")}
             <div className="field-input">
               <input type="text" value={library.pathTemplate} placeholder="{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}"
                      onChange={(e) => setLibrary({ ...library, pathTemplate: e.target.value })}
-                     style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
-              <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
-                → {previewPath(library.pathTemplate || "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")}
+                     style={{ width: "100%", fontSize: "var(--fs-xs)" }} />
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4 }}>
+                {previewPath(library.pathTemplate || "{AlbumArtist}/{Album}/{TrackNo:02d} - {Title}.{ext}")}
               </div>
             </div>
           </div>
@@ -79,7 +79,7 @@ export function LibraryCard() {
                 path_template: library.pathTemplate,
               }, setLibrarySaved)}
             >
-              {librarySaved === "saving" ? "Saving…" : librarySaved === "ok" ? "Saved ✓" : "Save Library Settings"}
+              {librarySaved === "saving" ? "Saving…" : librarySaved === "ok" ? "Saved" : "Save library settings"}
             </button>
           </div>
         </div>
@@ -121,7 +121,7 @@ export function ScanCard() {
     setHashMsg("Refreshing…");
     try {
       const d = await api.post<{ ok: boolean; updated?: number; missing?: number; error?: string }>("/api/scan/refresh_hashes", {});
-      setHashMsg(d.ok ? `Done — ${d.updated} hashes updated, ${d.missing} files not found.` : `Error: ${d.error || "unknown"}`);
+      setHashMsg(d.ok ? `Done: ${d.updated} hashes updated, ${d.missing} files not found.` : `Error: ${d.error || "unknown"}`);
     } catch {
       setHashMsg("Network error");
     }
@@ -132,7 +132,7 @@ export function ScanCard() {
     try {
       const d = await api.post<{ ok: boolean; cleared?: number; error?: string }>("/api/scan/reindex_tags", {});
       setReindexMsg(d.ok
-        ? `Re-indexing ${d.cleared} track(s) in the background — refresh Stats shortly to see updated duplicates.`
+        ? `Re-indexing ${d.cleared} track(s) in the background. Refresh Stats shortly to see updated duplicates.`
         : `Error: ${d.error || "unknown"}`);
     } catch {
       setReindexMsg("Network error");
@@ -150,7 +150,7 @@ export function ScanCard() {
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/scan", { workers: scan.workers, bpm_min: scan.bpmMin, bpm_max: scan.bpmMax, use_deeprhythm: scan.useDr, use_essentia: scan.useEs, write_tags: scan.writeTags, preserve_mtime: scan.preserveMtime, compute_waveforms: scan.waveforms, review_confidence_threshold: scan.conf }, setScanSaved); }}>
           <div className="settings-fields">
             <div className="field-row">
-              {fieldLabel(<>Workers <span className="badge badge--review" style={{ fontSize: 10, padding: "1px 6px", marginLeft: 4 }}>⚠ Memory</span></>, "Each deeprhythm worker adds ~500 MB RAM")}
+              {fieldLabel(<>Workers <span className="badge badge--review" style={{ fontSize: "var(--fs-2xs)", padding: "1px 6px", marginLeft: 4 }}>memory</span></>, "Each deeprhythm worker adds ~500 MB RAM")}
               <input type="number" min={1} max={8} value={scan.workers} onChange={(e) => setScan({ ...scan, workers: +e.target.value })} style={{ width: 70 }} />
             </div>
             <div className="field-row">
@@ -159,16 +159,16 @@ export function ScanCard() {
                   field cell around the ~700px layout — fold, don't overflow. */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <input type="number" min={20} max={300} step={1} value={scan.bpmMin} onChange={(e) => setScan({ ...scan, bpmMin: +e.target.value })} style={{ width: 78, textAlign: "center" }} />
-                <span style={{ color: "var(--muted)" }}>—</span>
+                <span style={{ color: "var(--muted)" }}>–</span>
                 <input type="number" min={20} max={400} step={1} value={scan.bpmMax} onChange={(e) => setScan({ ...scan, bpmMax: +e.target.value })} style={{ width: 78, textAlign: "center" }} />
               </div>
             </div>
             <div className="field-row">
-              {fieldLabel(<>Use deeprhythm <span className="badge badge--neutral" style={{ fontSize: 10, padding: "1px 6px", marginLeft: 4 }}>+500 MB</span></>, "PyTorch CNN — most accurate")}
+              {fieldLabel(<>Use deeprhythm <span className="badge badge--neutral" style={{ fontSize: "var(--fs-2xs)", padding: "1px 6px", marginLeft: 4 }}>+500 MB</span></>, "Neural detector, the most accurate")}
               <Toggle on={scan.useDr} onChange={(v) => setScan({ ...scan, useDr: v })} label="Use deeprhythm" />
             </div>
             <div className="field-row">
-              {fieldLabel("Use essentia", "RhythmExtractor2013 — second neural detector")}
+              {fieldLabel("Use essentia", "Second detector, checked against the first")}
               <Toggle on={scan.useEs} onChange={(v) => setScan({ ...scan, useEs: v })} label="Use essentia" />
             </div>
             <div className="field-row">
@@ -177,16 +177,16 @@ export function ScanCard() {
             </div>
             <div className="field-row">
               {fieldLabel(
-                <>Preserve file date {isLocked("preserve_mtime") && <span className="badge badge--neutral" style={{ fontSize: 10, padding: "1px 6px", marginLeft: 4 }}>🔒 docker-compose</span>}</>,
+                <>Preserve file date {isLocked("preserve_mtime") && <span className="badge badge--neutral" style={{ fontSize: "var(--fs-2xs)", padding: "1px 6px", marginLeft: 4 }}>set by docker-compose</span>}</>,
                 isLocked("preserve_mtime")
-                  ? "Locked by the PRESERVE_MTIME environment variable — edit docker-compose to change it"
-                  : "Restore the file's modified time after tagging — keeps Navidrome, backups and sort-by-date undisturbed",
+                  ? "Locked by the PRESERVE_MTIME environment variable. Edit docker-compose to change it"
+                  : "Restore the file's modified time after tagging. Keeps Navidrome, backups and sort-by-date undisturbed",
               )}
               <Toggle on={scan.preserveMtime} disabled={isLocked("preserve_mtime")} onChange={(v) => setScan({ ...scan, preserveMtime: v })} label="Preserve file date" />
             </div>
             <div className="field-row">
               {fieldLabel("Waveforms", "Peaks for the player and track pages, taken from the same decode as the loudness measurement. Auto computes them only while the web UI is on")}
-              <select value={scan.waveforms} onChange={(e) => setScan({ ...scan, waveforms: e.target.value })} style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+              <select value={scan.waveforms} onChange={(e) => setScan({ ...scan, waveforms: e.target.value })} style={{ fontSize: "var(--fs-xs)" }}>
                 <option value="auto">Auto (with UI)</option>
                 <option value="true">Always</option>
                 <option value="false">Never</option>
@@ -200,7 +200,7 @@ export function ScanCard() {
               </div>
             </div>
             <div>
-              <SaveButton state={scanSaved} label="Save Scan Settings" />
+              <SaveButton state={scanSaved} label="Save scan settings" />
             </div>
           </div>
         </form>
@@ -210,8 +210,8 @@ export function ScanCard() {
           if (!f || (!f.running && f.total === 0 && f.remaining === 0)) return null;
           return (
             <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Fill missing waveforms</div>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
+              <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, marginBottom: 4 }}>Fill missing waveforms</div>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
                 Some tracks were scanned without waveforms. They're computed on demand when played; this fills them all now, one file at a time.
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -223,12 +223,12 @@ export function ScanCard() {
                   <button className="btn btn-ghost btn-sm" type="button" onClick={cancelWaveformFill}>Cancel</button>
                 )}
                 {(f.running || f.total > 0) && (
-                  <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} done · {f.filled} filled · {f.failed} failed
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                    {f.done}/{f.total} done, {f.filled} filled, {f.failed} failed
                   </span>
                 )}
                 {!f.running && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                     {f.remaining === 0 ? "Every track has a waveform." : `${f.remaining} track${f.remaining === 1 ? "" : "s"} without one.`}
                   </span>
                 )}
@@ -237,24 +237,24 @@ export function ScanCard() {
           );
         })()}
         <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Refresh stored hashes</div>
-          <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
-            If the scanner re-analyzes your whole library after an upgrade, stored file hashes may be stale. Click to recompute them — the next scan will only process files that have actually changed.
+          <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, marginBottom: 4 }}>Refresh stored hashes</div>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
+            If the scanner re-analyzes your whole library after an upgrade, stored file hashes may be stale. Click to recompute them. The next scan will only process files that have actually changed.
           </div>
           <button className="btn btn-ghost btn-sm" type="button" onClick={refreshHashes}>
             Refresh Hashes
           </button>
-          <span style={{ marginLeft: 10, fontSize: 13, color: "var(--muted)" }}>{hashMsg}</span>
+          <span style={{ marginLeft: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{hashMsg}</span>
         </div>
         <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Re-index tags</div>
-          <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
-            Force a full re-read of every file's metadata (title/artist/album/ISRC) into the database. Use this after editing tags outside the app — e.g. adding ISRCs — so duplicate detection and library matching pick them up. A normal scan skips files whose size and modified-time are unchanged.
+          <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, marginBottom: 4 }}>Re-index tags</div>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10, maxWidth: 480, lineHeight: 1.5 }}>
+            Force a full re-read of every file's metadata (title/artist/album/ISRC) into the database. Use this after editing tags outside the app, such as adding ISRCs, so duplicate detection and library matching pick them up. A normal scan skips files whose size and modified-time are unchanged.
           </div>
           <button className="btn btn-ghost btn-sm" type="button" onClick={reindexTags}>
             Re-index Tags
           </button>
-          <span style={{ marginLeft: 10, fontSize: 13, color: "var(--muted)" }}>{reindexMsg}</span>
+          <span style={{ marginLeft: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{reindexMsg}</span>
         </div>
       </div>
     </>
@@ -278,13 +278,13 @@ export function ModeCard() {
       <div id="sec-mode" className="settings-card card">
         <div className="settings-card-header">
           <h2>Operating Mode</h2>
-          <p>Controls container startup behaviour and what ▶ Start Scan does.</p>
+          <p>Controls container startup behaviour and what Start scan does.</p>
         </div>
         <form onSubmit={(e) => { e.preventDefault(); saveSection("/api/settings/mode", { mode }, setModeSaved); }}>
           <div className="settings-fields">
             <div className="field-row">
               {fieldLabel("Mode")}
-              <select value={mode} onChange={(e) => setMode(e.target.value)} style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+              <select value={mode} onChange={(e) => setMode(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
                 {MODES.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -294,12 +294,12 @@ export function ModeCard() {
             </div>
             <div className="field-row">
               <div />
-              <p style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5, maxWidth: 440 }}>
-                <strong style={{ color: "var(--text)" }}>watch</strong> / <strong style={{ color: "var(--text)" }}>scan_unscanned</strong> — new/changed files only · <strong style={{ color: "var(--text)" }}>watch_all</strong> / <strong style={{ color: "var(--text)" }}>scan_all</strong> — re-analyze everything on <em>every</em> restart · <strong style={{ color: "var(--text)" }}>scan_review</strong> — flagged &amp; error tracks · <strong style={{ color: "var(--text)" }}>report</strong> — write CSV, no analysis
+              <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.5, maxWidth: 440 }}>
+                <strong style={{ color: "var(--text)" }}>watch</strong> / <strong style={{ color: "var(--text)" }}>scan_unscanned</strong> — new/changed files only, <strong style={{ color: "var(--text)" }}>watch_all</strong> / <strong style={{ color: "var(--text)" }}>scan_all</strong> — re-analyze everything on <em>every</em> restart, <strong style={{ color: "var(--text)" }}>scan_review</strong> — flagged &amp; error tracks, <strong style={{ color: "var(--text)" }}>report</strong> — write CSV, no analysis
                 {(mode === "watch_all" || mode === "scan_all") && (
                   <>
                     <br />
-                    <span style={{ color: "var(--warn-fg)" }}>⚠ This mode re-analyzes your entire library on every container restart. Switch back to <strong>watch</strong> once you're done.</span>
+                    <span style={{ color: "var(--warn-fg)" }}>This mode re-analyzes your entire library on every container restart. Switch back to <strong>watch</strong> once you're done.</span>
                   </>
                 )}
               </p>
@@ -382,13 +382,13 @@ export function IsrcCard() {
                   </ToggleRow>
                 )}
                 {f && (f.running || f.total > 0) && (
-                  <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} checked · {f.filled} filled · {f.ambiguous} to review · {f.not_found} not found{f.failed ? ` · ${f.failed} failed` : ""}
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                    {f.done}/{f.total} checked, {f.filled} filled, {f.ambiguous} to review, {f.not_found} not found{f.failed ? `, ${f.failed} failed` : ""}
                   </span>
                 )}
               </div>
               {f && !f.running && looked > 0 && (
-                <p style={{ fontSize: 12, color: "var(--muted)", margin: "10px 0 0", lineHeight: 1.5 }}>
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "10px 0 0", lineHeight: 1.5 }}>
                   {f.to_review > 0 && <>{f.to_review} {f.to_review === 1 ? "track has" : "tracks have"} several possible ISRCs: pick one below. </>}
                   {f.known_misses > 0 && <>{f.known_misses} {f.known_misses === 1 ? "track was" : "tracks were"} looked up before and not found.</>}
                 </p>
@@ -396,16 +396,16 @@ export function IsrcCard() {
               {unresolved.length > 0 && (
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
                   {unresolved.map((u) => (
-                    <div key={u.file_path} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px" }}>
-                      <div style={{ fontSize: 12, marginBottom: 6 }}>
+                    <div key={u.file_path} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "8px 10px" }}>
+                      <div style={{ fontSize: "var(--fs-xs)", marginBottom: 6 }}>
                         <span style={{ fontWeight: 500 }}>{u.title || u.file_path}</span>
-                        <span style={{ color: "var(--muted)" }}> · {u.artist}</span>
+                        <span style={{ color: "var(--muted)" }}>, {u.artist}</span>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                         {u.candidates.map((c) => (
-                          <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 11 }}>
+                          <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: "var(--fs-xs)" }}>
                             <span className="chip chip--neutral">{c.source}</span>
-                            <button className="btn btn-bare btn-sm" style={{ fontFamily: "var(--mono)" }} disabled={applyIsrc.isPending}
+                            <button className="btn btn-bare btn-sm"  disabled={applyIsrc.isPending}
                               onClick={() => applyIsrc.mutate({ file_path: u.file_path, isrc: c.isrc })}>
                               {c.isrc}
                             </button>
