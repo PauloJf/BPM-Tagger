@@ -92,7 +92,7 @@ Then open `http://your-host:5000`. Set `WRITE_TAGS: "false"` to look around firs
 | `BPM_MIN` / `BPM_MAX` | `60` / `200` | BPM floor and ceiling — values below are doubled, above are halved |
 | `USE_DEEPRHYTHM` | `false` | CNN detector (~500 MB/worker); **only effective on `:full`** — ignored on `:latest` |
 | `USE_ESSENTIA` | `true` | Essentia RhythmExtractor2013 detector |
-| `OCTAVE_CORRECTION` | `true` | Auto-fix 2× BPM errors between detectors |
+| `OCTAVE_CORRECTION` | `true` | Auto-fix 2× BPM errors between detectors (librosa breaks the tie when both values are in range) |
 | `MEASURE_LOUDNESS` | `true` | Measure loudness (LUFS) during the scan; existing ReplayGain tags are reused |
 | `NORMALIZE_PLAYBACK` | `true` | Level playback volume so loud masters don't jump out |
 | `LOUDNESS_TARGET_LUFS` | `-14` | Target playback loudness in LUFS (range -30…-5) |

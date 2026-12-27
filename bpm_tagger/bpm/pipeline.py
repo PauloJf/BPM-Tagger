@@ -132,6 +132,12 @@ def _reconcile(bpm_dr: Optional[float], bpm_es: Optional[float],
     # Both neural detectors available — primary path
     if bpm_dr is not None and bpm_es is not None:
         if config["octave_correction"] and _is_octave(bpm_dr, bpm_es):
+            # Both plausible: the range can't tell which one is half or double
+            # time, so librosa decides if it backs one of them.
+            if bpm_lb > 0 and all(bpm_min <= v <= bpm_max for v in (bpm_dr, bpm_es)):
+                nearest = min(bpm_dr, bpm_es, key=lambda v: abs(v - bpm_lb))
+                if _close(nearest, bpm_lb):
+                    return nearest, False
             return _fix_octave(bpm_dr, bpm_es), False
         if _close(bpm_dr, bpm_es):
             return round((bpm_dr + bpm_es) / 2, 1), False
