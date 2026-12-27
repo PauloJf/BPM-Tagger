@@ -13,7 +13,7 @@ from flask import Blueprint, current_app, jsonify, request, session
 
 from ...config import __version__, save_settings
 from ..auth import (_check_csrf, _csrf_token, admin_username, is_admin_username,
-                    login_required, password_stamp, verify_player,
+                    login_required, password_stamp, sign_out, verify_player,
                     verify_run_password, verify_ui_password)
 from ..state import state
 
@@ -153,7 +153,7 @@ def _consume_second_factor(st, code: str) -> str:
 @api_auth_bp.route("/api/logout", methods=["POST"])
 def api_logout():
     _check_csrf()
-    session.clear()
+    sign_out(session)
     return jsonify(ok=True)
 
 

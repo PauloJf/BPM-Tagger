@@ -12,11 +12,13 @@ are unchanged.
 import logging
 import os
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_file, session
 from flask.sessions import SecureCookieSessionInterface
+from itsdangerous import BadSignature
 
 from ..db import BPMDatabase
 from .api.activity import activity_bp
@@ -48,7 +50,7 @@ from .api.jobs import jobs_bp
 from .api.mcp import mcp_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
-from .auth import _csrf_token, password_stamp
+from .auth import _csrf_token, is_signed_out, longest_session, password_stamp
 from . import transport
 from .state import AppState
 
@@ -195,6 +197,22 @@ class _RoleSessionInterface(SecureCookieSessionInterface):
     (sliding, since the cookie is re-sent each request); every other session
     keeps Flask's default behaviour."""
 
+    def open_session(self, app, request):
+        # Flask refuses any cookie older than PERMANENT_SESSION_LIFETIME, whatever
+        # expiry it was sent with, which ended a 30-day player session after one
+        # idle day. Same check, with the limit of the role the cookie is for.
+        signer = self.get_signing_serializer(app)
+        value = request.cookies.get(self.get_cookie_name(app))
+        if signer is None or not value:
+            return super().open_session(app, request)
+        try:
+            data = signer.loads(value, max_age=longest_session(app))
+            if data.get("role") != "player":
+                data = signer.loads(value, max_age=int(app.permanent_session_lifetime.total_seconds()))
+            return self.session_class(data)
+        except BadSignature:
+            return self.session_class()
+
     def get_expiration_time(self, app, session):
         if session.permanent and session.get("role") == "player":
             secs = int(app.config.get("RUN_SESSION_SECONDS") or 0)
@@ -228,6 +246,7 @@ def create_app(config: dict) -> Flask:
     st.global_lockout_seconds = int(config.get("ui_global_lockout_seconds", 60))
     st.config = config
     st.settings_path = str(Path(config["db_path"]).parent / "settings.json")
+    st.signed_out = st.db.signed_out_sessions(time.time())
     app.extensions["state"] = st
 
     # settings.json from older versions stores the UI password in clear —
@@ -382,6 +401,13 @@ def create_app(config: dict) -> Flask:
 
     app.before_request(transport.limit_body)
     app.after_request(transport.compress)
+
+    @app.before_request
+    def _refuse_signed_out():
+        # Runs first: a cookie re-sent by a response that was still under way at
+        # sign-out (or copied before it) must not count as a session again.
+        if request.endpoint not in csrf_exempt and session.get("ok") and is_signed_out(session):
+            session.clear()
 
     @app.before_request
     def _ensure_csrf():

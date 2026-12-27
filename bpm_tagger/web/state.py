@@ -59,6 +59,9 @@ class AppState:
     # The newest admin 2FA time step already used to sign in (guarded by
     # login_lock): a code seen over a shoulder or in a log can't be used again.
     totp_last_step: int = 0
+    # Sign-ins ended with Sign out -> when their cookie would have expired anyway.
+    # Kept in the database too, so a restart doesn't bring them back.
+    signed_out: dict = field(default_factory=dict)
     max_login_attempts: int = 5
     lockout_seconds: int = 300
     attempt_window: int = 60

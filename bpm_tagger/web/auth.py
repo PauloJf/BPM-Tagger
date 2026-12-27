@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+import time
 
 from typing import Optional
 
@@ -151,6 +152,37 @@ def _check_csrf():
     stored = session.get("csrf_token", "")
     if not token or not stored or not same_secret(token, stored):
         abort(403)
+
+
+def longest_session(app) -> int:
+    """Seconds after which no session cookie can still be valid, whatever its role."""
+    return max(int(app.permanent_session_lifetime.total_seconds()),
+               int(app.config.get("RUN_SESSION_SECONDS") or 0))
+
+
+def _session_key(sess) -> str:
+    """Names one sign-in: every session gets its own CSRF token when it starts."""
+    token = sess.get("csrf_token") or ""
+    return hashlib.sha256(f"session:{token}".encode()).hexdigest() if token else ""
+
+
+def sign_out(sess) -> None:
+    """End this sign-in for good. The session lives in a signed cookie, so clearing
+    it only asks the browser to forget; remembering it here is what makes a copy,
+    or one re-sent by a response still under way, worthless."""
+    from .state import state
+    key = _session_key(sess)
+    if key and sess.get("ok"):
+        st = state()
+        until = time.time() + longest_session(current_app)
+        st.signed_out[key] = until
+        st.db.add_signed_out(key, until)
+    sess.clear()
+
+
+def is_signed_out(sess) -> bool:
+    from .state import state
+    return _session_key(sess) in state().signed_out
 
 
 def login_required(f):
