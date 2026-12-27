@@ -8,6 +8,7 @@ import { usePlayer } from "../lib/player";
 import { useWaveform } from "../hooks/useWaveform";
 import { useTitle } from "../hooks/useTitle";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { Icon } from "../ui";
 
 interface DupGroup { tracks: { file_path: string }[] }
 
@@ -24,25 +25,25 @@ function baseName(p: string): string {
   return parts[parts.length - 1] || p;
 }
 function fmtDur(ms?: number | null): string {
-  if (!ms) return "—";
+  if (!ms) return "–";
   const s = Math.round(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 // Field rows shown in the comparison table. `get` returns the display string.
 const ROWS: { key: string; label: string; get: (t: Track) => string }[] = [
-  { key: "format", label: "Format", get: (t) => ext(t.file_path) || "—" },
-  { key: "bpm", label: "BPM", get: (t) => (t.bpm != null ? t.bpm.toFixed(1) : "—") },
-  { key: "confidence", label: "Confidence", get: (t) => (t.bpm_confidence != null ? t.bpm_confidence.toFixed(2) : "—") },
-  { key: "detector", label: "Detector", get: (t) => t.detector || "—" },
+  { key: "format", label: "Format", get: (t) => ext(t.file_path) || "–" },
+  { key: "bpm", label: "BPM", get: (t) => (t.bpm != null ? t.bpm.toFixed(1) : "–") },
+  { key: "confidence", label: "Confidence", get: (t) => (t.bpm_confidence != null ? t.bpm_confidence.toFixed(2) : "–") },
+  { key: "detector", label: "Detector", get: (t) => t.detector || "–" },
   { key: "duration", label: "Duration", get: (t) => fmtDur(t.duration_ms) },
-  { key: "title", label: "Title", get: (t) => t.title || "—" },
-  { key: "artist", label: "Artist", get: (t) => t.artist || "—" },
-  { key: "album", label: "Album", get: (t) => t.album || "—" },
-  { key: "album_artist", label: "Album artist", get: (t) => t.album_artist || "—" },
-  { key: "year", label: "Year", get: (t) => (t.year != null ? String(t.year) : "—") },
-  { key: "isrc", label: "ISRC", get: (t) => t.isrc || "—" },
-  { key: "status", label: "Status", get: (t) => t.status + (t.locked ? " · locked" : "") },
+  { key: "title", label: "Title", get: (t) => t.title || "–" },
+  { key: "artist", label: "Artist", get: (t) => t.artist || "–" },
+  { key: "album", label: "Album", get: (t) => t.album || "–" },
+  { key: "album_artist", label: "Album artist", get: (t) => t.album_artist || "–" },
+  { key: "year", label: "Year", get: (t) => (t.year != null ? String(t.year) : "–") },
+  { key: "isrc", label: "ISRC", get: (t) => t.isrc || "–" },
+  { key: "status", label: "Status", get: (t) => t.status + (t.locked ? ", locked" : "") },
 ];
 
 interface IsrcCandidate { source: string; isrc: string; title: string; artist: string; url: string }
@@ -94,17 +95,17 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
           src={coverSrc(track.file_path, 48)}
           alt=""
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }}
-          style={{ width: 48, height: 48, borderRadius: 6, objectFit: "cover", background: "var(--chip-bg)", flexShrink: 0 }}
+          style={{ width: 48, height: 48, borderRadius: "var(--radius-control)", objectFit: "cover", background: "var(--chip-bg)", flexShrink: 0 }}
         />
         <button
           className="btn btn-soft btn-sm"
           aria-label={active && playing ? "Pause" : "Play"}
           onClick={() => (active ? toggle() : preview({ path: track.file_path, title: track.title || baseName(track.file_path), artist: track.artist || undefined }))}
         >
-          {active && playing ? "❚❚" : "▶"}
+          <Icon name={active && playing ? "pause" : "play"} size={13} />
         </button>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontFamily: "var(--mono)", fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={track.file_path}>
+          <div style={{ fontSize: "var(--fs-xs)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={track.file_path}>
             {baseName(track.file_path)}
           </div>
           {suggested && <span className="chip chip--active" style={{ marginTop: 4, display: "inline-block" }}>suggested keep</span>}
@@ -122,7 +123,7 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
             if (window.confirm(
               `Move "${baseName(track.file_path)}" to trash?\n\n` +
               `Recoverable until you purge (Settings → Trash). On Navidrome's next scan ` +
-              `this file leaves the library — its favorites, playlist entries and play counts are lost.`))
+              `this file leaves the library. Its favorites, playlist entries and play counts are lost.`))
               onTrash(track.file_path);
           }}
         >
@@ -133,15 +134,15 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
 
       {/* ISRC edit + lookup */}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>ISRC</span>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>ISRC</span>
         <input
           value={isrc}
           onChange={(e) => setIsrc(e.target.value.toUpperCase())}
-          placeholder="—"
-          style={{ fontFamily: "var(--mono)", fontSize: 11, width: 130, padding: "4px 6px" }}
+          placeholder="–"
+          style={{ fontSize: "var(--fs-xs)", width: 130, padding: "4px 6px" }}
         />
         <button className="btn btn-soft btn-sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? "…" : save.isSuccess && !dirty ? "Saved ✓" : "Save"}
+          {save.isPending ? "…" : save.isSuccess && !dirty ? "Saved" : "Save"}
         </button>
         <button className="btn btn-ghost btn-sm" disabled={finding} onClick={find}>
           {finding ? "Finding…" : "Find ISRC"}
@@ -149,14 +150,14 @@ function ColumnHeader({ track, onTrash, onKeep, showKeep, busy, suggested }: { t
       </div>
 
       {cands != null && (
-        <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", fontSize: 11, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "8px 10px", fontSize: "var(--fs-xs)", display: "flex", flexDirection: "column", gap: 6 }}>
           {cands.length === 0 ? (
             <span style={{ color: "var(--muted)" }}>No ISRC found via Deezer or MusicBrainz.</span>
           ) : (
             cands.map((c) => (
               <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <span className="chip chip--neutral">{c.source}</span>
-                <button className="btn btn-bare btn-sm" style={{ fontFamily: "var(--mono)" }} onClick={() => { setIsrc(c.isrc); setCands(null); }} title="Use this ISRC">
+                <button className="btn btn-bare btn-sm"  onClick={() => { setIsrc(c.isrc); setCands(null); }} title="Use this ISRC">
                   {c.isrc}
                 </button>
                 <span style={{ color: "var(--muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.artist} – {c.title}</span>
@@ -210,7 +211,7 @@ export default function TrackCompare() {
     if (!window.confirm(
       `Keep this track and move the other ${others.length} to trash?\n\n` +
       `Recoverable until you purge (Settings → Trash). On Navidrome's next scan those files ` +
-      `leave the library — their favorites, playlist entries and play counts are lost. Locked tracks are skipped.`))
+      `leave the library. Their favorites, playlist entries and play counts are lost. Locked tracks are skipped.`))
       return;
     setKeeping(true);
     try {
@@ -242,14 +243,14 @@ export default function TrackCompare() {
   });
   const files = new Map((filesQ.data?.files ?? []).map((f) => [f.file_path, f]));
   const fileRow = (key: string, label: string, get: (f: CompareFile) => string) =>
-    ({ key, label, get: (t: Track) => { const f = files.get(t.file_path); return f ? get(f) : "—"; } });
+    ({ key, label, get: (t: Track) => { const f = files.get(t.file_path); return f ? get(f) : "–"; } });
   const rows = [
     ...ROWS,
-    fileRow("folder", "Folder", (f) => f.folder || "—"),
+    fileRow("folder", "Folder", (f) => f.folder || "–"),
     fileRow("size", "Size", (f) => `${(f.size / 1e6).toFixed(1)} MB`),
-    fileRow("bitrate", "Bitrate", (f) => (f.bitrate_kbps ? `${f.bitrate_kbps} kbps` : "—")),
+    fileRow("bitrate", "Bitrate", (f) => (f.bitrate_kbps ? `${f.bitrate_kbps} kbps` : "–")),
     fileRow("role", "Role", (f) => (f.role === "copy" ? "linked copy" : "song")),
-    fileRow("similarity", "Same audio", (f) => (f.similarity == null ? "—" : `${Math.round(f.similarity * 100)}%`)),
+    fileRow("similarity", "Same audio", (f) => (f.similarity == null ? "–" : `${Math.round(f.similarity * 100)}%`)),
   ];
 
   const loading = queries.some((q) => q.isLoading);
@@ -301,10 +302,10 @@ export default function TrackCompare() {
     <>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 14, marginBottom: 20, flexWrap: "wrap" }}>
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em", marginBottom: 4 }}>Compare tracks</h1>
-          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+          <h1 style={{ fontSize: "var(--fs-2xl)", fontWeight: 600, marginBottom: 4 }}>Compare tracks</h1>
+          <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Side-by-side metadata, BPM and waveform. Differing fields are highlighted.
-            {" "}<Link to="/duplicates" style={{ color: "var(--accent-2)" }}>← Back to duplicates</Link>
+            {" "}<Link to="/duplicates" style={{ color: "var(--accent-2)" }}>Back to duplicates</Link>
           </p>
         </div>
         {groupIdx >= 0 && (
@@ -312,25 +313,25 @@ export default function TrackCompare() {
             <div style={{ flex: 1 }} />
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
               {groups.length > 1 && (
-                <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Group <span style={{ color: "var(--text)" }}>{groupIdx + 1} / {groups.length}</span>
                 </span>
               )}
-              <button className="btn btn-ghost btn-sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} title="These aren't the same recording — stop flagging them">
+              <button className="btn btn-ghost btn-sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} title="These aren't the same recording. Stop flagging them">
                 Not a duplicate
               </button>
               {groups.length > 1 && (
                 <>
                   {prevGroup ? (
                     <Link to={compareHref(prevGroup.tracks.map((t) => t.file_path))} className="btn btn-ghost btn-sm">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,4 7,12 19,20" /><rect x="5" y="4" width="2" height="16" /></svg>
+                      <Icon name="prev" size={14} />
                       Prev
                     </Link>
                   ) : <button className="btn btn-ghost btn-sm" disabled>Prev</button>}
                   {nextGroup ? (
                     <Link to={compareHref(nextGroup.tracks.map((t) => t.file_path))} className="btn btn-primary btn-sm">
                       Next
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 17,12 5,20" /><rect x="17" y="4" width="2" height="16" /></svg>
+                      <Icon name="next" size={14} />
                     </Link>
                   ) : <button className="btn btn-primary btn-sm" disabled>Next</button>}
                 </>
@@ -371,8 +372,8 @@ export default function TrackCompare() {
                       background: differs.has(r.key) ? "var(--warn-bg)" : "transparent",
                     }}
                   >
-                    <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 500 }}>{r.label}</div>
-                    <div style={{ fontFamily: "var(--mono)", fontSize: 12, color: differs.has(r.key) ? "var(--warn-fg)" : "var(--text)", wordBreak: "break-word" }}>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", fontWeight: 500 }}>{r.label}</div>
+                    <div style={{ fontSize: "var(--fs-xs)", color: differs.has(r.key) ? "var(--warn-fg)" : "var(--text)", wordBreak: "break-word" }}>
                       {r.get(t)}
                     </div>
                   </div>
@@ -399,9 +400,9 @@ export default function TrackCompare() {
                   background: differs.has(r.key) ? "var(--warn-bg)" : "transparent",
                 }}
               >
-                <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 500 }}>{r.label}</div>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", fontWeight: 500 }}>{r.label}</div>
                 {tracks.map((t) => (
-                  <div key={t.file_path} style={{ fontFamily: "var(--mono)", fontSize: 12, color: differs.has(r.key) ? "var(--warn-fg)" : "var(--text)", wordBreak: "break-word" }}>
+                  <div key={t.file_path} style={{ fontSize: "var(--fs-xs)", color: differs.has(r.key) ? "var(--warn-fg)" : "var(--text)", wordBreak: "break-word" }}>
                     {r.get(t)}
                   </div>
                 ))}

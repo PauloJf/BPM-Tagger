@@ -65,23 +65,23 @@ function TrackRow({ t, note }: { t: DiffTrack; note?: string }) {
   const body = (
     <>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {t.title || "—"}
+        <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {t.title || "–"}
         </div>
-        <div style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {[t.artist, t.album].filter(Boolean).join(" · ") || "—"}
-          {note && <span style={{ color: "var(--accent-2)" }}> · {note}</span>}
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {[t.artist, t.album].filter(Boolean).join(", ") || "–"}
+          {note && <span style={{ color: "var(--accent-2)" }}>, {note}</span>}
         </div>
       </div>
-      <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         {t.bpm ? `${Math.round(t.bpm)} BPM` : ""}
       </span>
-      <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         {fmtDuration(t.duration_ms)}
       </span>
       {t.matched
-        ? <span className="chip chip--have">✓ in library</span>
-        : <span className="chip chip--missing">✗ not in library</span>}
+        ? <span className="chip chip--have">In library</span>
+        : <span className="chip chip--missing">Not in library</span>}
     </>
   );
   const style = { gridTemplateColumns: "1fr auto auto auto", gap: 10, alignItems: "center" as const };
@@ -98,9 +98,9 @@ function TrackRow({ t, note }: { t: DiffTrack; note?: string }) {
 export function DiffBuckets({ data }: { data: PlaylistDiffResponse }) {
   const [bucket, setBucket] = useState<BucketKey>("both");
   const tabs: Array<{ key: BucketKey; label: string }> = [
-    { key: "both", label: `In both · ${data.counts.both}` },
-    { key: "only_a", label: `Only in ${data.a.name} · ${data.counts.only_a}` },
-    { key: "only_b", label: `Only in ${data.b.name} · ${data.counts.only_b}` },
+    { key: "both", label: `In both: ${data.counts.both}` },
+    { key: "only_a", label: `Only in ${data.a.name}: ${data.counts.only_a}` },
+    { key: "only_b", label: `Only in ${data.b.name}: ${data.counts.only_b}` },
   ];
   const paths = data.paths[bucket];
   const rows: Array<{ key: number; track: DiffTrack; note?: string }> =
@@ -147,9 +147,9 @@ export function DiffBuckets({ data }: { data: PlaylistDiffResponse }) {
       </div>
 
       {rows.length > 0 && paths.length < rows.length && (
-        <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>
+        <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 10 }}>
           {rows.length - paths.length} of these {rows.length} aren't in your library, so
-          they can't be saved into a playlist — a local playlist holds files, not
+          they can't be saved into a playlist: a local playlist holds files, not
           source rows.
         </p>
       )}
@@ -182,7 +182,7 @@ export default function PlaylistDiff() {
               <Link to={`/playlist?id=${d.a.id}`} style={{ color: "var(--accent-2)" }}>{d.a.name}</Link>
               {" "}({d.a.count}) vs{" "}
               <Link to={`/playlist?id=${d.b.id}`} style={{ color: "var(--accent-2)" }}>{d.b.name}</Link>
-              {" "}({d.b.count}) — matched by file, ISRC, then artist + title
+              {" "}({d.b.count}), matched by file, ISRC, then artist + title
             </>
           : "Two playlists, side by side."}
         actions={<Link className="btn btn-bare btn-sm" to="/playlists">Playlists</Link>}
@@ -191,7 +191,7 @@ export default function PlaylistDiff() {
       {!a || !b ? (
         <p style={{ color: "var(--muted)" }}>Pick two playlists to compare from the Playlists page.</p>
       ) : err ? (
-        <p style={{ color: "var(--err-fg)", fontSize: 13 }}>{err}</p>
+        <p style={{ color: "var(--err-fg)", fontSize: "var(--fs-sm)" }}>{err}</p>
       ) : !d ? (
         <p style={{ color: "var(--muted)" }}>Comparing…</p>
       ) : (

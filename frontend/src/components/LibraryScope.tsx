@@ -1,22 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { Segmented } from "../ui";
 import LibraryRules, { choiceOf, type LibraryRule } from "./LibraryRules";
 
 /** "All music" (the pool) vs "My library" on the Library page. Members and the
  *  admin both have a library of their own; the pool is what the admin's tools
  *  and a member's browsing work on. */
 export function LibraryScopeSwitch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const opts: [string, string][] = [["", "All music"], ["mine", "My library"]];
   return (
-    <div className="segmented" role="radiogroup" aria-label="Which music">
-      {opts.map(([v, label]) => (
-        <button key={v || "all"} type="button" role="radio" aria-checked={value === v}
-          className={"segmented-btn" + (value === v ? " active" : "")} onClick={() => onChange(v)}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented label="Which music" kind="radio" value={value} onChange={onChange}
+      options={[{ value: "", label: "All music" }, { value: "mine", label: "My library" }]} />
   );
 }
 
@@ -34,11 +28,11 @@ export function MyLibraryBar({ canEditRules }: { canEditRules: boolean }) {
   return (
     <div className="lib-mine-bar">
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 13 }}>
+        <span style={{ fontSize: "var(--fs-sm)" }}>
           Your library holds <b>{CHOICE_TEXT[choice]}</b>
           {(s.added || s.removed) ? (
             <span style={{ color: "var(--muted)" }}>
-              {s.added ? ` · ${s.added} added` : ""}{s.removed ? ` · ${s.removed} removed` : ""}
+              {s.added ? `, ${s.added} added` : ""}{s.removed ? `, ${s.removed} removed` : ""}
             </span>
           ) : null}
           <span style={{ color: "var(--muted)" }}>. Use + / − on a track to add or remove it.</span>

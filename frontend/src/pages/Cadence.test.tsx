@@ -81,18 +81,18 @@ beforeEach(() => {
 });
 
 describe("Cadence — rows and run math", () => {
-  it("renders a row per runnable track with its native → folded × rate", () => {
+  it("renders a row per runnable track with its own BPM and how far it is stretched", () => {
     h.tracks = [track({ bpm: 80, run_bpm: 160, rate: 1.03 })];
     h.ready = { ...h.ready, count: 1 };
     const { container } = render(<Cadence />);
 
     expect(container.querySelectorAll(".pl-track-row")).toHaveLength(1);
-    expect(screen.getByText(/80 → 160 ×1\.03/)).toBeTruthy();
+    expect(screen.getByText("+3.0%").parentElement!.textContent).toBe("80 +3.0%");
   });
 
   it("says so when nothing is runnable at this cadence", () => {
     render(<Cadence />);
-    expect(screen.getByText(/Nothing runnable at 165 BPM/)).toBeTruthy();
+    expect(screen.getByText(/No songs fit 165 BPM/)).toBeTruthy();
     for (const name of [/^Play$/, /^Shuffle$/, /Add to queue/]) {
       expect(btn(name).disabled).toBe(true);
     }
@@ -162,7 +162,7 @@ describe("Cadence — target selection", () => {
 
   it("links into Run at the same target", () => {
     render(<Cadence />);
-    const link = screen.getByRole("link", { name: /Open in Run/ });
+    const link = screen.getByRole("link", { name: "Run at 165" });
     expect(link.getAttribute("href")).toBe("/run?bpm=165");
   });
 });

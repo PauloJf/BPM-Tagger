@@ -13,6 +13,7 @@ import QueueSimilar from "./QueueSimilar";
 import QueueList from "./QueueList";
 import { FontStepper, MaximizeButton, ResizeHandle, useDrawerFont } from "./DrawerControls";
 import { useResizableDrawer } from "../hooks/useResizableDrawer";
+import { Icon } from "../ui";
 
 export default function PlayerBar() {
   const { current, playing, error, buffering, bufferedPct, online, audioRef, toggle, stop,
@@ -76,12 +77,12 @@ export default function PlayerBar() {
         <div className={"player-queue" + (queueDrawer.maximized ? " maximized" : "")} data-drawer style={queueDrawer.style}>
           {!queueDrawer.small && <ResizeHandle onPointerDown={queueDrawer.startResize} />}
           <div className="player-queue-head">
-            <span>Queue · {orderedQueue.length}</span>
+            <span>Queue {orderedQueue.length}</span>
             <span style={{ display: "flex", gap: 4, alignItems: "center" }}>
               <FontStepper font={queueFont} onChange={setQueueFont} label="Queue text size" />
               <MaximizeButton maximized={queueDrawer.maximized} onToggle={queueDrawer.toggleMaximized} />
               <button className="btn btn-bare btn-sm" onClick={() => { stop(); setQueueOpen(false); }} title="Clear the queue">Clear</button>
-              <button className="btn btn-bare btn-sm" onClick={() => setQueueOpen(false)} aria-label="Close queue">✕</button>
+              <button type="button" className="icon-btn" onClick={() => setQueueOpen(false)} aria-label="Close queue"><Icon name="close" size={18} /></button>
             </span>
           </div>
           <QueueList fontClass={"queue-font-" + queueFont} />
@@ -89,19 +90,15 @@ export default function PlayerBar() {
       )}
       {hasQueue && (
         <button className="player-bar-ctl" onClick={prev} aria-label="Previous" title="Previous">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14h2V5H6zm3 7l11 7V5l-11 7z" /></svg>
+          <Icon name="prev" size={17} />
         </button>
       )}
       <button className="player-bar-play" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
-        {playing ? (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
-        ) : (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="6,4 20,12 6,20" /></svg>
-        )}
+        <Icon name={playing ? "pause" : "play"} size={18} />
       </button>
       {hasQueue && (
         <button className="player-bar-ctl" onClick={next} aria-label="Next" title="Next">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5v14h2V5h-2zM4 19l11-7L4 5v14z" /></svg>
+          <Icon name="next" size={17} />
         </button>
       )}
       <div className="player-bar-meta">
@@ -119,19 +116,17 @@ export default function PlayerBar() {
         )}
         {!online ? (
           <div className="player-bar-artist" style={{ color: "var(--warn-fg)", display: "flex", alignItems: "center", gap: 5 }}>
-            <span className="conn-dot conn-dot--off" /> Offline — waiting for connection…
+            <span className="conn-dot conn-dot--off" /> Offline, waiting for connection…
           </div>
         ) : error ? (
           <div className="player-bar-artist" style={{ color: "var(--err-fg)" }}>{error}</div>
         ) : buffering ? (
           <div className="player-bar-artist" style={{ color: "var(--warn-fg)", display: "flex", alignItems: "center", gap: 5 }}>
-            <svg className="spin" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" style={{ flexShrink: 0 }}>
-              <path d="M12 3a9 9 0 1 0 9 9" />
-            </svg>
-            Buffering{bufferedPct > 0 ? ` · ${bufferedPct}%` : "…"}
+            <Icon name="spinner" size={12} className="spin" />
+            Buffering{bufferedPct > 0 ? ` ${bufferedPct}%` : "…"}
           </div>
         ) : previewing ? (
-          <div className="player-bar-artist" style={{ color: "var(--accent-2)" }}>Preview · returns to queue</div>
+          <div className="player-bar-artist" style={{ color: "var(--accent-2)" }}>Preview, then back to the queue</div>
         ) : current.artist ? (
           isPreview ? (
             <span className="player-bar-artist">{current.artist}</span>
@@ -152,15 +147,13 @@ export default function PlayerBar() {
           to="/run"
           className="player-bar-bpm"
           style={{ textDecoration: "none", gap: 5 }}
-          title={`Tempo locked to ${tempoLock.target} BPM — open Run mode`}
+          title={`Tempo locked to ${tempoLock.target} BPM. Open Run`}
         >
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--accent-2)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-            <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
+          <Icon name="lock" size={14} />
           <BpmDisplay bpm={tempoLock.target} sizePx={17} dotPx={9} pulsing={playing} beatMs={Math.round(60000 / tempoLock.target)} />
         </Link>
       ) : bpm != null && (
-        <span className="player-bar-bpm" title={`${bpm.toFixed(1)} BPM — the dot pulses on the beat`}>
+        <span className="player-bar-bpm" title={`${bpm.toFixed(1)} BPM`}>
           <BpmDisplay bpm={bpm} sizePx={17} dotPx={9} pulsing={playing} beatMs={Math.round(60000 / bpm)} />
         </span>
       )}
@@ -168,14 +161,11 @@ export default function PlayerBar() {
         <button
           className={"player-bar-ctl player-bar-ctl--optional" + (similarOpen ? " active" : "")}
           onClick={() => { setSimilarOpen((o) => !o); setQueueOpen(false); setLyricsOpen(false); }}
-          title="Similar tracks — queue more like this"
+          title="Similar songs"
           aria-label="Show similar tracks"
           aria-expanded={similarOpen}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="2" />
-            <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14" />
-          </svg>
+          <Icon name="radio" size={17} />
         </button>
       )}
       <button
@@ -185,10 +175,7 @@ export default function PlayerBar() {
         aria-label="Show lyrics"
         aria-expanded={lyricsOpen}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
-        </svg>
+        <Icon name="lyrics" size={17} />
       </button>
       {hasQueue && (
         <button
@@ -198,10 +185,8 @@ export default function PlayerBar() {
           aria-label="Show queue"
           aria-expanded={queueOpen}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M4 6h11M4 12h11M4 18h7M17 14v6M17 20l3-2" />
-          </svg>
-          <span style={{ fontFamily: "var(--mono)", fontSize: 10, marginLeft: 2 }}>{orderPos + 1}/{orderedQueue.length}</span>
+          <Icon name="queue" size={17} />
+          <span style={{ fontSize: "var(--fs-2xs)", marginLeft: 2 }}>{orderPos + 1}/{orderedQueue.length}</span>
         </button>
       )}
       <span className="player-bar-time">{fmtTime(time)}</span>
@@ -236,9 +221,7 @@ export default function PlayerBar() {
         aria-pressed={shuffle}
         title={shuffle ? "Shuffle: on" : "Shuffle: off"}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-        </svg>
+        <Icon name="shuffle" size={17} />
       </button>
       <button
         className={"player-bar-ctl player-bar-ctl--optional" + (repeat !== "off" ? " active" : "")}
@@ -246,9 +229,7 @@ export default function PlayerBar() {
         aria-label={repeatTitle}
         title={repeatTitle}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 1l4 4-4 4" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><path d="M7 23l-4-4 4-4" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
-        </svg>
+        <Icon name="repeat" size={17} />
         {repeat === "one" && <span className="player-bar-ctl-badge">1</span>}
       </button>
       {mini.supported && (
@@ -259,10 +240,7 @@ export default function PlayerBar() {
           aria-label="Floating mini player"
           aria-pressed={mini.isOpen}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="18" height="14" rx="2" />
-            <rect x="11" y="9" width="8" height="6" rx="1" fill="currentColor" stroke="none" />
-          </svg>
+          <Icon name="popout" size={17} />
         </button>
       )}
       <Link
@@ -272,19 +250,15 @@ export default function PlayerBar() {
         title="Open the full player"
         aria-label="Open the full player (Listen)"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M7 14l5-5 5 5" /><path d="M4 20h16" />
-        </svg>
+        <Icon name="open" size={17} />
       </Link>
       <span className="player-bar-volume player-bar-ctl--optional" title={`Volume ${Math.round(volume * 100)}%`}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style={{ color: "var(--muted)", flexShrink: 0 }}>
-          <path d="M3 9v6h4l5 5V4L7 9H3z" />{volume > 0.05 && <path d="M16 8a5 5 0 0 1 0 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
-        </svg>
+        <Icon name={volume > 0.01 ? "volume" : "mute"} size={16} />
         <input type="range" min={0} max={1} step={0.01} value={volume}
                onChange={(e) => setVolume(+e.target.value)} aria-label="Volume" />
       </span>
       <button className="player-bar-close" onClick={stop} aria-label="Close player">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 1 L13 13 M13 1 L1 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <Icon name="close" size={16} />
       </button>
     </div>
   );

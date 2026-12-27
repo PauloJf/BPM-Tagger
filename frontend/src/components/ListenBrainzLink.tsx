@@ -90,10 +90,10 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
       {enabled && <div className="field-row">
         {fieldLabel("User token", "From listenbrainz.org → Settings → Select Profile → User token. Stored on the server and never shown again; leave the masked value to keep it.")}
         <input type="password" aria-label="ListenBrainz user token" value={token} onChange={(e) => setToken(e.target.value)}
-               autoComplete="off" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+               autoComplete="off" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
       </div>}
       {link?.last_error && (
-        <p data-testid="lb-last-error" style={{ fontSize: 12, color: "var(--err-fg)", margin: 0 }}>{link.last_error}</p>
+        <p data-testid="lb-last-error" style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)", margin: 0 }}>{link.last_error}</p>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void save()}>
@@ -106,7 +106,7 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
             Remove token
           </button>
         )}
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
       {enabled && <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
         {fieldLabel("Export past plays", "Send this account's plays recorded before ListenBrainz was turned on (or while it was unreachable). Save first. Safe to run again: a play is never sent twice.")}
@@ -116,8 +116,8 @@ export default function ListenBrainzLink({ owner, onChange }: { owner?: string; 
             {bf?.running ? "Exporting…" : "Export past plays"}
           </button>
           {link && (
-            <span style={{ fontSize: 12, color: bf?.error ? "var(--err-fg)" : "var(--muted)" }}>
-              {bf?.error ? bf.error : bf?.running ? `${bf.sent} of ${bf.total} sent…` : `${link.counts.sent} sent · ${waiting} waiting`}
+            <span style={{ fontSize: "var(--fs-xs)", color: bf?.error ? "var(--err-fg)" : "var(--muted)" }}>
+              {bf?.error ? bf.error : bf?.running ? `${bf.sent} of ${bf.total} sent…` : `${link.counts.sent} sent, ${waiting} waiting`}
             </span>
           )}
         </div>

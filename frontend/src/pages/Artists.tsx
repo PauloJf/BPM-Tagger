@@ -1,3 +1,4 @@
+import { Icon } from "../ui";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
 
 function initials(name: string): string {
   const words = name.split(/[\s+&]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
-  return words.slice(0, 2).map((w) => [...w][0].toUpperCase()).join("") || "♪";
+  return words.slice(0, 2).map((w) => [...w][0].toUpperCase()).join("") || "?";
 }
 
 /** One artist's tempo mix: 16 small bars, lit where the tempo window falls. */
@@ -136,7 +137,7 @@ export default function Artists() {
     <>
       <PageHeader
         title="Artists"
-        subtitle={<><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{all.length}</span> artists</>}
+        subtitle={<><span style={{ color: "var(--text)" }}>{all.length}</span> artists</>}
         tabs={<LibraryTabs />}
       />
 
@@ -178,10 +179,7 @@ export default function Artists() {
           </label>
           <div className="search-wrap">
             <span className="search-icon">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <circle cx="11" cy="11" r="6" />
-                <path d="M16 16 L21 21" />
-              </svg>
+              <Icon name="search" size={14} />
             </span>
             <input
               type="text"
@@ -202,7 +200,7 @@ export default function Artists() {
       ) : shown.length === 0 ? (
         <div className="card" style={{ color: "var(--muted)" }}>
           {all.length === 0
-            ? "No artists yet — tag metadata shows up here after a scan."
+            ? "No artists yet. Tag metadata shows up here after a scan."
             : onlyFitting && !filter.trim()
               ? "No artist has tracks at this tempo. Widen the range, include half / double time, or pick Any."
               : "No artists match."}
@@ -232,14 +230,14 @@ export default function Artists() {
                   <span className="artist-name-cell">
                     <span className="artist-name" title={a.name}>{a.name}</span>
                     <span className="artist-meta">
-                      {a.albums} album{a.albums === 1 ? "" : "s"} · {a.tracks} track{a.tracks === 1 ? "" : "s"}
+                      {a.albums} album{a.albums === 1 ? "" : "s"}, {a.tracks} track{a.tracks === 1 ? "" : "s"}
                     </span>
                   </span>
                   <TempoMix row={a} range={range} window={win} active={active} />
                   <span className="artist-fit">
                     {active && a.fit != null
                       ? <><b>{a.fit}</b><small> of {a.tracks}</small></>
-                      : <b className="artist-fit--muted">{a.avg_bpm != null ? a.avg_bpm : "—"}</b>}
+                      : <b className="artist-fit--muted">{a.avg_bpm != null ? a.avg_bpm : "–"}</b>}
                   </span>
                 </Link>
               );

@@ -103,9 +103,15 @@ def seek(page, seconds):
 
 
 def listen(page):
-    # The source picker's Shuffle, not the transport's icon of the same name.
+    # A queue left over from the shots before puts the source picker under the
+    # Queue tab. has_text picks its Shuffle, not the transport's icon-only one.
+    queue = page.get_by_role("button", name="Queue (")
+    if queue.count():
+        queue.first.click()
     page.locator("button", has_text="Shuffle").first.click()
     seek(page, 70)
+    if queue.count():
+        page.get_by_role("button", name="Playing", exact=True).click()
 
 
 def scroll_to(text: str):

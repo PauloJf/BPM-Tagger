@@ -6,6 +6,7 @@ import type { RelatedArtist, RelatedTrack } from "../lib/types";
 import { PreviewButton } from "./trackBits";
 import { GrabberRequestControl, useGrabberRequests, useGrabberStatus, useRequestFromGrabber, type GrabberRequestState, type GrabberStatus } from "../lib/grabber";
 import ArtistModal from "./ArtistModal";
+import { Icon } from "../ui";
 
 /** A single similar/related track row. Out-of-library tracks can be requested
  *  from Music Grabber (by exact Deezer id) when it is connected. */
@@ -19,9 +20,9 @@ function TrackRow({ t, grabber, state, onRequest, busy }: {
   return (
     <div className="pl-track-row" style={{ gridTemplateColumns: "1fr auto", gap: 8 }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
-        <div style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {t.artist}{t.album ? ` · ${t.album}` : ""}
+        <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {t.artist}{t.album ? `, ${t.album}` : ""}
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -33,9 +34,9 @@ function TrackRow({ t, grabber, state, onRequest, busy }: {
         )}
         {t.in_library ? (
           t.file_path ? (
-            <Link className="chip chip--have sugg-action" to={`/track?path=${encodeURIComponent(t.file_path)}`}>✓ in library</Link>
+            <Link className="chip chip--have sugg-action" to={`/track?path=${encodeURIComponent(t.file_path)}`}>In library</Link>
           ) : (
-            <span className="chip chip--have sugg-action">✓ in library</span>
+            <span className="chip chip--have sugg-action">In library</span>
           )
         ) : grabber?.configured && t.dz_track_id && onRequest ? (
           <GrabberRequestControl state={state} status={grabber} onRequest={onRequest} busy={busy} label={t.title} />
@@ -50,7 +51,7 @@ const fansFmt = new Intl.NumberFormat(undefined, { notation: "compact", maximumF
 /** One related-artist row: badge by library track_count, opens the artist modal. */
 export function ArtistRow({ a, onOpen }: { a: RelatedArtist; onOpen: () => void }) {
   const badge = a.track_count >= 3 ? (
-    <Link className="chip chip--have" to={`/artist?name=${encodeURIComponent(a.library_name || a.name)}`} onClick={(e) => e.stopPropagation()}>✓ {a.track_count} tracks</Link>
+    <Link className="chip chip--have" to={`/artist?name=${encodeURIComponent(a.library_name || a.name)}`} onClick={(e) => e.stopPropagation()}>{a.track_count} tracks</Link>
   ) : a.track_count > 0 ? (
     <Link className="chip chip--neutral" to={`/artist?name=${encodeURIComponent(a.library_name || a.name)}`} onClick={(e) => e.stopPropagation()}>
       {a.track_count} track{a.track_count === 1 ? "" : "s"}
@@ -67,12 +68,12 @@ export function ArtistRow({ a, onOpen }: { a: RelatedArtist; onOpen: () => void 
         {a.image_url ? (
           <img src={a.image_url} alt="" loading="lazy" className="art-thumb art-thumb--round" style={{ width: 36, height: 36, flexShrink: 0 }} />
         ) : (
-          <div className="art-thumb art-thumb--round" style={{ width: 36, height: 36, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden>♪</div>
+          <div className="art-thumb art-thumb--round" style={{ width: 36, height: 36, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden><Icon name="note" size={18} /></div>
         )}
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.name}>{a.name}</span>
+          <span style={{ display: "block", fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.name}>{a.name}</span>
           {a.fans != null && (
-            <span style={{ display: "block", fontSize: 11, color: "var(--muted)" }}>
+            <span style={{ display: "block", fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               {fansFmt.format(a.fans)} fan{a.fans === 1 ? "" : "s"} on Deezer
             </span>
           )}
@@ -125,11 +126,8 @@ export default function RelatedPanel({ artist }: { artist: string; context?: "ar
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span>Related · powered by Deezer</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-          style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
-          <path d="M9 6l6 6-6 6" />
-        </svg>
+        <span>Related, from Deezer</span>
+        <Icon name="chevron" size={14} style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s" }} />
       </button>
 
       {open && (
@@ -142,7 +140,7 @@ export default function RelatedPanel({ artist }: { artist: string; context?: "ar
             <>
               {artists.length > 0 && (
                 <div>
-                  <div style={{ fontSize: 11, fontFamily: "var(--mono)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)", marginBottom: 6 }}>Similar artists</div>
+                  <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 6 }}>Similar artists</div>
                   <div className="card" style={{ padding: 0 }}>
                     {artists.map((a) => (
                       <ArtistRow
@@ -156,7 +154,7 @@ export default function RelatedPanel({ artist }: { artist: string; context?: "ar
               )}
               {tracks.length > 0 && (
                 <div>
-                  <div style={{ fontSize: 11, fontFamily: "var(--mono)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)", marginBottom: 6 }}>Similar tracks</div>
+                  <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 6 }}>Similar tracks</div>
                   <div className="tracks-table">
                     {tracks.map((t) => (
                       <TrackRow key={t.dz_track_id} t={t} grabber={grabber} state={reqStates[`dz:${t.dz_track_id}`]}

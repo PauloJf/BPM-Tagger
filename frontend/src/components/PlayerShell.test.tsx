@@ -7,16 +7,9 @@ vi.mock("./LyricsPanel", () => ({
     <button data-testid="lyrics" onClick={onClose}>{path}</button>,
 }));
 
-import { ctlButtonStyle, GlowLayer, LyricsDrawer, QueueCard, TransportButtons, WaveformStrip } from "./PlayerShell";
+import { GlowLayer, LyricsDrawer, QueueCard, TransportButtons, WaveformStrip } from "./PlayerShell";
 
 beforeEach(() => cleanup());
-
-describe("ctlButtonStyle", () => {
-  it("is a round button of the given diameter", () => {
-    const s = ctlButtonStyle(54);
-    expect([s.width, s.height, s.borderRadius]).toEqual([54, 54, 999]);
-  });
-});
 
 describe("GlowLayer", () => {
   it("is portaled to <body>, behind the page, and takes its look from the glow", () => {
@@ -48,12 +41,12 @@ describe("WaveformStrip", () => {
     const { container } = render(<WaveformStrip canvasRef={{ current: null }} time={79} dur={209} />);
     expect(container.querySelector("canvas")).toBeTruthy();
     expect(screen.getByText("t79")).toBeTruthy();
-    expect(screen.getByText("-t130")).toBeTruthy();
+    expect(screen.getByText("−t130")).toBeTruthy();
   });
 
   it("never shows negative remaining time when the playhead is past the end", () => {
     render(<WaveformStrip canvasRef={{ current: null }} time={300} dur={209} />);
-    expect(screen.getByText("-t0")).toBeTruthy();
+    expect(screen.getByText("−t0")).toBeTruthy();
   });
 });
 

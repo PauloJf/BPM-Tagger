@@ -53,7 +53,7 @@ export default function MusicGrabberSettings() {
     setMsg({ text: "Testing…", ok: true });
     try {
       await api.post("/api/grabber/test", {});
-      setMsg({ text: "✓ Connected: the key works and can request tracks", ok: true });
+      setMsg({ text: "Connected: the key works and can request tracks", ok: true });
     } catch (err) {
       setMsg({ text: err instanceof ApiError ? err.message : "Test failed", ok: false });
     } finally {
@@ -74,17 +74,17 @@ export default function MusicGrabberSettings() {
         <div className="field-row">
           {label("Address", "How this server reaches Music Grabber, e.g. http://music-grabber:8099")}
           <input type="text" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://music-grabber:8099"
-            aria-label="Music Grabber address" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+            aria-label="Music Grabber address" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
         </div>
         <div className="field-row">
           {label("Public address", "Optional: the link people open (its Inbox, for example). Defaults to the address above.")}
           <input type="text" value={pub} onChange={(e) => setPub(e.target.value)} placeholder="https://grabber.example.com"
-            aria-label="Music Grabber public address" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+            aria-label="Music Grabber public address" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
         </div>
         <div className="field-row">
           {label("API key", "Create one in Music Grabber (Settings → API keys) with the “request” scope.")}
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="mgk_…"
-            aria-label="Music Grabber API key" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+            aria-label="Music Grabber API key" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
         </div>
         <div className="field-row">
           {label("Members can request", "Off: only you can ask Music Grabber for tracks.")}
@@ -94,7 +94,7 @@ export default function MusicGrabberSettings() {
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={test} title="Tests the saved settings">Test connection</button>
-        {msg && <span role="status" style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span role="status" style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
     </form>
   );

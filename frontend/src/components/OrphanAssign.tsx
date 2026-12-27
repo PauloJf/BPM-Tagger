@@ -44,13 +44,13 @@ export default function OrphanAssign({ total, fetchPaths, onDone }: {
 
   return (
     <div className="card" role="region" aria-label="Songs with no owner"
-      style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 14px", margin: "8px 0", fontSize: 13 }}>
+      style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 14px", margin: "8px 0", fontSize: "var(--fs-sm)" }}>
       <span style={{ flex: "1 1 260px", color: "var(--muted)" }}>
         {total === 1 ? "This song is" : `These ${total} songs are`} in no account's library.
         {accounts.length === 0 && " Create an account under Settings → People to give them to someone."}
       </span>
       {accounts.length > 0 && <>
-        <select aria-label="Account" value={owner} onChange={(e) => setOwner(e.target.value)} style={{ fontSize: 12 }}>
+        <select aria-label="Account" value={owner} onChange={(e) => setOwner(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
           <option value="">Choose an account…</option>
           {accounts.map((a) => <option key={a.owner} value={a.owner}>{a.username}</option>)}
         </select>
@@ -58,7 +58,7 @@ export default function OrphanAssign({ total, fetchPaths, onDone }: {
           {total > 5000 ? "Add the first 5000" : "Add all to their library"}
         </button>
       </>}
-      {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+      {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
     </div>
   );
 }

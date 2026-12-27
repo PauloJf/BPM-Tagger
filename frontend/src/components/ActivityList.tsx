@@ -12,9 +12,9 @@ export default function ActivityList({ items }: { items: ActivityItem[] }) {
         return (
           <div key={it.id} className="sidebar-activity-item" data-testid={`activity-${it.id}`}>
             <div className="sidebar-activity-head">
-              <span className="scan-dot pulsing" style={{ background: "var(--accent)", boxShadow: "0 0 0 3px var(--accent)33" }} />
+              <span className="scan-dot pulsing" data-tone="live" />
               <span className="sidebar-activity-label" title={it.label}>{it.label}</span>
-              {known && <span className="sidebar-scan-count">{it.done} / {it.total}</span>}
+              {known && <span className="sidebar-scan-count">{it.done} of {it.total}</span>}
             </div>
             {known && (
               <div className="sidebar-scan-track"><div className="sidebar-scan-fill" style={{ width: `${pct}%` }} /></div>

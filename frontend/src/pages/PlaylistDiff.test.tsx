@@ -59,9 +59,9 @@ beforeEach(cleanup);
 describe("PlaylistDiff — the three buckets", () => {
   it("labels each tab with its playlist name and count", () => {
     render(<DiffBuckets data={payload()} />);
-    expect(screen.getByText("In both · 2")).toBeTruthy();
-    expect(screen.getByText("Only in Morning · 1")).toBeTruthy();
-    expect(screen.getByText("Only in Evening · 2")).toBeTruthy();
+    expect(screen.getByText("In both: 2")).toBeTruthy();
+    expect(screen.getByText("Only in Morning: 1")).toBeTruthy();
+    expect(screen.getByText("Only in Evening: 2")).toBeTruthy();
   });
 
   it("opens on the shared bucket, showing the A side of each pair", () => {
@@ -79,7 +79,7 @@ describe("PlaylistDiff — the three buckets", () => {
 
   it("switches buckets on click", () => {
     render(<DiffBuckets data={payload()} />);
-    fireEvent.click(screen.getByText("Only in Evening · 2"));
+    fireEvent.click(screen.getByText("Only in Evening: 2"));
     expect(screen.getByText("Yours")).toBeTruthy();
     expect(screen.getByText("Wanted")).toBeTruthy();
     expect(screen.queryByText("Shared")).toBeNull();
@@ -87,14 +87,14 @@ describe("PlaylistDiff — the three buckets", () => {
 
   it("marks which rows are in the library", () => {
     render(<DiffBuckets data={payload()} />);
-    fireEvent.click(screen.getByText("Only in Evening · 2"));
-    expect(screen.getAllByText("✓ in library")).toHaveLength(1);
-    expect(screen.getAllByText("✗ not in library")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Only in Evening: 2"));
+    expect(screen.getAllByText("In library")).toHaveLength(1);
+    expect(screen.getAllByText("Not in library")).toHaveLength(1);
   });
 
   it("links a library-backed row to its track page and leaves an unmatched one plain", () => {
     const { container } = render(<DiffBuckets data={payload()} />);
-    fireEvent.click(screen.getByText("Only in Evening · 2"));
+    fireEvent.click(screen.getByText("Only in Evening: 2"));
     const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/track?path=%2Fmusic%2Fyours.mp3");
     expect(hrefs.filter((h) => h?.startsWith("/track"))).toHaveLength(1);
@@ -106,13 +106,13 @@ describe("PlaylistDiff — the three buckets", () => {
       .toBe("/music/song.mp3|/music/twin.mp3");
     expect(screen.getByText("Save as playlist… (2)")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Only in Morning · 1"));
+    fireEvent.click(screen.getByText("Only in Morning: 1"));
     expect(screen.getByTestId("save-as").getAttribute("data-paths")).toBe("/music/mine.mp3");
   });
 
   it("says how many of a bucket can't be saved, and offers no save at all when none can", () => {
     render(<DiffBuckets data={payload()} />);
-    fireEvent.click(screen.getByText("Only in Evening · 2"));
+    fireEvent.click(screen.getByText("Only in Evening: 2"));
     expect(screen.getByText(/1 of these 2 aren't in your library/)).toBeTruthy();
 
     cleanup();
@@ -121,7 +121,7 @@ describe("PlaylistDiff — the three buckets", () => {
       both: [], only_a: [],
       paths: { both: [], only_a: [], only_b: [] },
     })} />);
-    fireEvent.click(screen.getByText("Only in Evening · 1"));
+    fireEvent.click(screen.getByText("Only in Evening: 1"));
     expect(screen.queryByTestId("save-as")).toBeNull();
   });
 

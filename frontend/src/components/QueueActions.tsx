@@ -1,19 +1,8 @@
 import { useState } from "react";
 import { api } from "../lib/api";
+import { Icon } from "../ui";
 import { usePlayer, type PlayerTrack, type ListenSource } from "../lib/player";
 import type { ListenQueueResponse } from "../lib/types";
-
-const PlayIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ marginRight: 4 }}><polygon points="6,4 20,12 6,20" /></svg>
-);
-const ShuffleIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 4 }}>
-    <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-  </svg>
-);
-const AddIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-);
 
 /** Play / Shuffle / Add-to-queue action trio for a whole list of tracks — an
  *  artist's, an album's, a filtered library view's. Play and Shuffle REPLACE
@@ -21,8 +10,10 @@ const AddIcon = () => (
  *  (player.enqueueMany) without disturbing what's already playing — the one
  *  Playlist/Cadence pages already had that Artist/Album/Tracks didn't. */
 export function QueueActions({
-  tracks, getTracks, empty, label = "", disabledTitle, weightedSource,
+  tracks, getTracks, empty, label = "", disabledTitle, weightedSource, quiet,
 }: {
+  /** The page already has a main button; make Play an ordinary one. */
+  quiet?: boolean;
   /** The tracks to act on, when already loaded (Artist/Album/Playlist/Cadence). */
   tracks?: PlayerTrack[];
   /** Or fetch the full set lazily at click time — e.g. the Tracks page queues
@@ -89,28 +80,30 @@ export function QueueActions({
   return (
     <>
       <button
-        className="btn btn-primary btn-sm"
+        className={"btn btn-sm " + (quiet ? "btn-ghost" : "btn-primary")}
         disabled={disabled}
         title={disabled ? disabledTitle : undefined}
         onClick={() => run((list) => player.playQueue(list, 0, { shuffle: false }))}
       >
-        <PlayIcon />Play{label}
+        <Icon name="play" size={14} />Play{label}
       </button>
       <button
         className="btn btn-ghost btn-sm"
+        aria-label={`Shuffle${label}`}
         disabled={disabled}
         title={disabled ? disabledTitle : undefined}
         onClick={shuffle}
       >
-        <ShuffleIcon />Shuffle{label}
+        <Icon name="shuffle" size={15} /><span className="btn-label">Shuffle{label}</span>
       </button>
       <button
-        className="btn btn-bare btn-sm"
+        className="btn btn-ghost btn-sm"
+        aria-label="Add to queue"
         disabled={disabled}
         title={disabled ? disabledTitle : "Append to the current queue without replacing it"}
         onClick={() => run((list) => player.enqueueMany(list))}
       >
-        <AddIcon />Add to queue
+        <Icon name="queue" size={15} /><span className="btn-label">Add to queue</span>
       </button>
     </>
   );

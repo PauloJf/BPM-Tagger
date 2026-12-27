@@ -1,3 +1,4 @@
+import { Segmented } from "../../ui";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -63,7 +64,7 @@ export function RatingsCard() {
             How 1-5 star ratings weight the odds a track gets picked by Run, Listen shuffle/radio and
             similar. Ratings are per account; these weights are global. "New" means unrated and never
             played by that account. Dislikes are always excluded, and the Run stretch limit is still a
-            hard rule — this only weights what's already eligible.
+            hard rule. This only weights what's already eligible.
           </p>
         </div>
         <form onSubmit={(e) => {
@@ -83,9 +84,9 @@ export function RatingsCard() {
           <div className="field-row">
             {fieldLabel("Weights", "How much more (or less) likely a level is to be picked than an unrated track (1×). 0 means that level is picked only once nothing else is left.")}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-              {(["1★", "2★", "3★", "Unrated", "4★", "5★"] as const).map((lbl, i) => (
+              {(["1 star", "2 stars", "3 stars", "Unrated", "4 stars", "5 stars"] as const).map((lbl, i) => (
                 <div key={lbl} style={{ display: "flex", flexDirection: "column", gap: 4, width: 96 }}>
-                  <span style={{ fontSize: 11, color: "var(--muted)", textAlign: "center" }}>{lbl}</span>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", textAlign: "center" }}>{lbl}</span>
                   <input
                     type="number" min={0} max={100} step={0.1}
                     value={ratings.weights[i]}
@@ -96,7 +97,7 @@ export function RatingsCard() {
                       next[i] = v;
                       setRatingsCfg({ ...ratings, weights: next });
                     }}
-                    style={{ width: "100%", fontFamily: "var(--mono)", textAlign: "center" }}
+                    style={{ width: "100%", textAlign: "center" }}
                   />
                   <div className="slider-wrap">
                     <input
@@ -117,44 +118,37 @@ export function RatingsCard() {
           <div className="field-row">
             {fieldLabel("New songs", "Extra weight (multiplied onto the unrated weight) for tracks that account has never played and never rated.")}
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div className="segmented">
-                {[["Never", 0], ["Less", 0.5], ["Neutral", 1], ["More", 2], ["Much more", 4]].map(([lbl, v]) => (
-                  <button
-                    key={lbl as string}
-                    type="button"
-                    className={"segmented-btn" + (ratings.newFactor === v ? " active" : "")}
-                    onClick={() => setRatingsCfg({ ...ratings, newFactor: v as number })}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label="New songs" value={String(ratings.newFactor)}
+                onChange={(v) => setRatingsCfg({ ...ratings, newFactor: Number(v) })}
+                options={[["Never", 0], ["Less", 0.5], ["Neutral", 1], ["More", 2], ["Much more", 4]].map(([l, v]) => ({ value: String(v), label: l }))}
+              />
               <input
                 type="number" min={0} max={20} step={0.1}
                 value={ratings.newFactor}
                 aria-label="Custom new-songs weight"
                 onChange={(e) => setRatingsCfg({ ...ratings, newFactor: Math.max(0, Number(e.target.value) || 0) })}
-                style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }}
+                style={{ width: 78, textAlign: "center" }}
               />
             </div>
           </div>
           {ratingsPreview && (
             <div className="field-row">
-              {fieldLabel("Expected share of picks", "A live preview under the values above (not yet saved) — the share each level would get, and how many tracks currently sit at that level.")}
+              {fieldLabel("Expected share of picks", "A live preview under the values above (not yet saved). The share each level would get, and how many tracks currently sit at that level.")}
               <div style={{ display: "flex", flexDirection: "column", gap: 4, maxWidth: 420 }}>
                 {(["5", "4", "3", "2", "1", "unrated", "new"] as const).map((k) => {
                   const share = ratingsPreview.share[k] ?? 0;
                   const count = ratingsPreview.counts[k] ?? 0;
                   return (
                     <div key={k} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ width: 52, fontSize: 11, color: "var(--muted)", textTransform: "capitalize" }}>
-                        {k === "unrated" ? "Unrated" : k === "new" ? "New" : `${k}★`}
+                      <span style={{ width: 52, fontSize: "var(--fs-xs)", color: "var(--muted)", textTransform: "capitalize" }}>
+                        {k === "unrated" ? "Unrated" : k === "new" ? "New" : k === "1" ? "1 star" : `${k} stars`}
                       </span>
-                      <div style={{ flex: 1, height: 8, background: "var(--border)", borderRadius: 6, overflow: "hidden" }}>
+                      <div style={{ flex: 1, height: 8, background: "var(--border)", borderRadius: "var(--radius-control)", overflow: "hidden" }}>
                         <div style={{ width: `${Math.round(share * 100)}%`, height: "100%", background: "var(--accent)" }} />
                       </div>
-                      <span style={{ width: 84, textAlign: "right", fontSize: 11, fontFamily: "var(--mono)" }}>
-                        {(share * 100).toFixed(1)}% · {count}
+                      <span style={{ width: 84, textAlign: "right", fontSize: "var(--fs-xs)" }}>
+                        {(share * 100).toFixed(1)}%, {count}
                       </span>
                     </div>
                   );
@@ -164,7 +158,7 @@ export function RatingsCard() {
           )}
           </>}
           <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <SaveButton state={ratingsSaved} label="Save Ratings Settings" />
+            <SaveButton state={ratingsSaved} label="Save ratings settings" />
             <button
               type="button" className="btn btn-ghost btn-sm"
               onClick={() => setRatingsCfg(RATING_DEFAULTS)}
@@ -231,8 +225,8 @@ export function PlaybackCard() {
           <div className="field-row">
             {fieldLabel("Buffer before play", "Seconds of audio to buffer before starting playback. Set to 0 to play immediately. Increase if you hear stuttering on slow storage (NAS).")}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <input type="number" min={0} max={30} step={0.5} value={playback} onChange={(e) => setPlayback(+e.target.value)} style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
-              <span style={{ color: "var(--muted)", fontSize: 13 }}>s</span>
+              <input type="number" min={0} max={30} step={0.5} value={playback} onChange={(e) => setPlayback(+e.target.value)} style={{ width: 78, textAlign: "center" }} />
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>s</span>
             </div>
           </div>
           <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -245,9 +239,9 @@ export function PlaybackCard() {
               <input
                 type="number" min={-30} max={-5} step={0.5} value={loud.target}
                 onChange={(e) => setLoud({ ...loud, target: Math.max(-30, Math.min(-5, +e.target.value)) })}
-                style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }}
+                style={{ width: 78, textAlign: "center" }}
               />
-              <span style={{ color: "var(--muted)", fontSize: 13 }}>LUFS</span>
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>LUFS</span>
             </div>
           </div>}
           <div className="field-row">
@@ -255,12 +249,12 @@ export function PlaybackCard() {
             <Toggle on={loud.measure} onChange={(v) => setLoud({ ...loud, measure: v })} label="Measure loudness" />
           </div>
           <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-            {fieldLabel("Preload ahead", "How many upcoming queue tracks the player downloads in full while playing, so short network drops don't stop the music. 0 turns the look-ahead off. Preloading needs HTTPS (or localhost) — over plain HTTP the player just streams.")}
+            {fieldLabel("Preload ahead", "How many upcoming queue tracks the player downloads in full while playing, so short network drops don't stop the music. 0 turns the look-ahead off. Preloading needs HTTPS (or localhost). Over plain HTTP the player just streams.")}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <input type="number" min={0} max={20} step={1} value={preload.ahead}
                      onChange={(e) => setPreload({ ...preload, ahead: Math.max(0, Math.min(20, Math.round(+e.target.value))) })}
-                     style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
-              <span style={{ color: "var(--muted)", fontSize: 13 }}>tracks</span>
+                     style={{ width: 78, textAlign: "center" }} />
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>tracks</span>
             </div>
           </div>
           <div className="field-row">
@@ -268,16 +262,16 @@ export function PlaybackCard() {
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <input type="number" min={50} max={5000} step={50} value={preload.cacheMb}
                      onChange={(e) => setPreload({ ...preload, cacheMb: Math.max(50, Math.min(5000, Math.round(+e.target.value))) })}
-                     style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
-              <span style={{ color: "var(--muted)", fontSize: 13 }}>MB</span>
+                     style={{ width: 78, textAlign: "center" }} />
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>MB</span>
             </div>
           </div>
           {offlineSupported() && (
             <div className="field-row">
-              {fieldLabel("This device's cache", "What's currently stored on this device. The cache is per-device — clearing it here doesn't touch your other devices.")}
+              {fieldLabel("This device's cache", "What's currently stored on this device. The cache is per-device. Clearing it here doesn't touch your other devices.")}
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                  {offlineUse.tracks} track{offlineUse.tracks === 1 ? "" : "s"} · {fmtBytes(offlineUse.bytes)}
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                  {offlineUse.tracks} track{offlineUse.tracks === 1 ? "" : "s"}, {fmtBytes(offlineUse.bytes)}
                 </span>
                 <button className="btn btn-ghost btn-sm" type="button"
                         disabled={offlineUse.tracks === 0}
@@ -288,13 +282,13 @@ export function PlaybackCard() {
             </div>
           )}
           <div style={{ marginTop: 14 }}>
-            <SaveButton state={playSaved} label="Save Playback Settings" />
+            <SaveButton state={playSaved} label="Save playback settings" />
           </div>
         </form>
         <div style={{ borderTop: "1px solid var(--border)", marginTop: 16, paddingTop: 14 }}>
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10, lineHeight: 1.5, maxWidth: 500 }}>
+          <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 10, lineHeight: 1.5, maxWidth: 500 }}>
             Tracks scanned before levelling existed have no measurement yet. This measures them
-            in the background — one file at a time, so it won't starve a running scan. Existing
+            in the background. One file at a time, so it won't starve a running scan. Existing
             ReplayGain tags are reused where present.
           </p>
           {(() => {
@@ -309,12 +303,12 @@ export function PlaybackCard() {
                   <button className="btn btn-ghost btn-sm" type="button" onClick={cancelLoudnessFill}>Cancel</button>
                 )}
                 {f && (f.running || f.total > 0) && (
-                  <span style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)" }}>
-                    {f.done}/{f.total} done · {f.measured} measured · {f.tagged} from tags · {f.failed} failed
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                    {f.done}/{f.total} done, {f.measured} measured, {f.tagged} from tags, {f.failed} failed
                   </span>
                 )}
                 {f && !f.running && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                     {f.remaining === 0 ? "Every track is measured." : `${f.remaining} track${f.remaining === 1 ? "" : "s"} still unmeasured.`}
                   </span>
                 )}
@@ -364,7 +358,7 @@ export function RunCard() {
         <div className="settings-card-header">
           <h2>Run Mode</h2>
           <p>
-            Tempo-locked playback for cadence running — configure the <code>/run</code> page's presets
+            Tempo-locked playback for cadence running. Configure the <code>/run</code> page's presets
             and how the queue is matched. Which tracks get picked (ratings, new-song weight) now lives
             in <a href="#sec-ratings">Ratings &amp; picking</a> below.
           </p>
@@ -380,16 +374,16 @@ export function RunCard() {
           }, setRunSaved);
         }}>
           <div className="field-row">
-            {fieldLabel("BPM presets", "Four named one-tap cadence targets shown on the Run page — e.g. your warmup, easy, steady and tempo cadences.")}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {fieldLabel("BPM presets", "Four named one-tap cadence targets shown on the Run page, such as your warmup, easy, steady and tempo cadences.")}
+            <div className="preset-fields">
               {run.presets.map((p, i) => (
                 <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <input type="text" maxLength={20} value={p.name} placeholder="Name" aria-label={`Preset ${i + 1} name`}
                          onChange={(e) => setRun({ ...run, presets: run.presets.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })}
-                         style={{ width: 86, fontSize: 12, textAlign: "center" }} />
+                         style={{ width: "100%", textAlign: "center" }} />
                   <input type="number" min={30} max={300} step={1} value={p.bpm} aria-label={`Preset ${i + 1} BPM`}
                          onChange={(e) => setRun({ ...run, presets: run.presets.map((x, j) => (j === i ? { ...x, bpm: +e.target.value } : x)) })}
-                         style={{ width: 86, fontFamily: "var(--mono)", textAlign: "center" }} />
+                         style={{ width: "100%", textAlign: "center" }} />
                 </div>
               ))}
             </div>
@@ -402,25 +396,25 @@ export function RunCard() {
             {fieldLabel("Queue size", "How many tracks a run queue preloads.")}
             <input type="number" min={1} max={200} step={1} value={run.queueSize}
                    onChange={(e) => setRun({ ...run, queueSize: +e.target.value })}
-                   style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
+                   style={{ width: 78, textAlign: "center" }} />
           </div>
           <div className="field-row">
-            {fieldLabel("Prepare offline size", "How many tracks a per-preset Prepare-offline download grabs on the Run page — enough cadence-matched music to cross the places where the network dies.")}
+            {fieldLabel("Save for offline size", "How many tracks a per-preset Save for offline download grabs on the Run page, enough cadence-matched music to cross the places where the network dies.")}
             <input type="number" min={1} max={50} step={1} value={run.preloadTracks}
                    onChange={(e) => setRun({ ...run, preloadTracks: +e.target.value })}
-                   style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
+                   style={{ width: 78, textAlign: "center" }} />
           </div>
           <div className="field-row">
             {fieldLabel("Max stretch", "How far (in %) a track may be sped up or slowed down to reach your cadence. Tracks that can't get there within this limit aren't queued. Browser time-stretching starts to sound artificial past ~15%.")}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <input type="number" min={1} max={50} step={1} value={run.stretchLimit}
                      onChange={(e) => setRun({ ...run, stretchLimit: +e.target.value })}
-                     style={{ width: 78, fontFamily: "var(--mono)", textAlign: "center" }} />
-              <span style={{ color: "var(--muted)", fontSize: 13 }}>%</span>
+                     style={{ width: 78, textAlign: "center" }} />
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>%</span>
             </div>
           </div>
           <div style={{ marginTop: 14 }}>
-            <SaveButton state={runSaved} label="Save Run Settings" />
+            <SaveButton state={runSaved} label="Save run settings" />
           </div>
         </form>
       </div>

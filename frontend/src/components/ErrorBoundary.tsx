@@ -33,8 +33,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <div style={{ minHeight: this.props.resetKey === undefined ? "100dvh" : "60vh", display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "var(--text)" }}>
         <div style={{ maxWidth: 420 }}>
-          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Something went wrong</div>
-          <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
+          <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600, marginBottom: 8 }}>Something went wrong</div>
+          <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5, marginBottom: 16 }}>
             The page hit an unexpected error. Reloading usually clears it. If it keeps
             happening, note what you were doing and report it.
           </p>

@@ -18,6 +18,7 @@ import PlaylistSplit from "../components/PlaylistSplit";
 import { ArtPlaceholder, ArtToggle, Cover, PlaylistCover, RemoteCover, useArtwork } from "../components/Artwork";
 import { ImagePicker } from "../components/ImagePicker";
 import { apiUpload } from "../lib/api";
+import { Icon } from "../ui";
 
 /** The rows of a playlist that can actually be played: matched to a local file.
  *  Everything a PlayerTrack needs already rides along on a 'have' row — including
@@ -126,9 +127,9 @@ export function countDupClusters(tracks: PlaylistTrack[]): number {
 }
 
 function StatusChip({ s }: { s: string }) {
-  if (s === "have") return <span className="chip chip--have">✓ have</span>;
-  if (s === "removed") return <span className="chip chip--removed">− removed</span>;
-  return <span className="chip chip--missing">✗ missing</span>;
+  if (s === "have") return null;   // the usual case needs no label
+  if (s === "removed") return <span className="chip chip--neutral">Removed</span>;
+  return <span className="chip chip--missing">Missing</span>;
 }
 
 /** Milliseconds → "m:ss" (blank when unknown). */
@@ -139,9 +140,7 @@ function fmtDur(ms: number | null | undefined): string {
 }
 
 const PencilIcon = ({ size = 12 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-  </svg>
+  <Icon name="pencil" size={size} />
 );
 
 /** Click-to-edit text field: a pencil beside the read-only rendering swaps in an
@@ -187,7 +186,7 @@ function InlineEdit({ value, noun, maxLength, multiline, saving, onSave, childre
         maxLength={maxLength}
         aria-label={`Playlist ${noun}`}
         rows={multiline ? 2 : undefined}
-        style={{ fontSize: 13, minWidth: 220, ...(multiline ? { resize: "vertical" as const } : {}) }}
+        style={{ fontSize: "var(--fs-sm)", minWidth: 220, ...(multiline ? { resize: "vertical" as const } : {}) }}
         onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value)}
         onKeyDown={(e: React.KeyboardEvent) => {
           // Enter saves a single-line field; a textarea keeps Enter for newlines.
@@ -370,10 +369,8 @@ export default function PlaylistDetail() {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 18, flexWrap: "wrap" }}>
-        <Link to="/playlists" className="btn btn-bare btn-sm" style={{ paddingLeft: 0 }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M19 12 H5 M11 6 L5 12 L11 18" />
-          </svg>
+        <Link to="/playlists" className="back-link">
+          <Icon name="back" size={14} />
           Playlists
         </Link>
         <div style={{ flex: 1 }} />
@@ -384,7 +381,7 @@ export default function PlaylistDetail() {
             heading="Copy have-tracks to…"
             label="Add all to playlist…"
             title="Copy this playlist's library tracks into a local playlist"
-            className="btn btn-soft btn-sm"
+            className="btn btn-ghost btn-sm"
             iconSize={13}
           />
         )}
@@ -405,7 +402,7 @@ export default function PlaylistDetail() {
           </button>
         )}
         {grabber?.can_request && unrequested.length > 0 && (
-          <button className="btn btn-soft btn-sm" disabled={requestM.isPending}
+          <button className="btn btn-ghost btn-sm" disabled={requestM.isPending}
             title="Ask Music Grabber to fetch the missing tracks (at most 100 at a time)"
             onClick={() => requestM.mutate({ playlist_track_ids: unrequested.slice(0, 100) })}>
             {requestM.isPending ? "Requesting…" : `Request ${Math.min(unrequested.length, 100)} missing`}
@@ -426,14 +423,14 @@ export default function PlaylistDetail() {
             <img src={pl.image_url} alt="" className="pl-cover" style={{ width: 72, height: 72 }} referrerPolicy="no-referrer" />
           ) : null}
           {canSetCover && (
-            <button className="btn btn-bare btn-sm" style={{ fontSize: 11, padding: "2px 4px", color: "var(--muted)" }}
+            <button className="btn btn-bare btn-sm" style={{ fontSize: "var(--fs-xs)", padding: "2px 4px", color: "var(--muted)" }}
               onClick={() => setPickerOpen(true)}>
               Set cover…
             </button>
           )}
         </div>
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em", marginBottom: 8 }}>
+          <h1 style={{ fontSize: "var(--fs-2xl)", fontWeight: 600, marginBottom: 8 }}>
             {/* Renaming is Local-only — a synced playlist's name is rewritten by
                 its next sync, so the API refuses it and the control stays hidden. */}
             {canRename ? (
@@ -450,7 +447,7 @@ export default function PlaylistDetail() {
           </h1>
           {/* Description works on every source (sync never touches the column). */}
           {(canEditDescription || description) && (
-            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8, maxWidth: 620, whiteSpace: "pre-wrap" }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 8, maxWidth: 620, whiteSpace: "pre-wrap" }}>
               {canEditDescription ? (
                 <InlineEdit
                   value={description}
@@ -469,18 +466,17 @@ export default function PlaylistDetail() {
           )}
           {pl && (
             <div className="pl-chips">
-              <span className="chip chip--have">✓ {pl.have_count} have</span>
-              {pl.missing_count > 0 && <span className="chip chip--missing">✗ {pl.missing_count} missing</span>}
-              {pl.removed_count > 0 && <span className="chip chip--removed">− {pl.removed_count} removed</span>}
+              <span className="chip chip--neutral">{pl.track_count} {pl.track_count === 1 ? "track" : "tracks"}</span>
+              {pl.missing_count > 0 && <span className="chip chip--missing">{pl.missing_count} missing</span>}
+              {pl.removed_count > 0 && <span className="chip chip--neutral">{pl.removed_count} removed</span>}
               {grabMsg && (
                 <span className="chip chip--neutral" role="status" style={{ textTransform: "none", color: grabMsg.ok ? undefined : "var(--err-fg)" }}>
                   {grabMsg.text}
                 </span>
               )}
-              <span className="chip chip--neutral">{pl.track_count} total</span>
               <span className="chip chip--neutral" style={{ textTransform: "none" }}>
                 {pl.source === "smart"
-                  ? <>smart playlist · <Link to={`/tracks?${ruleToSearch(pl.rule)}`}>its Library filter</Link></>
+                  ? <>smart playlist, <Link to={`/tracks?${ruleToSearch(pl.rule)}`}>its Library filter</Link></>
                   : isLocal ? "local playlist" : syncedLabel(pl.last_synced_at)}
               </span>
             </div>
@@ -501,36 +497,37 @@ export default function PlaylistDetail() {
             </button>
           ))}
         </div>
-        <div style={{ flex: 1 }} />
+        <div className="pl-list-tools">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search this playlist…"
           aria-label="Search this playlist"
-          style={{ fontSize: 12, minWidth: 170 }}
+          style={{ fontSize: "var(--fs-sm)" }}
         />
         <select
           value={sortKey}
           onChange={(e) => setSortKey(e.target.value as SortKey)}
           aria-label="Sort tracks"
-          style={{ fontSize: 12 }}
+          style={{ fontSize: "var(--fs-xs)" }}
         >
           {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
         <ArtToggle show={showArt} onToggle={toggleArt} />
+        </div>
       </div>
 
       {dupClusters > 0 && (
         <div
           className="card"
-          style={{ marginBottom: 12, padding: "8px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12 }}
+          style={{ marginBottom: 12, padding: "8px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: "var(--fs-xs)" }}
         >
           <span title={isLocal
-            ? "Two rows point at the same library file (or share an ISRC). Remove the extras with the ✕ on the row."
+            ? "Two rows point at the same library file (or share an ISRC). Remove the extras with the cross on the row."
             : "Two rows point at the same library file (or share an ISRC). This playlist's membership belongs to its source, so fix it there."}>
-            ⧉ {dupClusters} duplicate{dupClusters === 1 ? "" : "s"} in this playlist
-            {!isLocal && <span style={{ color: "var(--muted)" }}> — the source owns this playlist's membership</span>}
+            {dupClusters} duplicate{dupClusters === 1 ? "" : "s"} in this playlist
+            {!isLocal && <span style={{ color: "var(--muted)" }}>. The source decides what is in this playlist.</span>}
           </span>
           <div style={{ flex: 1 }} />
           <button className="btn btn-ghost btn-sm" aria-pressed={dupsOnly} onClick={() => setDupsOnly((v) => !v)}>
@@ -548,7 +545,7 @@ export default function PlaylistDetail() {
               // Distinguish "this playlist is empty" from "your search hid
               // everything" — otherwise a typo reads as a missing playlist.
               : allTracks.length > 0 ? "No tracks match your search."
-              : isLocal ? "No tracks yet — add tracks from a track page or the library “add to playlist” button."
+              : isLocal ? "No tracks yet. Add tracks from a track page or the library “add to playlist” button."
               : "No tracks."}
           </div>
         ) : (
@@ -563,7 +560,6 @@ export default function PlaylistDetail() {
             const dur = fmtDur(trackDuration(t));
             const plays = inLib ? (t.local_play_count ?? 0) : 0;
             const meta = [
-              inLib && t.local_bpm != null ? `${Math.round(t.local_bpm)} BPM` : "",
               dur,
               plays > 0 ? `${plays} play${plays === 1 ? "" : "s"}` : "",
             ].filter(Boolean);
@@ -581,9 +577,9 @@ export default function PlaylistDetail() {
                 onDrop={canReorder ? (e) => { e.preventDefault(); if (dragIdx !== null) moveRow(dragIdx, i); setDragIdx(null); setDragOverIdx(null); } : undefined}
                 onDragEnd={canReorder ? () => { setDragIdx(null); setDragOverIdx(null); } : undefined}
               >
-                <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)", display: "flex", alignItems: "center", gap: 4 }}>
-                  {canReorder && <span className="player-queue-grip" aria-hidden title="Drag to reorder">⠿</span>}
-                  {String(t.position + 1).padStart(2, "0")}
+                <span className="pl-track-pos">
+                  {canReorder && <span className="player-queue-grip" aria-hidden title="Drag to reorder"><Icon name="grip" size={16} /></span>}
+                  {t.position + 1}
                 </span>
                 {/* A matched row shows the real file's embedded art; an unmatched
                     one falls back to whatever the source gave us, then to ♪ — so
@@ -594,95 +590,86 @@ export default function PlaylistDetail() {
                     : <ArtPlaceholder size={38} />
                 )}
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 6 }}>
+                  <div className="pl-track-title">
                     {inLib ? (
-                      <Link data-testid="pl-title" to={`/track?path=${encodeURIComponent(t.matched_file_path!)}`} style={{ color: "inherit", textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis" }} title="Open the track page">
+                      <Link data-testid="pl-title" to={`/track?path=${encodeURIComponent(t.matched_file_path!)}`} title="Open the track page">
                         {t.title}
                       </Link>
                     ) : (
-                      <span data-testid="pl-title" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t.title}</span>
+                      <span data-testid="pl-title">{t.title}</span>
                     )}
-                    {!!t.is_new && !t.removed_at && <span className="chip chip--new" title="Added since you last viewed">✦ new</span>}
+                    {!!t.is_new && !t.removed_at && <span className="chip chip--new" title="Added since you last viewed">new</span>}
                     {dupIds.has(t.id) && (
-                      <span className="chip chip--neutral" title="Another row in this playlist points at the same track">⧉ dup</span>
+                      <span className="chip chip--neutral" title="Another row in this playlist points at the same track">duplicate</span>
                     )}
                   </div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div className="pl-track-sub">
                     {inLib ? (
                       <>
                         <ArtistLinks artist={artist} linkStyle={{ color: "inherit", textDecoration: "none" }} />
-                        {album && <> · <Link to={`/album?album=${encodeURIComponent(album)}&album_artist=${encodeURIComponent(albumArtist)}`} style={{ color: "inherit", textDecoration: "none" }}>{album}</Link></>}
+                        {album && <>, <Link to={`/album?album=${encodeURIComponent(album)}&album_artist=${encodeURIComponent(albumArtist)}`} style={{ color: "inherit", textDecoration: "none" }}>{album}</Link></>}
                       </>
                     ) : (
-                      <>{t.artist}{t.album ? ` · ${t.album}` : ""}</>
+                      <>{t.artist}{t.album ? `, ${t.album}` : ""}</>
                     )}
                   </div>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
+                <div className="pl-track-end">
                   <StatusChip s={t.derived_status} />
                   {grabberOn && t.derived_status === "missing" && (
                     <GrabberRequestControl state={reqStates[`pt:${t.id}`]} status={grabber} label={label}
                       busy={requestM.isPending} onRequest={() => requestM.mutate({ playlist_track_ids: [t.id] })} />
                   )}
-                  {/* BPM · length · plays, in the row's existing quiet metadata
+                  {/* Length and plays, in the row's existing quiet metadata
                       line. Plays only on a matched row (the count is the library
                       track's) and only once it's non-zero, so an unplayed library
                       doesn't grow a column of "0 plays". */}
-                  {meta.length > 0 && (
-                    <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>
-                      {meta.join(" · ")}
-                    </span>
-                  )}
+                  {meta.length > 0 && <span className="pl-track-meta">{meta.join(", ")}</span>}
+                  {inLib && t.local_bpm != null && <span className="bpm-figure" title={`${Math.round(t.local_bpm)} BPM`}>{Math.round(t.local_bpm)}</span>}
+                </div>
                   {((role === "admin" && (inLib || isLocal)) || (canEdit && isLocal)) && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+                    <div className="pl-track-actions">
                       {/* Touch and keyboard equivalent of the drag handle — HTML5
                           drag doesn't exist on a phone, and this is the testable
                           path (both compute the same full-order payload). */}
                       {canReorder && (
                         <>
                           <button
-                            className="btn btn-bare btn-sm"
-                            style={{ padding: "2px 4px", color: "var(--muted)" }}
+                            className="icon-btn"
                             disabled={i === 0 || reorder.isPending}
                             aria-label={`Move ${label} up`}
                             title="Move up"
                             onClick={() => moveRow(i, i - 1)}
-                          >↑</button>
+                          ><Icon name="up" size={15} /></button>
                           <button
-                            className="btn btn-bare btn-sm"
-                            style={{ padding: "2px 4px", color: "var(--muted)" }}
+                            className="icon-btn"
                             disabled={i === tracks.length - 1 || reorder.isPending}
                             aria-label={`Move ${label} down`}
                             title="Move down"
                             onClick={() => moveRow(i, i + 1)}
-                          >↓</button>
+                          ><Icon name="down" size={15} /></button>
                         </>
                       )}
                       {inLib && (
                         <AddToPlaylistMenu
                           path={t.matched_file_path!}
-                          className="btn btn-bare btn-sm"
-                          style={{ padding: "2px 4px", color: "var(--muted)" }}
+                          className="icon-btn"
                           iconSize={13}
                         />
                       )}
                       {isLocal && (
                         <button
-                          className="btn btn-bare btn-sm"
-                          style={{ padding: "2px 4px", color: "var(--muted)" }}
+                          className="icon-btn"
                           disabled={removeTrack.isPending}
                           aria-label={`Remove ${label}`}
                           title="Remove from playlist"
                           onClick={() => { if (confirm(`Remove “${label}” from this playlist?`)) removeTrack.mutate(t.id); }}
                         >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M18 6 L6 18 M6 6 l12 12" />
-                          </svg>
+                          <Icon name="close" size={14} />
                         </button>
                       )}
                     </div>
                   )}
-                </div>
               </div>
             );
           })
@@ -692,7 +679,7 @@ export default function PlaylistDetail() {
       {pickerOpen && (
         <ImagePicker
           kind="album"
-          title={`Playlist cover — ${pl?.name || ""}`}
+          title={`Playlist cover: ${pl?.name || ""}`}
           initialQuery={pl?.name || ""}
           onPick={applyCover}
           // Always offered: clearing a cover that was never set is harmless and

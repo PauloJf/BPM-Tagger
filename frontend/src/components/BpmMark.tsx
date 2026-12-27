@@ -1,16 +1,21 @@
-/**
- * The BPM Tagger 5-bar equalizer mark, used by the nav logo and the login logo.
- * Extracted so the glyph never drifts between the two copies. The bars are
- * drawn white for the gradient accent tile they sit on; pass `size` to scale.
- */
-export default function BpmMark({ size = 17 }: { size?: number }) {
+/** The mark: the rim of a turntable platter, whose dots a strobe light makes stand
+ *  still when the speed is right. Drawn in currentColor on the accent tile; the
+ *  favicon and the installed-app icons are the same drawing. */
+export default function BpmMark({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <rect x="3" y="10" width="2.4" height="4" rx="1" fill="white" opacity="0.7" />
-      <rect x="7" y="6" width="2.4" height="12" rx="1" fill="white" opacity="0.9" />
-      <rect x="11" y="3" width="2.4" height="18" rx="1" fill="white" />
-      <rect x="15" y="6" width="2.4" height="12" rx="1" fill="white" opacity="0.9" />
-      <rect x="19" y="10" width="2.4" height="4" rx="1" fill="white" opacity="0.7" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <circle cx="4.6" cy="6" r="1.15" />
+      <circle cx="8.3" cy="6" r="1.15" />
+      <circle cx="12.0" cy="6" r="1.15" />
+      <circle cx="15.7" cy="6" r="1.15" />
+      <circle cx="19.4" cy="6" r="1.15" />
+      <circle cx="4.65" cy="11.4" r="1.75" />
+      <circle cx="9.55" cy="11.4" r="1.75" />
+      <circle cx="14.45" cy="11.4" r="1.75" />
+      <circle cx="19.35" cy="11.4" r="1.75" />
+      <circle cx="5.3" cy="18" r="2.5" />
+      <circle cx="12.0" cy="18" r="2.5" />
+      <circle cx="18.7" cy="18" r="2.5" />
     </svg>
   );
 }

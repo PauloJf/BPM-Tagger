@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
@@ -5,7 +6,10 @@ import { useAuth } from "../lib/auth";
 import { usePlayer } from "../lib/player";
 import { useScan } from "../hooks/useScan";
 import { useTitle } from "../hooks/useTitle";
-import { useRunReadiness } from "../hooks/useRunReadiness";
+import { readyCount, useRunReadiness } from "../hooks/useRunReadiness";
+import { PaceDial, PacePresets, PaceRuler, useTempoSpread } from "../components/Pace";
+import { Icon, type IconName } from "../ui";
+import { clampTarget, rememberedRunSource, rememberedTarget, TARGET_KEY } from "../lib/runSettings";
 import PageHeader from "../components/PageHeader";
 import SubsonicNowPlaying from "../components/SubsonicNowPlaying";
 import { useSubsonicClients } from "../components/SubsonicClients";
@@ -17,12 +21,7 @@ interface StatsSummary {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-interface AttentionItem { key: string; title: string; sub: string; to: string }
-
-const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const IconPulse = () => <svg {...ic}><path d="M22 12h-4l-3 8L9 4l-3 8H2" /></svg>;
-const IconWarn = () => <svg {...ic}><path d="M12 8v5M12 16h.01" /><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>;
-const IconScan = () => <svg {...ic}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+interface AttentionItem { key: string; icon: IconName; title: string; sub: string; to: string }
 
 /** The runner's front door: pick a pace and go, with whatever needs attention
  *  underneath. Built only from endpoints that already exist. */
@@ -75,10 +74,23 @@ export default function Home() {
     ? (lockPreset ? `${lockPreset.name} ${lock.target}` : `${lock.target} steps/min`)
     : "Listening";
 
+  // The pace and source Run would open with: Home is a shortcut to it, not a
+  // second set of choices.
+  const [target, setTargetState] = useState(rememberedTarget);
+  const setTarget = (v: number) => {
+    const t = clampTarget(v);
+    setTargetState(t);
+    try { localStorage.setItem(TARGET_KEY, String(t)); } catch { /* no storage */ }
+  };
+  const spread = useTempoSpread(true);
+  const { source } = rememberedRunSource();
+  const playlist = typeof source === "number" ? readiness?.playlists?.find((p) => p.id === source) : undefined;
+  const from = playlist?.id ?? null;
+
   const attention: AttentionItem[] = [];
   if (reviewCount > 0) {
     attention.push({
-      key: "review",
+      key: "review", icon: "cadence",
       title: `${plural(reviewCount, "track needs", "tracks need")} a BPM check`,
       sub: "Detectors disagree or a file couldn't be analysed.",
       to: "/review",
@@ -86,7 +98,7 @@ export default function Home() {
   }
   if (summary && (summary.decode_problems ?? 0) > 0) {
     attention.push({
-      key: "problems",
+      key: "problems", icon: "warn",
       title: `${plural(summary.decode_problems, "file had", "files had")} decode problems`,
       sub: "Part of the audio wouldn't decode. Show them in the library.",
       to: "/tracks?filter=problems",
@@ -95,21 +107,16 @@ export default function Home() {
   if (state === "analysing" || state === "paused") {
     const p = progress;
     attention.push({
-      key: "scan",
+      key: "scan", icon: "rebuild",
       title: state === "paused" ? "Scan paused" : "Analyzing your library",
-      sub: p && p.total > 0 ? `${p.completed.toLocaleString()} of ${p.total.toLocaleString()} tracks` : "Working…",
+      sub: p && p.total > 0 ? `${p.completed.toLocaleString()} of ${p.total.toLocaleString()} tracks` : "Working out how much there is…",
       to: "/tracks",
     });
   }
 
   return (
     <>
-      <PageHeader
-        title="Home"
-        subtitle={summary && analysed > 0
-          ? `Pick a pace and go. ${plural(analysed, "track", "tracks")} analysed.`
-          : "Pick a pace and go."}
-      />
+      <PageHeader title="Home" />
 
       {firstRun ? (
         <section className="home-cta" aria-label="Scan your library">
@@ -140,50 +147,35 @@ export default function Home() {
                 <span className="home-resume-label">{player.playing ? "Playing now" : "Pick up where you left off"}</span>
                 <span className="home-resume-title" title={cur.title}>{cur.title}</span>
                 <span className="home-resume-sub">
-                  {cur.artist ? `${cur.artist} · ` : ""}{resumeKind} · track {player.orderPos + 1} of {player.orderedQueue.length}
+                  {cur.artist ? `${cur.artist}, ` : ""}track {player.orderPos + 1} of {player.orderedQueue.length}. {resumeKind}
                 </span>
               </div>
-              <button type="button" className="btn btn-primary" onClick={() => player.toggle()}>
-                {player.playing ? "Pause" : "Resume"}
+              <button type="button" className="btn btn-soft btn-lg" onClick={() => player.toggle()}>
+                <Icon name={player.playing ? "pause" : "play"} size={16} />{player.playing ? "Pause" : "Resume"}
               </button>
-              <Link to={lock ? "/run" : "/listen"} className="btn btn-ghost">
+              <Link to={lock ? "/run" : "/listen"} className="btn btn-ghost btn-lg">
                 {lock ? "Open Run" : "Open Listen"}
               </Link>
             </section>
           )}
           <section aria-label="Start a run">
-            <div className="home-section-head">
-              <h2>Start a run</h2>
-              <span>Songs that fit each pace</span>
-            </div>
             {readiness ? (
-              <div className="home-presets">
-                {readiness.presets.map((p) => {
-                  const ready = readiness.library[String(p.bpm)] ?? 0;
-                  const pct = analysed > 0 ? Math.min(100, Math.round((ready / analysed) * 100)) : 0;
-                  return (
-                    <Link
-                      key={p.bpm}
-                      to={`/run?bpm=${p.bpm}`}
-                      className="home-preset"
-                      title={`${ready} library tracks runnable at ${p.name} (${p.bpm} BPM) within ±${readiness.stretch_limit_pct.toFixed(1)}%`}
-                    >
-                      <span className="home-preset-name">{p.name}</span>
-                      <span className="home-preset-bpm">{p.bpm}<small>steps/min</small></span>
-                      <span className="home-preset-ready"><b>{ready.toLocaleString()}</b> ready</span>
-                      <span className="home-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                    </Link>
-                  );
-                })}
-                <Link to="/run" className="home-preset home-preset--custom">
-                  <span className="home-preset-name">Custom</span>
-                  <span className="home-preset-bpm">&mdash;</span>
-                  <span className="home-preset-ready">Pick any cadence</span>
+              <div className="home-pace cockpit" data-locked>
+                <PaceDial target={target} onChange={setTarget}>
+                  <p className="cockpit-song">steps per minute</p>
+                </PaceDial>
+                <PaceRuler target={target} onChange={setTarget} dist={spread} presets={readiness.presets} stretchPct={readiness.stretch_limit_pct} />
+                <PacePresets presets={readiness.presets} target={target} onPick={setTarget} ready={(bpm) => readyCount(readiness, bpm, from)} />
+                <Link to={`/run?bpm=${target}`} state={{ start: true }} className="btn btn-primary btn-lg">
+                  <Icon name="play" size={16} />Start run at {target}
                 </Link>
+                <p className="cockpit-song">
+                  <span>Songs from {playlist ? playlist.name : "your whole library"}, stretched onto your pace. <Link to="/run">Change</Link></span>
+                </p>
               </div>
             ) : readinessQ.isError ? (
               <p className="home-note">
-                Couldn't load the run presets. <Link to="/run">Open Run</Link> to pick a cadence there.
+                Couldn't load the run presets. <Link to="/run">Open Run</Link> to pick a pace there.
               </p>
             ) : null}
           </section>
@@ -200,8 +192,8 @@ export default function Home() {
                     <span className="home-run-when">{r.open ? "Running now" : fmtRunWhen(r.started_at)}</span>
                     <span className="home-run-dur">{fmtRunDur(r.duration_ms)}</span>
                     <span className="home-run-cad">
-                      <b>{r.avg_cadence != null ? Math.round(r.avg_cadence) : "—"}</b> spm avg
-                      {r.target_bpm != null && <small> · target {r.target_bpm}</small>}
+                      <b>{r.avg_cadence != null ? Math.round(r.avg_cadence) : "–"}</b> steps/min
+                      {r.target_bpm != null && <>, target {r.target_bpm}</>}
                     </span>
                     <span className="home-run-src">{r.source_label}</span>
                   </Link>
@@ -223,13 +215,13 @@ export default function Home() {
                 {attention.map((a) => (
                   <Link key={a.key} to={a.to} className="home-attn-row">
                     <span className="home-attn-icon">
-                      {a.key === "review" ? <IconPulse /> : a.key === "scan" ? <IconScan /> : <IconWarn />}
+                      <Icon name={a.icon} size={20} />
                     </span>
                     <span className="home-attn-text">
                       <span className="home-attn-title">{a.title}</span>
                       <span className="home-attn-sub">{a.sub}</span>
                     </span>
-                    <span aria-hidden="true" className="home-attn-go">&rarr;</span>
+                    <Icon name="chevron" size={16} className="home-attn-go" />
                   </Link>
                 ))}
               </div>

@@ -104,7 +104,7 @@ describe("Settings — Ratings & picking", () => {
   it("saves the use-ratings toggle, weights and new-songs factor", async () => {
     render(<Settings />);
     await screen.findByRole("heading", { name: "Ratings & picking" });
-    fireEvent.click(screen.getByRole("button", { name: "Save Ratings Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save ratings settings" }));
     await waitFor(() => expect(h.posts.some((p) => p.path === "/api/settings/ratings")).toBe(true));
     const call = h.posts.find((p) => p.path === "/api/settings/ratings")!;
     expect(call.body).toEqual({
@@ -117,21 +117,21 @@ describe("Settings — Ratings & picking", () => {
   it("fetches a live preview (debounced) when a weight changes", async () => {
     render(<Settings />);
     await screen.findByRole("heading", { name: "Ratings & picking" });
-    fireEvent.change(screen.getByLabelText("5★ weight"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("5 stars weight"), { target: { value: "8" } });
     await waitFor(() => expect(h.getCalls.some((c) => c.includes("weights=0.1%2C0.5%2C1%2C1%2C3%2C8"))).toBe(true));
     const call = [...h.getCalls].reverse().find((c) => c.startsWith("/api/settings/pick-preview"))!;
     expect(call).toContain("use_ratings=1");
     expect(call).toContain("weights=0.1%2C0.5%2C1%2C1%2C3%2C8");
     expect(call).toContain("new_factor=1");
-    expect(await screen.findByText(/40\.0% · 5/)).toBeTruthy();
+    expect(await screen.findByText(/40\.0%, 5/)).toBeTruthy();
   });
 
   it("Reset to defaults restores the shipped weights", async () => {
     render(<Settings />);
     await screen.findByRole("heading", { name: "Ratings & picking" });
-    fireEvent.change(screen.getByLabelText("5★ weight"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("5 stars weight"), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
-    expect((screen.getByLabelText("5★ weight") as HTMLInputElement).value).toBe("6");
+    expect((screen.getByLabelText("5 stars weight") as HTMLInputElement).value).toBe("6");
   });
 });
 

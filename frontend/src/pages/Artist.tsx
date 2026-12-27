@@ -1,3 +1,4 @@
+import SongRow from "../components/SongRow";
 import LoadError from "../components/LoadError";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -6,14 +7,13 @@ import { useAuth } from "../lib/auth";
 import { api, apiUpload } from "../lib/api";
 import type { Track } from "../lib/types";
 import { basename } from "../lib/paths";
-import { usePlayer } from "../lib/player";
 import { useTitle } from "../hooks/useTitle";
 import { ArtistImage, ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { ImagePicker } from "../components/ImagePicker";
 import { QueueActions } from "../components/QueueActions";
-import { QueueButton } from "../components/trackBits";
 import RelatedPanel from "../components/RelatedPanel";
 import ArtistModal from "../components/ArtistModal";
+import { Icon } from "../ui";
 
 interface ArtistResp {
   name: string;
@@ -26,7 +26,6 @@ export default function Artist() {
   const name = params.get("name") || "";
   useTitle(name || "Artist");
   const isAdmin = useAuth().role === "admin";
-  const player = usePlayer();
   const [showArt, toggleArt] = useArtwork();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [imgV, setImgV] = useState(0);
@@ -84,13 +83,13 @@ export default function Artist() {
       <div className="detail-header">
         {showArt && tracks.length > 0 && <ArtistImage name={name} fallbackPath={tracks[0].file_path} size={92} v={imgV} />}
         <div className="detail-header-text">
-          <Link to="/artists" className="btn btn-bare btn-sm" style={{ paddingLeft: 0 }}>← Artists</Link>
-          <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em", margin: "6px 0 4px" }}>{name || "Artist"}</h1>
+          <Link to="/artists" className="back-link"><Icon name="back" size={15} />Artists</Link>
+          <h1 style={{ fontSize: "var(--fs-2xl)", fontWeight: 600, margin: "6px 0 4px" }}>{name || "Artist"}</h1>
           {stats && (
-            <p style={{ fontSize: 13, color: "var(--muted)" }}>
-              {stats.tracks} tracks · {stats.albums} album{stats.albums === 1 ? "" : "s"}
-              {stats.avg_bpm != null ? ` · avg ${stats.avg_bpm} BPM` : ""}
-              {stats.min_bpm != null ? ` · range ${stats.min_bpm}–${stats.max_bpm}` : ""}
+            <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
+              {stats.tracks} tracks, {stats.albums} album{stats.albums === 1 ? "" : "s"}
+              {stats.avg_bpm != null ? `, avg ${stats.avg_bpm} BPM` : ""}
+              {stats.min_bpm != null ? `, range ${stats.min_bpm}–${stats.max_bpm}` : ""}
             </p>
           )}
         </div>
@@ -100,18 +99,14 @@ export default function Artist() {
             className="btn btn-ghost btn-sm"
             disabled={!name || dzQ.isFetching || dzNotFound}
             onClick={() => setDzOpen(true)}
-            title="Browse this artist's albums and tracks on Deezer — preview and add to the download queue"
+            title="Browse this artist's albums and tracks on Deezer"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 4 }}>
-              <circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" />
-            </svg>
+            <Icon name="search" size={14} />
             {dzQ.isFetching ? "Opening…" : dzNotFound ? "Not on Deezer" : "Browse Deezer"}
           </button>
-{isAdmin && (
+          {isAdmin && (
           <button className="btn btn-ghost btn-sm" disabled={!name} onClick={() => setPickerOpen(true)} title="Change artist image">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 4 }}>
-              <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
+            <Icon name="pencil" size={14} />
             Image
           </button>
           )}
@@ -128,33 +123,16 @@ export default function Artist() {
       ) : (
         albums.map((g) => (
           <div key={g.album} style={{ marginBottom: 18 }}>
-            <div className="section-label" style={{ justifyContent: "flex-start", alignItems: "center", gap: 8 }}>
-              {showArt && g.tracks.length > 0 && <Cover path={g.tracks[0].file_path} size={26} />}
-              <Link to={`/album?album=${encodeURIComponent(g.album)}&album_artist=${encodeURIComponent(g.tracks[0]?.album_artist || name)}`} style={{ color: "inherit", textDecoration: "none" }}>
-                {g.album}
-              </Link>
-            </div>
-            <div className="card" style={{ padding: 4 }}>
+            <h2 className="album-head">
+              {showArt && g.tracks.length > 0 && <Cover path={g.tracks[0].file_path} size={40} />}
+              <Link to={`/album?album=${encodeURIComponent(g.album)}&album_artist=${encodeURIComponent(g.tracks[0]?.album_artist || name)}`}>{g.album}</Link>
+            </h2>
+            <div className="tracks-table album-tracks">
               {g.tracks.map((t) => (
-                <div key={t.file_path} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 8 }}>
-                  <button className="row-play" aria-label="Play" onClick={() => player.play(toPT(t))}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
-                  </button>
-                  <QueueButton track={toPT(t)} />
-                  <button className="row-play" aria-label="Play next" title="Play next" onClick={() => player.playNext(toPT(t))}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 13,12 5,20" /><rect x="14" y="4" width="2.5" height="16" rx="1" /></svg>
-                  </button>
-                  <Link
-                    to={`/track?path=${encodeURIComponent(t.file_path)}&back=artist&back_name=${encodeURIComponent(name)}`}
-                    style={{ flex: 1, minWidth: 0, color: "var(--text)", textDecoration: "none", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                    title={t.title || basename(t.file_path)}
-                  >
-                    {t.title || basename(t.file_path)}
-                  </Link>
-                  <span style={{ fontFamily: "var(--mono)", fontSize: 13, fontVariantNumeric: "tabular-nums", color: t.bpm ? "var(--text)" : "var(--muted)", flexShrink: 0 }}>
-                    {t.bpm ? t.bpm.toFixed(1) : "—"}
-                  </span>
-                </div>
+                <SongRow
+                  key={t.file_path} track={toPT(t)}
+                  to={`/track?path=${encodeURIComponent(t.file_path)}&back=artist&back_name=${encodeURIComponent(name)}`}
+                />
               ))}
             </div>
           </div>
@@ -170,7 +148,7 @@ export default function Artist() {
       {pickerOpen && (
         <ImagePicker
           kind="artist"
-          title={`Artist image — ${name}`}
+          title={`Artist image: ${name}`}
           initialQuery={name}
           onPick={applyArtistImage}
           onReset={resetArtistImage}

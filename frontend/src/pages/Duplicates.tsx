@@ -55,15 +55,15 @@ export default function Duplicates() {
         title="Duplicates"
         subtitle={
           groups.length > 0
-            ? <><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{groups.length}</span> group{groups.length === 1 ? "" : "s"} — same normalized artist + title, or a shared ISRC</>
-            : "Likely copies of the same recording — same normalized artist + title, or a shared ISRC."
+            ? <><span style={{ color: "var(--text)" }}>{groups.length}</span> group{groups.length === 1 ? "" : "s"} with the same artist and title, or the same ISRC</>
+            : "Likely copies of the same recording: the same artist and title, or the same ISRC."
         }
       />
 
       <CleanupCard />
       <LinkedCopies />
       <TrashCard />
-      {linkErr && <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 8 }}>{linkErr}</div>}
+      {linkErr && <div style={{ color: "var(--danger)", fontSize: "var(--fs-xs)", marginBottom: 8 }}>{linkErr}</div>}
 
       {dupQ.isError && !dupQ.data ? (
         <LoadError what="the duplicates" onRetry={() => void dupQ.refetch()} retrying={dupQ.isFetching} />
@@ -79,7 +79,7 @@ export default function Duplicates() {
             {groups.map((g, i) => (
               <div key={i}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, minWidth: 0 }}>
+                  <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, minWidth: 0 }}>
                     {g.tracks[0]?.artist || g.artist} – {g.tracks[0]?.title || g.title}
                     <span className="chip chip--warn" style={{ marginLeft: 8 }}>{g.count}</span>
                   </div>
@@ -93,8 +93,8 @@ export default function Duplicates() {
                 </div>
                 {g.tracks.map((t) => (
                   <div key={t.file_path} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {t.file_path}{t.bpm ? ` · ${t.bpm.toFixed(1)} BPM` : ""}{t.isrc ? ` · ${t.isrc}` : ""}{t.managed ? " · managed" : ""}
+                    <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {t.file_path}{t.bpm ? `, ${t.bpm.toFixed(1)} BPM` : ""}{t.isrc ? `, ${t.isrc}` : ""}{t.managed ? ", managed" : ""}
                     </div>
                     <button className="btn btn-ghost btn-sm" title="Keep this file as the song; link the others to it"
                       onClick={() => void keep(g, t.file_path)}>

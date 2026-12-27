@@ -86,8 +86,8 @@ function Layout({ children }: { children: React.ReactNode }) {
 //   on      → + Listen, landing stays /run
 //   default → + Listen, landing is /listen
 //   only    → Listen + About, /run itself redirects (pure jukebox)
-// A slim PlayerNav fills the sidebar slot on desktop; below 1100px each page
-// renders its own compact top bar. The global player bar stays off (Run and
+// PlayerNav fills the sidebar slot on desktop; below 1100px PlayerMobileBar puts
+// the same pages in tabs along the bottom. The global player bar stays off (Run and
 // Listen carry their own transport).
 function PlayerLayout() {
   const { listenMode } = useAuth();
@@ -100,10 +100,6 @@ function PlayerLayout() {
     <>
       <BootRestore allow={(p) => p === "/about" || (p === "/run" && hasRun) || (p === "/listen" && hasListen)} />
       <PlayerNav />
-      {/* Player kiosk top bar, lifted out of the pages so it's a single sticky
-          bar shared by the kiosk pages — consistent offset (no shift when
-          switching pages) and it stays pinned while the page scrolls. Hidden
-          ≥1101px, where the PlayerNav sidebar takes over. */}
       <PlayerMobileBar />
       <div className="app-main">
         <div className={"container page-enter" + (ownTransport ? " container--run" : "")}>
@@ -121,7 +117,7 @@ function PlayerLayout() {
 
 function PageLoader() {
   return (
-    <div role="status" style={{ padding: "64px 0", textAlign: "center", color: "var(--muted)", fontFamily: "var(--mono)", fontSize: 13 }}>
+    <div role="status" style={{ padding: "64px 0", textAlign: "center", color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
       Loading…
     </div>
   );
@@ -130,9 +126,7 @@ function PageLoader() {
 function FullScreenLoader() {
   return (
     <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", color: "var(--muted)" }}>
-      <span style={{ fontFamily: "var(--mono)", fontSize: 13, animation: "pulse 1.2s ease-in-out infinite" }}>
-        Loading…
-      </span>
+      <span className="scan-dot pulsing" data-tone="live" role="status" aria-label="Loading" />
     </div>
   );
 }

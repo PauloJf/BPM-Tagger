@@ -45,22 +45,22 @@ export function UndoCard() {
           Lyrics, ISRCs and trashed files aren't listed: the trash restores files, and the others only fill what was missing.
         </p>
       </div>
-      {msg && <p style={{ fontSize: 12, margin: "0 0 10px", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
+      {msg && <p style={{ fontSize: "var(--fs-xs)", margin: "0 0 10px", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
       {batches.length === 0 ? (
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: 0 }}>{historyQ.isLoading ? "Loading…" : "No recent changes."}</p>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: 0 }}>{historyQ.isLoading ? "Loading…" : "No recent changes."}</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column" }}>
           {batches.map((b) => (
             <div key={b.id} data-testid="undo-batch"
-              style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid var(--border)", fontSize: 13 }}>
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid var(--border)", fontSize: "var(--fs-sm)" }}>
               <span style={{ fontWeight: 500 }}>{b.label}</span>
-              <span style={{ color: "var(--muted)", fontFamily: "var(--mono)", fontSize: 12 }}>
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
                 {b.tracks} track{b.tracks === 1 ? "" : "s"}
               </span>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>{when(b.created_at)}</span>
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>{when(b.created_at)}</span>
               <span style={{ marginLeft: "auto" }}>
-                {b.status === "undone" ? <span style={{ fontSize: 12, color: "var(--muted)" }}>Undone</span>
-                  : b.status === "open" ? <span style={{ fontSize: 12, color: "var(--muted)" }}>Running…</span>
+                {b.status === "undone" ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>Undone</span>
+                  : b.status === "open" ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>Running…</span>
                   : <button type="button" className="btn btn-ghost btn-sm" disabled={running || undo.isPending}
                       onClick={() => undo.mutate(b.id)}>Undo</button>}
               </span>

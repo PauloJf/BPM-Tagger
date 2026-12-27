@@ -51,15 +51,15 @@ function Label({ label, hint }: { label: string; hint?: string }) {
 function Secret({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div style={{ marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, maxWidth: 520 }}>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>
+    <div style={{ marginTop: 6, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", maxWidth: 520 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 4 }}>
         {label}: copy it now, it won't be shown again.
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <code style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all", flex: "1 1 240px" }}>{value}</code>
+        <code style={{ fontSize: "var(--fs-xs)", wordBreak: "break-all", flex: "1 1 240px" }}>{value}</code>
         <button className="btn btn-ghost btn-sm" type="button"
                 onClick={() => { void navigator.clipboard?.writeText(value).then(() => setCopied(true)); }}>
-          {copied ? "Copied ✓" : "Copy"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
     </div>
@@ -136,7 +136,7 @@ export default function SubsonicSettings() {
         <Toggle on={s.enabled} onChange={(v) => void save({ subsonic_enabled: v })} label="Enable Subsonic API" />
       </div>
       {restartPending && (
-        <div style={{ fontSize: 12, color: "var(--warn, var(--muted))" }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--warn, var(--muted))" }}>
           {s.enabled ? "Enabled: restart to start serving /rest." : "Disabled: restart to stop serving /rest."}
         </div>
       )}
@@ -144,7 +144,7 @@ export default function SubsonicSettings() {
       {s.enabled && <>
       <div className="field-row">
         <Label label="Server address" hint="Enter this in the app, with the account's username below." />
-        <code style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{window.location.origin}</code>
+        <code style={{ fontSize: "var(--fs-xs)" }}>{window.location.origin}</code>
       </div>
 
       {/* Only while /rest is actually served: otherwise there's nothing to show. */}
@@ -162,12 +162,12 @@ export default function SubsonicSettings() {
           return (
             <div key={a.owner} style={{ padding: "8px 0", borderTop: "1px solid var(--border)" }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontFamily: "var(--mono)", fontSize: 13, minWidth: 110 }}>{a.username}</span>
-                <span className="badge badge--neutral" style={{ fontSize: 10, padding: "1px 6px" }}>
-                  {a.kind === "admin" ? "admin · their library" : "player · its playlists"}
+                <span style={{ fontSize: "var(--fs-sm)", minWidth: 110 }}>{a.username}</span>
+                <span className="badge badge--neutral" style={{ fontSize: "var(--fs-2xs)", padding: "1px 6px" }}>
+                  {a.kind === "admin" ? "admin, their library" : "player, its playlists"}
                 </span>
-                {!a.enabled && <span className="badge badge--review" style={{ fontSize: 10, padding: "1px 6px" }}>disabled</span>}
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {!a.enabled && <span className="badge badge--review" style={{ fontSize: "var(--fs-2xs)", padding: "1px 6px" }}>disabled</span>}
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   {access ? (a.last_used_at ? `last used ${new Date(a.last_used_at).toLocaleString()}` : "never used") : "no access"}
                 </span>
               </div>
@@ -229,7 +229,7 @@ export default function SubsonicSettings() {
                 label="Manage users from apps" />
       </div>
       </>}
-      {err && <div style={{ fontSize: 12, color: "var(--danger, #c33)" }}>{err}</div>}
+      {err && <div style={{ fontSize: "var(--fs-xs)", color: "var(--danger, #c33)" }}>{err}</div>}
     </div>
   );
 }

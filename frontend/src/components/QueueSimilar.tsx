@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import type { LibraryRelatedTrack, RelatedTrack } from "../lib/types";
 import { usePlayer, type PlayerTrack, type TempoLock } from "../lib/player";
 import { PreviewButton } from "./trackBits";
+import { Icon } from "../ui";
 
 /** The octave candidate (×½ / ×1 / ×2) closest to the target — same fold the
  *  tempo lock applies at playback (lockRate in lib/player). */
@@ -23,10 +24,10 @@ export function cadenceEligible(bpm: number | null | undefined, lock: TempoLock 
 }
 
 const SECTION_LABEL: React.CSSProperties = {
-  padding: "8px 12px 4px", fontSize: 10, fontWeight: 600, letterSpacing: "0.06em",
-  textTransform: "uppercase", color: "var(--muted)",
+  padding: "8px 12px 4px", fontSize: "var(--fs-2xs)", fontWeight: 600, 
+  color: "var(--muted)",
 };
-const EMPTY: React.CSSProperties = { padding: "6px 12px 10px", fontSize: 12, color: "var(--muted)" };
+const EMPTY: React.CSSProperties = { padding: "6px 12px 10px", fontSize: "var(--fs-xs)", color: "var(--muted)" };
 
 /** "Queue similar" for the now-playing track, in two sections:
  *
@@ -107,11 +108,11 @@ export default function QueueSimilar({ artist, path, onClose }: { artist: string
                 ? `Queue every library match that fits ${lock.target} BPM`
                 : "Queue every library match"}
             >
-              Queue all · {queueAll.length}
+              Queue all {queueAll.length}
             </button>
           )}
           {onClose && (
-            <button className="btn btn-bare btn-sm" onClick={onClose} aria-label="Close similar tracks">✕</button>
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close similar tracks"><Icon name="close" size={18} /></button>
           )}
         </span>
       </div>
@@ -131,16 +132,16 @@ export default function QueueSimilar({ artist, path, onClose }: { artist: string
                 return (
                   <div key={t.path} className="player-queue-row" data-testid="similar-library-row">
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 12, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</span>
-                      <span style={{ display: "block", fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span style={{ display: "block", fontSize: "var(--fs-xs)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</span>
+                      <span style={{ display: "block", fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {t.artist}
-                        {t.bpm != null && <span style={{ fontFamily: "var(--mono)" }}> · {Math.round(t.bpm)} BPM</span>}
-                        <span title={t.reason === "artist" ? "Same artist" : "Similar tempo"}> · {t.reason === "artist" ? "same artist" : "similar tempo"}</span>
+                        {t.bpm != null && <span>, {Math.round(t.bpm)} BPM</span>}
+                        <span title={t.reason === "artist" ? "Same artist" : "Similar tempo"}>, {t.reason === "artist" ? "same artist" : "similar tempo"}</span>
                       </span>
                     </span>
                     <span className="player-queue-actions" style={{ alignItems: "center", gap: 6 }}>
                       {inQueue ? (
-                        <span className="sugg-action" style={{ fontSize: 11, color: "var(--muted)" }}>✓ in queue</span>
+                        <span className="sugg-action" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>In queue</span>
                       ) : (
                         <button className="btn btn-soft btn-sm sugg-action" onClick={() => player.enqueue(fromLibrary(t))}>Queue</button>
                       )}
@@ -153,9 +154,9 @@ export default function QueueSimilar({ artist, path, onClose }: { artist: string
           </>
         )}
         {tracksQ.isLoading ? (
-          <div style={{ padding: 14, fontSize: 12, color: "var(--muted)", textAlign: "center" }}>Loading…</div>
+          <div style={{ padding: 14, fontSize: "var(--fs-xs)", color: "var(--muted)", textAlign: "center" }}>Loading…</div>
         ) : tracks.length === 0 ? (
-          <div style={{ padding: 14, fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
+          <div style={{ padding: 14, fontSize: "var(--fs-xs)", color: "var(--muted)", textAlign: "center" }}>
             Nothing found on Deezer for this artist.
           </div>
         ) : (
@@ -165,10 +166,10 @@ export default function QueueSimilar({ artist, path, onClose }: { artist: string
             return (
               <div key={t.dz_track_id} className="player-queue-row">
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 12, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</span>
-                  <span style={{ display: "block", fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ display: "block", fontSize: "var(--fs-xs)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</span>
+                  <span style={{ display: "block", fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {t.artist}
-                    {t.in_library && t.bpm != null && <span style={{ fontFamily: "var(--mono)" }}> · {Math.round(t.bpm)} BPM</span>}
+                    {t.in_library && t.bpm != null && <span>, {Math.round(t.bpm)} BPM</span>}
                   </span>
                 </span>
                 <span className="player-queue-actions" style={{ alignItems: "center", gap: 6 }}>
@@ -180,11 +181,11 @@ export default function QueueSimilar({ artist, path, onClose }: { artist: string
                   )}
                   {t.in_library ? (
                     inQueue ? (
-                      <span className="sugg-action" style={{ fontSize: 11, color: "var(--muted)" }}>✓ in queue</span>
+                      <span className="sugg-action" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>In queue</span>
                     ) : offCadence ? (
                       <span
                         className="sugg-action"
-                        style={{ fontSize: 11, color: "var(--muted)" }}
+                        style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}
                         title={`Can't be stretched to ${lock!.target} BPM within ±${lock!.stretchLimitPct}%`}
                       >off cadence</span>
                     ) : (

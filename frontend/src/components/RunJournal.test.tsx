@@ -49,8 +49,8 @@ describe("RunJournal — formatting helpers", () => {
   });
 
   it("renders a missing or unparseable start as a dash", () => {
-    expect(fmtRunWhen(null)).toBe("—");
-    expect(fmtRunWhen("not a date")).toBe("—");
+    expect(fmtRunWhen(null)).toBe("–");
+    expect(fmtRunWhen("not a date")).toBe("–");
     expect(fmtRunWhen("2026-03-12T07:40:00Z")).toMatch(/\d/);
   });
 });
@@ -84,13 +84,13 @@ describe("RunJournal — rows", () => {
   it("marks a run that is still going", async () => {
     h.get.mockResolvedValue(page([row({ open: true, ended_at: null })]));
     render(<RunJournal />);
-    expect(await screen.findByText("· live")).toBeTruthy();
+    expect(await screen.findByText("live")).toBeTruthy();
   });
 
   it("shows a dash when no cadence was recorded", async () => {
     h.get.mockResolvedValue(page([row({ avg_cadence: null, played_ms: 0 })]));
     render(<RunJournal />);
-    expect(await screen.findByText("—")).toBeTruthy();
+    expect(await screen.findByText("–")).toBeTruthy();
   });
 
   it("invites a first run when there is nothing to show", async () => {

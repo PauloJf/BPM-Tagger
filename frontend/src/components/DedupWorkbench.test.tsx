@@ -14,7 +14,7 @@ describe("DedupWorkbench", () => {
 
   it("describes a dry run", () => {
     expect(describeDry({ groups: 2, files: 3, bytes: 12_500_000, locked: 1, libraries: 0 }))
-      .toBe("2 songs · 3 files to the trash (12.5 MB) · 1 locked file skipped");
+      .toBe("2 songs, 3 files to the trash (12.5 MB), 1 locked file skipped");
   });
 
   it("shows the dry run, and acts only after confirmation", async () => {

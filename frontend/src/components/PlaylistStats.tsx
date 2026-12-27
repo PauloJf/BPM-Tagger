@@ -35,12 +35,12 @@ export interface PlaylistStatsResponse {
   last_change_at: string | null;
 }
 
-/** Milliseconds → "3 h 12 m" / "12 m" / "—". Spaced units to match the strip's
+/** Milliseconds → "3 h 12 m" / "12 m" / "–". Spaced units to match the strip's
  *  other quiet metadata; the Stats page's tighter "1h 23m" belongs to its own
  *  denser grid. */
 export function fmtRuntime(ms: number): string {
   const mins = Math.round((ms || 0) / 60000);
-  if (mins <= 0) return "—";
+  if (mins <= 0) return "–";
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return h ? `${h} h ${m} m` : `${m} m`;
@@ -66,10 +66,10 @@ function Metric({ label, value, hint, title }: {
   return (
     <div title={title}>
       <div className="stat-label">{label}</div>
-      <div style={{ fontFamily: "var(--mono)", fontSize: 20, fontWeight: 600, color: "var(--text)", letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
+      <div style={{ fontSize: "var(--fs-xl)", fontWeight: 600, color: "var(--text)" }}>
         {value}
       </div>
-      {hint && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>{hint}</div>}
     </div>
   );
 }
@@ -117,7 +117,7 @@ export default function PlaylistStats({ playlistId }: { playlistId: string }) {
               {matched.top_played.map((t, i) => (
                 <span key={t.path} style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <Link to={`/track?path=${encodeURIComponent(t.path)}`} style={{ color: "inherit", textDecoration: "none" }} title={t.artist || undefined}>
-                    {i + 1}. {t.title || t.path} · {t.play_count}
+                    {i + 1}. {t.title || t.path}, {t.play_count}
                   </Link>
                 </span>
               ))}
@@ -127,9 +127,9 @@ export default function PlaylistStats({ playlistId }: { playlistId: string }) {
         />
         <Metric
           label="Runnable"
-          value={runnable.length ? String(Math.max(...runnable.map((p) => s.runnable[String(p.bpm)] ?? 0))) : "—"}
+          value={runnable.length ? String(Math.max(...runnable.map((p) => s.runnable[String(p.bpm)] ?? 0))) : "–"}
           hint={runnable.length ? (
-            <span style={{ display: "flex", gap: 6, flexWrap: "wrap", fontFamily: "var(--mono)" }}>
+            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {runnable.map((p) => (
                 <span key={p.bpm} title={`${s.runnable[String(p.bpm)]} tracks runnable at ${p.name} (${p.bpm} BPM) within ±${s.stretch_limit_pct.toFixed(1)}%`}>
                   {p.name} <b>{s.runnable[String(p.bpm)]}</b>

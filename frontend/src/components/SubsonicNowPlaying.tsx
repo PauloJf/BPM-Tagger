@@ -17,11 +17,11 @@ export default function SubsonicNowPlaying() {
   return (
     <div className="home-attn" data-testid="subsonic-now-playing">
       <div className="home-section-head">
-        <h2>Subsonic</h2>
+        <h2>Connected apps</h2>
         <Link to="/settings#sec-subsonic">Details</Link>
       </div>
-      <div style={{ fontSize: 12, color: "var(--muted)", padding: "0 4px 6px" }}>
-        {users} {users === 1 ? "user" : "users"} · {clients.length} {clients.length === 1 ? "app" : "apps"} in the last hour
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", padding: "0 0 8px" }}>
+        {users} {users === 1 ? "user" : "users"}, {clients.length} {clients.length === 1 ? "app" : "apps"} in the last hour
       </div>
       {playing.map((c) => {
         const p = c.playing!;
@@ -29,21 +29,21 @@ export default function SubsonicNowPlaying() {
           <div key={`${c.owner}|${c.app}|${c.ip}`} className="home-attn-row" data-testid="subsonic-now-playing-row">
             <Cover url={p.cover_url} size={34} />
             <span className="home-attn-text">
-              <span className="home-attn-title" style={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                    title={p.artist ? `${p.title} — ${p.artist}` : p.title}>
-                {p.title || "Untitled"}{p.artist && <span style={{ fontWeight: 400, color: "var(--muted)" }}> — {p.artist}</span>}
+              <span className="home-attn-title" style={{ fontSize: "var(--fs-sm)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                    title={p.artist ? `${p.title} by ${p.artist}` : p.title}>
+                {p.title || "Untitled"}{p.artist && <span style={{ fontWeight: 400, color: "var(--muted)" }}> by {p.artist}</span>}
               </span>
               <span className="home-attn-sub">
-                {c.username} · {c.app}{p.bpm ? ` · ${Math.round(p.bpm)} BPM` : ""}
+                {c.username} on {c.app}{p.bpm ? `, ${Math.round(p.bpm)} BPM` : ""}
               </span>
             </span>
           </div>
         );
       })}
       {playing.length === 0 ? (
-        <div className="home-attn-sub" style={{ padding: "4px 6px 10px" }}>Nothing playing right now.</div>
+        <div className="home-attn-sub" style={{ padding: "4px 0 10px" }}>Nothing playing right now.</div>
       ) : idleApps > 0 ? (
-        <div className="home-attn-sub" style={{ padding: "4px 6px 10px" }}>
+        <div className="home-attn-sub" style={{ padding: "4px 0 10px" }}>
           {idleApps} more {idleApps === 1 ? "app" : "apps"} connected, not playing.
         </div>
       ) : null}

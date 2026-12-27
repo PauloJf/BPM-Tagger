@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { DeezerAlbumDetail, DeezerAlbumMeta, DeezerArtistResponse, RelatedTrack } from "../lib/types";
 import { PreviewButton } from "./trackBits";
+import { Icon, Sheet } from "../ui";
 
 function TrackRow({ t }: { t: RelatedTrack }) {
   return (
     <div className="pl-track-row" style={{ gridTemplateColumns: "1fr auto", gap: 8 }}>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
-        {t.album && <div style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.album}</div>}
+        <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.title}</div>
+        {t.album && <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.album}</div>}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {(t.preview_url || (t.in_library && t.file_path)) && (
@@ -21,9 +22,9 @@ function TrackRow({ t }: { t: RelatedTrack }) {
         )}
         {t.in_library ? (
           t.file_path ? (
-            <Link className="chip chip--have sugg-action" to={`/track?path=${encodeURIComponent(t.file_path)}`}>✓ in library</Link>
+            <Link className="chip chip--have sugg-action" to={`/track?path=${encodeURIComponent(t.file_path)}`}>In library</Link>
           ) : (
-            <span className="chip chip--have sugg-action">✓ in library</span>
+            <span className="chip chip--have sugg-action">In library</span>
           )
         ) : null}
       </div>
@@ -49,16 +50,16 @@ function AlbumRow({ al }: { al: DeezerAlbumMeta }) {
         {al.cover_url ? (
           <img src={al.cover_url} alt="" loading="lazy" className="art-thumb" style={{ width: 42, height: 42, flexShrink: 0 }} />
         ) : (
-          <div className="art-thumb" style={{ width: 42, height: 42, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden>♪</div>
+          <div className="art-thumb" style={{ width: 42, height: 42, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden><Icon name="note" size={18} /></div>
         )}
         <button
           onClick={() => setOpen((o) => !o)}
           style={{ flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "inherit" }}
           title="Show tracks"
         >
-          <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{al.title}</div>
-          <div style={{ fontSize: 11, color: "var(--muted)" }}>
-            {[al.year, nbTracks > 0 ? `${nbTracks} track${nbTracks === 1 ? "" : "s"}` : "", al.explicit ? "explicit" : ""].filter(Boolean).join(" · ")}
+          <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{al.title}</div>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+            {[al.year, nbTracks > 0 ? `${nbTracks} track${nbTracks === 1 ? "" : "s"}` : "", al.explicit ? "explicit" : ""].filter(Boolean).join(", ")}
           </div>
         </button>
         <button className="btn btn-bare btn-sm" style={{ padding: "2px 8px" }} aria-expanded={open} onClick={() => setOpen((o) => !o)} title={open ? "Hide tracks" : "Show tracks"}>
@@ -86,11 +87,6 @@ function AlbumRow({ al }: { al: DeezerAlbumMeta }) {
  *  discography (albums + singles/EPs). Opened from a related-artist row or the
  *  artist page's Browse Deezer button. */
 export default function ArtistModal({ dzId, name, onClose }: { dzId: string; name: string; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const q = useQuery({
     queryKey: ["deezer-artist", dzId],
@@ -109,72 +105,63 @@ export default function ArtistModal({ dzId, name, onClose }: { dzId: string; nam
   const topTracks = q.data?.top_tracks ?? [];
 
   return (
-    <div
-      role="dialog"
-      aria-label={`${name} — artist`}
-      onClick={onClose}
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 200, display: "grid", placeItems: "center", padding: 16 }}
-    >
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: "min(720px, 100%)", maxHeight: "88vh", overflowY: "auto" }}>
+    <Sheet title={name} onClose={onClose} wide>
         {/* Header */}
-        <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 16 }}>
-          {(artist?.image_url) ? (
-            <img src={artist.image_url} alt="" className="art-thumb art-thumb--round" style={{ width: 72, height: 72, flexShrink: 0 }} />
-          ) : (
-            <div className="art-thumb art-thumb--round" style={{ width: 72, height: 72, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden>♪</div>
-          )}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</h2>
-            {artist && artist.nb_fan > 0 && (
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>{artist.nb_fan.toLocaleString()} fans on Deezer</div>
-            )}
-          </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        {/* Description */}
-        {bioQ.isLoading ? (
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 16 }}>Looking up a description…</p>
-        ) : bioQ.data?.description ? (
-          <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "var(--text)", marginBottom: 16 }}>{bioQ.data.description}</p>
-        ) : null}
-
-        {q.isLoading ? (
-          <div className="card" style={{ color: "var(--muted)" }}>Loading…</div>
-        ) : q.isError || !artist ? (
-          <div className="card" style={{ color: "var(--muted)" }}>Couldn't load this artist from Deezer.</div>
+      <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 16 }}>
+        {(artist?.image_url) ? (
+          <img src={artist.image_url} alt="" className="art-thumb art-thumb--round" style={{ width: 72, height: 72, flexShrink: 0 }} />
         ) : (
-          <>
-            {topTracks.length > 0 && (
-              <section style={{ marginBottom: 18 }}>
-                <div className="section-label"><span>Top tracks</span></div>
-                <div className="tracks-table">
-                  {topTracks.map((t) => <TrackRow key={t.dz_track_id} t={t} />)}
-                </div>
-              </section>
-            )}
-            {albums.length > 0 && (
-              <section style={{ marginBottom: 18 }}>
-                <div className="section-label"><span>Albums</span></div>
-                <div className="card" style={{ padding: 0 }}>
-                  {albums.map((al) => <AlbumRow key={al.dz_album_id} al={al} />)}
-                </div>
-              </section>
-            )}
-            {singles.length > 0 && (
-              <section>
-                <div className="section-label"><span>Singles &amp; EPs</span></div>
-                <div className="card" style={{ padding: 0 }}>
-                  {singles.map((al) => <AlbumRow key={al.dz_album_id} al={al} />)}
-                </div>
-              </section>
-            )}
-            {topTracks.length === 0 && albums.length === 0 && singles.length === 0 && (
-              <div className="card" style={{ color: "var(--muted)" }}>No catalog found for this artist on Deezer.</div>
-            )}
-          </>
+          <div className="art-thumb art-thumb--round" style={{ width: 72, height: 72, display: "grid", placeItems: "center", flexShrink: 0 }} aria-hidden><Icon name="note" size={18} /></div>
         )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {artist && artist.nb_fan > 0 && (
+            <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{artist.nb_fan.toLocaleString()} fans on Deezer</div>
+          )}
+        </div>
       </div>
-    </div>
+
+      {/* Description */}
+      {bioQ.isLoading ? (
+        <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 16 }}>Looking up a description…</p>
+      ) : bioQ.data?.description ? (
+        <p style={{ fontSize: "var(--fs-xs)", lineHeight: 1.6, color: "var(--text)", marginBottom: 16 }}>{bioQ.data.description}</p>
+      ) : null}
+
+      {q.isLoading ? (
+        <div className="card" style={{ color: "var(--muted)" }}>Loading…</div>
+      ) : q.isError || !artist ? (
+        <div className="card" style={{ color: "var(--muted)" }}>Couldn't load this artist from Deezer.</div>
+      ) : (
+        <>
+          {topTracks.length > 0 && (
+            <section style={{ marginBottom: 18 }}>
+              <div className="section-label"><span>Top tracks</span></div>
+              <div className="tracks-table">
+                {topTracks.map((t) => <TrackRow key={t.dz_track_id} t={t} />)}
+              </div>
+            </section>
+          )}
+          {albums.length > 0 && (
+            <section style={{ marginBottom: 18 }}>
+              <div className="section-label"><span>Albums</span></div>
+              <div className="card" style={{ padding: 0 }}>
+                {albums.map((al) => <AlbumRow key={al.dz_album_id} al={al} />)}
+              </div>
+            </section>
+          )}
+          {singles.length > 0 && (
+            <section>
+              <div className="section-label"><span>Singles &amp; EPs</span></div>
+              <div className="card" style={{ padding: 0 }}>
+                {singles.map((al) => <AlbumRow key={al.dz_album_id} al={al} />)}
+              </div>
+            </section>
+          )}
+          {topTracks.length === 0 && albums.length === 0 && singles.length === 0 && (
+            <div className="card" style={{ color: "var(--muted)" }}>No catalog found for this artist on Deezer.</div>
+          )}
+        </>
+      )}
+    </Sheet>
   );
 }

@@ -12,7 +12,7 @@ export type Saved = "" | "saving" | "ok" | "err";
 export function SaveButton({ state, label, ghost }: { state: Saved; label: string; ghost?: boolean }) {
   return (
     <button type="submit" className={"btn btn-sm " + (ghost ? "btn-ghost" : "btn-primary")} disabled={state === "saving"}>
-      {state === "saving" ? "Saving…" : state === "ok" ? "Saved ✓" : label}
+      {state === "saving" ? "Saving…" : state === "ok" ? "Saved" : label}
     </button>
   );
 }
