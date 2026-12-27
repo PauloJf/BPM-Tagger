@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v2.26.0 — 2026-12-27
+
+**A new interface, ARM64 images and safer sign-in**
+
+Updating needs no changes to your setup, and the database updates itself on first start (back up `/data` first, as always). If you use the API from scripts, check the lines marked *API* below: a few responses changed.
 
 - **A new look, built on a design system that every page shares.** Deep petrol surfaces with one hi-vis orange that only ever means *playing, locked, or press this*; one typeface, whose condensed cut carries the tempo figures; one icon set; the same buttons, chips, switches, rows and pop-ups everywhere; and movement only when something changed or a beat is playing. Light and dark themes are both redrawn, the app has a new icon, and the default accent changes from violet to orange (an accent you picked yourself is kept). An installed app may need reinstalling to show the new icon.
 - **Run and Home: set your pace on a tempo ruler.** Slide the scale under the needle, step it, or tap a preset. The bars on it are your own songs, lit where they can reach the pace. **Start run at 155** on Home now goes straight to a playing, tempo-locked run. While a song plays, a turntable-style **strobe** shows whether it is held on your pace: still dots are on it, drifting dots are not. The line below the pace says it in words (*81 BPM song counted double, played 4.6% slower*).
