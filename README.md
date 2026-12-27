@@ -89,7 +89,7 @@ The short version. Every feature, explained: **[docs/features.md](docs/features.
 
 - **Docker images** in two sizes: [slim (~400 MB RAM) and full (~1.8 GB)](#hardware--memory)
 - **Login protection**: layered rate limiting, optional admin **two-factor**, hashed passwords and CSRF checks ([details](#security))
-- **ntfy notifications**, a `/healthz` endpoint, and settings that change without a restart
+- **ntfy notifications**, a `/healthz` endpoint with a built-in Docker health check, and settings that change without a restart
 
 ---
 
@@ -370,6 +370,7 @@ Connect a [Music Grabber](https://hub.docker.com/r/gatoserio/music-grabber) to a
 | `MUSIC_GRABBER_API_KEY` | _(empty)_ | A Music Grabber API key with the `request` scope (create it in Music Grabber: Settings → API keys). Masked in Settings |
 | `MUSIC_GRABBER_PUBLIC_URL` | _(empty)_ | The address people open (links to its Inbox); defaults to `MUSIC_GRABBER_URL` |
 | `MUSIC_GRABBER_MEMBERS_REQUEST` | `true` | Whether members may request tracks, unless the admin sets a member's own *Can request music* in People |
+| `ECOSYSTEM_SECRET` | _(empty)_ | Optional single sign-on into a companion app served behind the same gateway (e.g. Music Grabber at `/grabber/`). Set the **same** value (32+ characters) on both apps: a signed-in admin or member is then recognised there without a second login; kiosk players are not. Environment only, never stored in `settings.json` or shown in the UI. Empty = off |
 
 ### Ingest API (optional)
 
