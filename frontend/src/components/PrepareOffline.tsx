@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Icon } from "../ui";
 import { api } from "../lib/api";
 import type { RunQueueResponse } from "../lib/types";
 import {
@@ -106,45 +107,34 @@ export default function PrepareOffline({ presets, scope, count }: {
 
   const label = (p: { name: string; bpm: number }, st: ChipState): string => {
     switch (st.phase) {
-      case "busy": return `${p.name} · sizing…`;
-      case "confirm": return `${p.name} · ${fmtBytes(st.estBytes ?? 0)}?`;
-      case "downloading": return `${p.name} · ${st.progress?.done ?? 0}/${st.total}`;
-      case "error": return `${p.name} · ${st.error}`;
+      case "busy": return `${p.name}, checking size`;
+      case "confirm": return `Download ${p.name}, ${fmtBytes(st.estBytes ?? 0)}`;
+      case "downloading": return `${p.name}, ${st.progress?.done ?? 0} of ${st.total}`;
+      case "error": return `${p.name}, ${st.error}`;
       default:
-        if (st.total > 0 && st.cached >= st.total) return `${p.name} ✓`;
-        if (st.cached > 0) return `${p.name} · ${st.cached}/${st.total}`;
+        if (st.total > 0 && st.cached >= st.total) return `${p.name} saved`;
+        if (st.cached > 0) return `${p.name}, ${st.cached} of ${st.total}`;
         return p.name;
     }
   };
 
   const title = (p: { name: string; bpm: number }, st: ChipState): string => {
     if (st.phase === "confirm") return `Tap again to download ${st.pending?.tracks.length ?? count} tracks (${fmtBytes(st.estBytes ?? 0)}) for offline runs at ${p.bpm} BPM`;
-    if (st.total > 0 && st.cached >= st.total) return `Ready for offline runs at ${p.bpm} BPM — tap to prepare a fresh queue`;
-    return `Prepare a ${p.bpm} BPM queue for places without network — builds a queue and downloads its tracks to this device`;
+    if (st.total > 0 && st.cached >= st.total) return `Ready for offline runs at ${p.bpm} BPM. Tap to save a fresh queue`;
+    return `Save a ${p.bpm} BPM queue on this device, for places without a connection`;
   };
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-      <span style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em", flexShrink: 0 }}>
-        Offline
-      </span>
+    <div className="offline-prep">
+      <span>Save for offline</span>
       {presets.map((p) => {
         const st = chips[p.bpm] ?? BLANK;
         const ready = st.phase === "idle" && st.total > 0 && st.cached >= st.total;
+        const working = st.phase === "busy" || st.phase === "downloading";
         return (
-          <button
-            key={p.bpm}
-            className="btn btn-ghost btn-sm"
-            onClick={() => onChip(p)}
-            disabled={st.phase === "busy" || st.phase === "downloading"}
-            title={title(p, st)}
-            style={{
-              fontSize: 11, padding: "3px 9px", borderRadius: 999,
-              color: st.phase === "error" ? "var(--err-fg)"
-                : ready ? "var(--ok-fg, var(--accent-2))"
-                : st.phase === "confirm" ? "var(--accent-2)" : "var(--muted)",
-            }}
-          >
+          <button key={p.bpm} type="button" className="offline-chip" onClick={() => onChip(p)} disabled={working} title={title(p, st)}
+                  data-state={st.phase === "error" ? "error" : ready ? "ready" : st.phase === "confirm" ? "confirm" : undefined}>
+            {(ready || working) && <Icon name={ready ? "check" : "spinner"} size={12} className={working ? "spin" : undefined} />}
             {label(p, st)}
           </button>
         );

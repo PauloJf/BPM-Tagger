@@ -62,7 +62,7 @@ describe("QueueSimilar — from your library", () => {
     h.queue = [{ path: "/two" }];
     render(<QueueSimilar artist="Ann" path="/seed" />);
     const rows = screen.getAllByTestId("similar-library-row");
-    expect(rows[1].textContent).toContain("in queue");
+    expect(rows[1].textContent).toContain("In queue");
     fireEvent.click(rows[0].querySelector("button")!);
     expect(h.enqueued).toEqual([expect.objectContaining({ path: "/one", title: "one" })]);
   });
@@ -76,7 +76,7 @@ describe("QueueSimilar — from your library", () => {
         preview_url: "", in_library: true, file_path: "/three", bpm: 170 },
     ];
     render(<QueueSimilar artist="Ann" path="/seed" />);
-    fireEvent.click(screen.getByText(/Queue all · 2/));
+    fireEvent.click(screen.getByText(/Queue all 2/));
     expect(h.enqueuedMany).toHaveLength(1);
     expect((h.enqueuedMany[0] as Array<{ path: string }>).map((t) => t.path)).toEqual(["/one", "/three"]);
     expect(h.enqueued).toHaveLength(0);

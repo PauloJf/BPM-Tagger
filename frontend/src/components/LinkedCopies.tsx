@@ -23,7 +23,7 @@ const REASON: Record<string, string> = {
   isrc: "same ISRC", fingerprint: "same audio", manual: "linked by hand", swap: "swapped",
 };
 
-const mono = { fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", overflow: "hidden",
+const mono = { fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden",
   textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 export default function LinkedCopies() {
@@ -71,7 +71,7 @@ export default function LinkedCopies() {
         <span>Linked copies</span>
         <span className="section-hint">{copies.length} hidden behind their song</span>
       </div>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 8 }}>
         Copies with the same ISRC or the same audio (and lengths within 2 s) are linked to the best
         file. They stay on disk, are hidden from the library, and their plays and ratings move to
         the song. {fpLine}
@@ -84,14 +84,14 @@ export default function LinkedCopies() {
           })}>
           Link copies now
         </button>
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--muted)" : "var(--danger)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--muted)" : "var(--danger)" }}>{msg.text}</span>}
       </div>
       {copies.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {copies.map((c) => (
             <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13 }}>
+                <div style={{ fontSize: "var(--fs-sm)" }}>
                   {c.artist || "?"} – {c.title || "?"}
                   <span className="chip" style={{ marginLeft: 8 }}>{REASON[c.linked_reason ?? ""] ?? c.linked_reason}</span>
                 </div>

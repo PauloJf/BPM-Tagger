@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { artistImageSrc, coverSrc } from "../lib/cover";
+import { Icon } from "../ui";
 
 const ART_KEY = "bpmtagger.showArtwork";
 
@@ -23,12 +24,7 @@ export function ArtToggle({ show, onToggle }: { show: boolean; onToggle: () => v
       aria-pressed={show}
       title={show ? "Hide artwork" : "Show artwork"}
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" />
-        <circle cx="9" cy="9" r="2" />
-        <path d="M21 15l-4.5-4.5L7 20" />
-        {!show && <path d="M3 3l18 18" />}
-      </svg>
+      <Icon name={show ? "image" : "imageOff"} size={14} />
     </button>
   );
 }
@@ -85,7 +81,7 @@ export function PlaylistCover({ id, size, v, style }: { id: string | number; siz
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [id, v]);
   const box = { width: size, height: size, ...style };
-  if (failed) return <div className="pl-cover" style={box}>♪</div>;
+  if (failed) return <div className="pl-cover" style={box}><Icon name="note" size={18} /></div>;
   return (
     <img
       className="pl-cover"
@@ -104,10 +100,10 @@ export function ArtPlaceholder({ size, round, style }: { size: number; round?: b
   return (
     <div
       className={"art-thumb" + (round ? " art-thumb--round" : "")}
-      style={{ width: size, height: size, ...style, fontSize: Math.max(12, size * 0.34) }}
+      style={{ width: size, height: size, ...style }}
       aria-hidden
     >
-      ♪
+      <Icon name="note" size={Math.max(12, Math.round(size * 0.4))} />
     </div>
   );
 }

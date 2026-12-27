@@ -12,7 +12,7 @@ import type { LyricsResponse, MetadataCandidate, TrackDetailResponse } from "../
 import { ArtistLinks } from "../components/ArtistLinks";
 import { ImagePicker } from "../components/ImagePicker";
 import { BpmDisplay } from "../components/BpmDisplay";
-import { DetectorBar } from "../components/DetectorBar";
+import { DETECTORS, DetectorBar } from "../components/DetectorBar";
 import { useTapTempo } from "../hooks/useTapTempo";
 import { useWaveform } from "../hooks/useWaveform";
 import { useTitle } from "../hooks/useTitle";
@@ -21,6 +21,7 @@ import { Cover, useArtwork } from "../components/Artwork";
 import RelatedPanel from "../components/RelatedPanel";
 import AddToPlaylistMenu from "../components/AddToPlaylistMenu";
 import { trackTitle } from "../components/trackBits";
+import { Icon, Sheet } from "../ui";
 
 export default function TrackDetail() {
   const [params] = useSearchParams();
@@ -105,11 +106,11 @@ export default function TrackDetail() {
     }));
     setMetaCands(null);
     setDetailCand(null);
-    setMetaMsg({ ok: true, text: "Fields filled — review, then Save metadata." });
+    setMetaMsg({ ok: true, text: "Fields filled. Review, then Save metadata." });
   }
 
   function fmtDur(ms: number | null): string {
-    if (!ms) return "—";
+    if (!ms) return "–";
     return `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
   }
 
@@ -123,7 +124,7 @@ export default function TrackDetail() {
   function durDelta(ms: number | null): string {
     if (!ms || !track?.duration_ms) return "";
     const d = Math.round((ms - track.duration_ms) / 1000);
-    return d === 0 ? " · Δ0s" : ` · Δ${d > 0 ? "+" : ""}${d}s`;
+    return d === 0 ? ", same length" : `, ${Math.abs(d)}s ${d > 0 ? "longer" : "shorter"}`;
   }
   async function findIsrc() {
     setIsrcFinding(true);
@@ -173,7 +174,7 @@ export default function TrackDetail() {
       const r = await api.post<{ ok: boolean; error?: string; status?: string }>(
         "/api/track/lyrics/fetch", { file_path: path });
       if (r.ok) {
-        setLyricsMsg({ ok: true, text: r.status === "instrumental" ? "Marked as instrumental." : "Lyrics fetched ✓" });
+        setLyricsMsg({ ok: true, text: r.status === "instrumental" ? "Marked as instrumental." : "Lyrics fetched." });
         qc.invalidateQueries({ queryKey: ["lyrics", path] });
         qc.invalidateQueries({ queryKey: ["track", path] });
       } else {
@@ -192,7 +193,7 @@ export default function TrackDetail() {
     try {
       await api.put("/api/track/lyrics", { file_path: path, lyrics: text });
       setLyricsEditing(false);
-      setLyricsMsg({ ok: true, text: text ? "Lyrics saved ✓" : "Lyrics removed." });
+      setLyricsMsg({ ok: true, text: text ? "Lyrics saved." : "Lyrics removed." });
       qc.invalidateQueries({ queryKey: ["lyrics", path] });
       qc.invalidateQueries({ queryKey: ["track", path] });
     } catch (e) {
@@ -301,7 +302,7 @@ export default function TrackDetail() {
     try {
       const res = await api.post<{ ok: boolean; error?: string }>("/api/unlock", { file_path: path });
       if (res.ok) {
-        setUnlockMsg({ ok: true, text: "Unlocked — will be re-analyzed on next scan." });
+        setUnlockMsg({ ok: true, text: "Unlocked. Will be re-analyzed on next scan." });
         qc.invalidateQueries({ queryKey: ["track", path] });
         qc.invalidateQueries({ queryKey: ["tracks"] });
       } else {
@@ -347,7 +348,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
     try {
       const res = await api.post<{ ok: boolean; error?: string }>("/api/scan/reanalyze", { file_path: path });
       if (res.ok) {
-        setReanalyzeMsg({ ok: true, text: "Done — refreshing…" });
+        setReanalyzeMsg({ ok: true, text: "Done. Refreshing…" });
         setTimeout(() => {
           qc.invalidateQueries({ queryKey: ["track", path] });
           qc.invalidateQueries({ queryKey: ["tracks"] });
@@ -457,46 +458,34 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
     <>
       {/* Top bar */}
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20, flexWrap: "wrap" }}>
-        <Link to={backUrl} className="btn btn-bare btn-sm" style={{ paddingLeft: 0 }}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M19 12 H5 M11 6 L5 12 L11 18" />
-          </svg>
+        <Link to={backUrl} className="back-link">
+          <Icon name="back" size={14} />
           Back
         </Link>
         {back === "review" && detail!.queue_total ? (
           <>
             <div style={{ width: 1, height: 18, background: "var(--border)", flexShrink: 0 }} />
-            <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
-              Review queue · <span style={{ color: "var(--text)" }}>
-                {inQueue ? <>{detail!.queue_pos} / {detail!.queue_total}</> : <>{detail!.queue_total} left</>}
-              </span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
+              {inQueue ? `${detail!.queue_pos} of ${detail!.queue_total} to review` : `${detail!.queue_total} left to review`}
             </span>
             <div style={{ flex: 1 }} />
             {isAdmin && !!flagged && (
               <button type="button" className="btn btn-ghost btn-sm" style={{ color: "var(--ok-fg)" }} disabled={approving}
                 onClick={approveAndNext} title="Keep the detected BPM and go to the next track to review">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12 L10 17 L19 7" />
-                </svg>
+                <Icon name="check" size={14} />
                 {detail!.next_path ? "Approve & next" : "Approve"}
               </button>
             )}
             {detail!.prev_path && (
               <Link to={detailLink(detail!.prev_path, prevPos)} className="btn btn-ghost btn-sm">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="19,4 7,12 19,20" />
-                  <rect x="5" y="4" width="2" height="16" />
-                </svg>
+                <Icon name="prev" size={14} />
                 Prev
               </Link>
             )}
             {detail!.next_path && (
               <Link to={detailLink(detail!.next_path, nextPos)} className="btn btn-primary btn-sm">
                 {inQueue ? "Next" : "Next to review"}
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5,4 17,12 5,20" />
-                  <rect x="17" y="4" width="2" height="16" />
-                </svg>
+                <Icon name="next" size={14} />
               </Link>
             )}
           </>
@@ -511,7 +500,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flexShrink: 0 }}>
             <Cover path={track.file_path} size={88} v={coverV} />
             {isAdmin && (
-            <button className="btn btn-bare btn-sm" style={{ fontSize: 10, padding: "2px 6px" }} onClick={() => setCoverPickerOpen(true)}>
+            <button className="btn btn-bare btn-sm" style={{ fontSize: "var(--fs-2xs)", padding: "2px 6px" }} onClick={() => setCoverPickerOpen(true)}>
               Edit cover
             </button>
             )}
@@ -543,7 +532,6 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               error
             </span>
           ) : null}
-          {!track.locked && !flagged && !track.reviewed && track.status !== "error" ? <span className="badge badge--ok">ok</span> : null}
           {track.decode_warnings && track.decode_warnings.length > 0 ? (
             <span className="badge badge--warn" title={track.decode_warnings.map((w) => w.detail).join("; ")}>
               <span className="badge-dot" />
@@ -579,33 +567,26 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
             iconSize={14}
           />
           )}
-          <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", marginLeft: "auto" }}>
-            {track.analyzed_at ? track.analyzed_at.slice(0, 16).replace("T", " ") + " UTC" : ""}
-          </span>
         </div>
-        <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.015em", marginBottom: 4, wordBreak: "break-word" }}>{trackTitle(track)}</h1>
+        <h1 style={{ fontSize: "var(--fs-2xl)", fontWeight: 700, lineHeight: 1.15, marginBottom: 4, wordBreak: "break-word" }}>{trackTitle(track)}</h1>
         {(track.artist || track.album) && (
-          <div style={{ fontSize: 13, marginBottom: 4 }}>
-            <ArtistLinks artist={track.artist} prefix="by " linkStyle={{ color: "var(--accent-2)" }} />
+          <div style={{ fontSize: "var(--fs-sm)", marginBottom: 4 }}>
+            <ArtistLinks artist={track.artist} prefix="by " linkStyle={{ color: "var(--text)" }} />
             {/* The album tag was shown nowhere on this page — link it like the
                 artist so every track page reaches its album page too. */}
             {track.album && (
-              <>{track.artist ? " · " : "on "}<Link to={`/album?album=${encodeURIComponent(track.album)}&album_artist=${encodeURIComponent(track.album_artist || track.artist || "")}`} style={{ color: "var(--accent-2)" }}>{track.album}</Link></>
+              <>{track.artist ? ", " : "on "}<Link to={`/album?album=${encodeURIComponent(track.album)}&album_artist=${encodeURIComponent(track.album_artist || track.artist || "")}`} style={{ color: "var(--text)" }}>{track.album}</Link></>
             )}
           </div>
         )}
-        <div style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)", display: "flex", alignItems: "center", gap: 6 }}>
-          <svg style={{ flexShrink: 0 }} width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-            <path d="M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v9 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 Z" />
-          </svg>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", display: "flex", alignItems: "center", gap: 6 }}>
+          <Icon name="folder" size={14} style={{ flexShrink: 0 }} />
           <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{fdir}</span>
         </div>
         {/* The file itself, under its folder: the title above is the tag's (untagged, it is the file name already). */}
         {!!track.title?.trim() && (
-          <div style={{ fontSize: 12, color: "var(--muted)", fontFamily: "var(--mono)", display: "flex", alignItems: "center", gap: 6, marginTop: 2, wordBreak: "break-all" }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-              <path d="M6 3 h8 l4 4 v14 H6 Z M14 3 v4 h4" />
-            </svg>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", display: "flex", alignItems: "center", gap: 6, marginTop: 2, wordBreak: "break-all" }}>
+            <Icon name="file" size={14} style={{ flexShrink: 0 }} />
             <span data-testid="track-file-name">{fname}</span>
           </div>
         )}
@@ -619,30 +600,16 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           <div className="card">
             <div className="section-label">
               <span>Playback</span>
-              <span className="section-hint">{track.bpm ? `beat every ${Math.round(60000 / track.bpm)}ms` : ""}</span>
             </div>
             <div className="waveform-wrap">
               <canvas ref={canvasRef} id="waveform-canvas" />
               {wfLoading && <div id="waveform-loading" />}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <button
-                onClick={togglePlay}
-                style={{ width: 44, height: 44, borderRadius: 999, background: "var(--accent)", color: "white", border: "none", cursor: "pointer", display: "grid", placeItems: "center", flexShrink: 0, boxShadow: "0 4px 16px var(--accent-glow)" }}
-                aria-label={isPlaying ? "Pause" : "Play"}
-              >
-                {isPlaying ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="white">
-                    <rect x="6" y="4" width="4" height="16" rx="1" />
-                    <rect x="14" y="4" width="4" height="16" rx="1" />
-                  </svg>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="white">
-                    <polygon points="6,4 20,12 6,20" />
-                  </svg>
-                )}
+              <button type="button" className="play-round" onClick={togglePlay} aria-label={isPlaying ? "Pause" : "Play"}>
+                <Icon name={isPlaying ? "pause" : "play"} size={20} />
               </button>
-              <div style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)" }}>
+              <div style={{ flex: 1, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                 <span style={{ color: "var(--text)" }}>{fmtTime(active ? time : 0)}</span>
                 <span> / {fmtTime(active ? dur : (track.duration_ms ? track.duration_ms / 1000 : 0))}</span>
               </div>
@@ -652,60 +619,37 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           {/* Analysis */}
           <div className="card">
             <div className="section-label">
-              <span>Analysis</span>
+              <span>Detected BPM</span>
+              {track.analyzed_at && <span className="section-hint">{new Date(track.analyzed_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>}
             </div>
             <div className="analysis-inner">
               <div>
-                <div style={{ fontFamily: "var(--mono)", fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--muted)", marginBottom: 6 }}>Final BPM</div>
                 <BpmDisplay bpm={track.bpm} sizePx={84} pulsing beatMs={beatMs} />
               </div>
-              <div style={{ flex: 1, paddingLeft: 32, borderLeft: "1px solid var(--border)" }}>
-                <div className="detector-grid">
-                  {[
-                    { label: "deeprhythm", color: "var(--accent)", val: track.bpm_dr },
-                    { label: "essentia", color: "var(--accent-2)", val: track.bpm_es },
-                    { label: "librosa", color: "var(--info-fg)", val: track.bpm_lb },
-                    { label: "confidence", color: "var(--ok-fg)", val: track.bpm_confidence, conf: true },
-                  ].map((d) => (
-                    <div className="detector-row" key={d.label}>
-                      <span className="detector-row-label">
-                        <span className="detector-dot" style={{ background: d.color }} />
-                        {d.label}
-                      </span>
-                      <span className="detector-row-value" style={{ color: d.val != null ? "var(--text)" : "var(--muted)" }}>
-                        {d.val != null ? (d.conf ? d.val.toFixed(2) : d.val.toFixed(1)) : "—"}
-                      </span>
-                    </div>
-                  ))}
+              <dl className="readings">
+                {DETECTORS.map((d) => (
+                  <div key={d.key}><dt>{d.name}</dt><dd>{track[d.key]?.toFixed(1) ?? "–"}</dd></div>
+                ))}
+                <div><dt>Confidence</dt><dd>{track.bpm_confidence != null ? `${Math.round(track.bpm_confidence * 100)}%` : "–"}</dd></div>
+                {track.play_count != null && <div><dt>Plays</dt><dd>{track.play_count}</dd></div>}
+                <div title={
+                  track.loudness_lufs == null
+                    ? "Not measured yet. This track plays at full volume, unlevelled."
+                    : track.loudness_source === "tag"
+                      ? "Read from the file's existing ReplayGain tag, not measured here."
+                      : "Measured from the audio (integrated LUFS, ITU-R BS.1770)."
+                }>
+                  <dt>Loudness</dt><dd>{track.loudness_lufs != null ? `${track.loudness_lufs.toFixed(1)} LUFS` : "–"}</dd>
                 </div>
-                <div style={{ marginTop: 14, fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
-                  detector · <span style={{ color: "var(--text)" }}>{track.detector || "—"}</span>
-                  {track.play_count != null && (
-                    <span style={{ marginLeft: 14 }}>plays · <span style={{ color: "var(--text)" }}>{track.play_count}</span></span>
-                  )}
-                  <span style={{ marginLeft: 14 }} title={
-                    track.loudness_lufs == null
-                      ? "Not measured yet — this track plays at full volume, unlevelled."
-                      : track.loudness_source === "tag"
-                        ? "Read from the file's existing ReplayGain tag, not measured here."
-                        : "Measured from the audio (integrated LUFS, ITU-R BS.1770)."
-                  }>
-                    loudness ·{" "}
-                    <span style={{ color: track.loudness_lufs != null ? "var(--text)" : "var(--muted)" }}>
-                      {track.loudness_lufs != null ? `${track.loudness_lufs.toFixed(1)} LUFS` : "—"}
-                    </span>
-                    {track.loudness_source && ` (${track.loudness_source})`}
-                  </span>
-                </div>
-              </div>
+              </dl>
             </div>
             {track.status !== "error" && <DetectorBar track={track} />}
             {track.decode_warnings && track.decode_warnings.length > 0 && (
               <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
-                <div style={{ fontFamily: "var(--mono)", fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--warn-fg)", marginBottom: 6 }}>
+                <div style={{ fontSize: "var(--fs-2xs)", fontWeight: 600, color: "var(--warn-fg)", marginBottom: 6 }}>
                   Worth a look
                 </div>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--muted)", lineHeight: 1.6 }}>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.6 }}>
                   {track.decode_warnings.map((w, i) => (
                     <li key={i}>{w.detail}</li>
                   ))}
@@ -718,11 +662,10 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           {isAdmin && (
           <div className="card">
             <div className="section-label">
-              <span>Override</span>
+              <span>Set the BPM yourself</span>
             </div>
-            <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 14, maxWidth: 460, lineHeight: 1.5 }}>
-              Manually set the BPM and lock the track so future scans won't overwrite it. Tap-tempo result feeds in via{" "}
-              <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>Apply →</span>.
+            <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 14, maxWidth: 460, lineHeight: 1.5 }}>
+              Saving locks the track, so later scans leave it alone. The tap pad fills this in for you.
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <input
@@ -733,51 +676,40 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                 value={bpmInput}
                 onChange={(e) => setBpmInput(e.target.value)}
                 placeholder="BPM"
-                style={{ width: 110, padding: "10px 12px", fontFamily: "var(--mono)", fontSize: 18, fontWeight: 600, textAlign: "center", fontVariantNumeric: "tabular-nums" }}
+                style={{ width: 110, padding: "10px 12px", fontSize: "var(--fs-lg)", fontWeight: 600, textAlign: "center" }}
               />
               <button className="btn btn-primary btn-md" onClick={saveBpm}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-                  <rect x="5" y="10" width="14" height="10" rx="2" />
-                  <path d="M8 10 V7 a4 4 0 0 1 8 0 V10" />
-                </svg>
+                <Icon name="lock" size={14} />
                 Save &amp; lock
               </button>
               {!!track.locked && (
                 <button className="btn btn-danger btn-md" onClick={unlockTrack}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-                    <rect x="5" y="10" width="14" height="10" rx="2" />
-                    <path d="M8 10 V7 a4 4 0 0 1 8 0" />
-                  </svg>
+                  <Icon name="unlock" size={14} />
                   Unlock
                 </button>
               )}
               <div style={{ flex: 1 }} />
-              <div style={{ fontSize: 12, minHeight: "1.4em", display: "flex", alignItems: "center", gap: 6, color: saveMsg ? (saveMsg.ok ? "var(--ok-fg)" : "var(--err-fg)") : undefined }}>
+              <div style={{ fontSize: "var(--fs-xs)", minHeight: "1.4em", display: "flex", alignItems: "center", gap: 6, color: saveMsg ? (saveMsg.ok ? "var(--ok-fg)" : "var(--err-fg)") : undefined }}>
                 {saveMsg?.text}
               </div>
             </div>
-            {unlockMsg && <div style={{ fontSize: 12, color: unlockMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", marginTop: 8 }}>{unlockMsg.text}</div>}
+            {unlockMsg && <div style={{ fontSize: "var(--fs-xs)", color: unlockMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", marginTop: 8 }}>{unlockMsg.text}</div>}
             <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <button className="btn btn-ghost btn-md" onClick={reanalyze} disabled={reanalyzing}>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={reanalyzing ? { transformOrigin: "center", animation: "spin 0.8s linear infinite" } : undefined}>
-                  <path d="M1 4 v6 h6" />
-                  <path d="M3.51 15 a9 9 0 1 0 .49 -4.95" />
-                </svg>
+                <Icon name="rebuild" size={14} />
                 {reanalyzing ? "Analyzing…" : "Re-analyze"}
               </button>
-              {reanalyzeMsg && <div style={{ fontSize: 12, color: reanalyzeMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", alignItems: "center", gap: 6 }}>{reanalyzeMsg.text}</div>}
+              {reanalyzeMsg && <div style={{ fontSize: "var(--fs-xs)", color: reanalyzeMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", alignItems: "center", gap: 6 }}>{reanalyzeMsg.text}</div>}
               <button
                 className="btn btn-ghost btn-md"
                 onClick={measureLoudness}
                 disabled={measuring}
                 title="Measure this track's loudness from the audio, ignoring any ReplayGain tag. Used to level playback volume."
               >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={measuring ? { transformOrigin: "center", animation: "spin 0.8s linear infinite" } : undefined}>
-                  <path d="M4 18 v-4 M9 18 v-9 M14 18 v-6 M19 18 v-12" />
-                </svg>
+                <Icon name="stats" size={14} />
                 {measuring ? "Measuring…" : "Measure loudness"}
               </button>
-              {measureMsg && <div style={{ fontSize: 12, color: measureMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", alignItems: "center", gap: 6 }}>{measureMsg.text}</div>}
+              {measureMsg && <div style={{ fontSize: "var(--fs-xs)", color: measureMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", alignItems: "center", gap: 6 }}>{measureMsg.text}</div>}
               {role === "admin" && (
                 <>
                   <div style={{ flex: 1 }} />
@@ -787,15 +719,13 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                     disabled={deleting}
                     title="Move this track's file to the trash (recoverable until you empty it in Settings)"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3" />
-                    </svg>
+                    <Icon name="trash" size={14} />
                     {deleting ? "Deleting…" : "Delete track"}
                   </button>
                 </>
               )}
             </div>
-            {deleteMsg && <div style={{ fontSize: 12, color: deleteMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", marginTop: 8 }}>{deleteMsg.text}</div>}
+            {deleteMsg && <div style={{ fontSize: "var(--fs-xs)", color: deleteMsg.ok ? "var(--ok-fg)" : "var(--err-fg)", marginTop: 8 }}>{deleteMsg.text}</div>}
           </div>
           )}
 
@@ -809,7 +739,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                 ["track_no", "Track #"], ["disc_no", "Disc #"], ["year", "Year"], ["isrc", "ISRC"],
               ] as [keyof typeof metaForm, string][]).map(([key, label]) => (
                 <label key={key} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span style={{ fontSize: 10, fontFamily: "var(--mono)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)" }}>{label}</span>
+                  <span style={{ fontSize: "var(--fs-2xs)", color: "var(--muted)" }}>{label}</span>
                   <input type="text" value={metaForm[key]} onChange={(e) => setMetaForm({ ...metaForm, [key]: e.target.value })} style={{ width: "100%" }} />
                 </label>
               ))}
@@ -823,15 +753,15 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               <button className="btn btn-ghost btn-sm" disabled={isrcFinding} onClick={findIsrc}>
                 {isrcFinding ? "Finding ISRC…" : "Find ISRC"}
               </button>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>
-                Find metadata fills every field from Deezer — by ISRC when set, else by artist + title (or the filename). Find ISRC looks up just the ISRC.
+              <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                Find metadata fills every field from Deezer, by ISRC when set, else by artist + title (or the filename). Find ISRC looks up just the ISRC.
               </span>
             </div>
             {metaCands != null && (
-              <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginTop: 8, fontSize: 11, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "8px 10px", marginTop: 8, fontSize: "var(--fs-xs)", display: "flex", flexDirection: "column", gap: 8 }}>
                 {metaCands.length === 0 ? (
                   <span style={{ color: "var(--muted)" }}>
-                    No matches — refine the artist/title (or check the ISRC) and search again.
+                    No matches. Refine the artist/title (or check the ISRC) and search again.
                   </span>
                 ) : (
                   metaCands.map((c) => (
@@ -842,21 +772,21 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                         style={{ display: "flex", gap: 10, alignItems: "center", flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", color: "inherit", font: "inherit" }}
                       >
                         {c.cover_url ? (
-                          <img src={c.cover_url} alt="" loading="lazy" style={{ width: 36, height: 36, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} />
+                          <img src={c.cover_url} alt="" loading="lazy" style={{ width: 36, height: 36, borderRadius: "var(--radius-control)", objectFit: "cover", flexShrink: 0 }} />
                         ) : (
-                          <div className="art-thumb" style={{ width: 36, height: 36, fontSize: 13 }} aria-hidden>♪</div>
+                          <div className="art-thumb" style={{ width: 36, height: 36, fontSize: "var(--fs-sm)" }} aria-hidden><Icon name="note" size={18} /></div>
                         )}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             <span style={{ color: "var(--text)", fontWeight: 500 }}>{c.title}</span>
-                            <span style={{ color: "var(--muted)" }}> — {c.artist}</span>
+                            <span style={{ color: "var(--muted)" }}> by {c.artist}</span>
                           </div>
                           <div style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {c.album}
                             {c.year ? ` (${c.year})` : ""}
-                            {c.track_no != null ? ` · #${c.track_no}` : ""}
-                            {c.duration_ms ? ` · ${fmtDur(c.duration_ms)}${durDelta(c.duration_ms)}` : ""}
-                            {c.isrc ? ` · ${c.isrc}` : ""}
+                            {c.track_no != null ? `, #${c.track_no}` : ""}
+                            {c.duration_ms ? `, ${fmtDur(c.duration_ms)}${durDelta(c.duration_ms)}` : ""}
+                            {c.isrc ? `, ${c.isrc}` : ""}
                           </div>
                         </div>
                         <span aria-hidden style={{ color: "var(--muted)", flexShrink: 0 }}>›</span>
@@ -869,14 +799,14 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               </div>
             )}
             {isrcCands != null && (
-              <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px", marginTop: 8, fontSize: 11, display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "8px 10px", marginTop: 8, fontSize: "var(--fs-xs)", display: "flex", flexDirection: "column", gap: 6 }}>
                 {isrcCands.length === 0 ? (
-                  <span style={{ color: "var(--muted)" }}>No ISRC found — refine the title/artist and search again, or open Spotify below.</span>
+                  <span style={{ color: "var(--muted)" }}>No ISRC found. Refine the title/artist and search again, or open Spotify below.</span>
                 ) : (
                   isrcCands.map((c) => (
                     <div key={c.source + c.isrc} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                       <span className="chip chip--neutral">{c.source}</span>
-                      <button className="btn btn-bare btn-sm" style={{ fontFamily: "var(--mono)" }} title="Use this ISRC" onClick={() => { setMetaForm({ ...metaForm, isrc: c.isrc }); setIsrcCands(null); }}>
+                      <button className="btn btn-bare btn-sm"  title="Use this ISRC" onClick={() => { setMetaForm({ ...metaForm, isrc: c.isrc }); setIsrcCands(null); }}>
                         {c.isrc}
                       </button>
                       <span style={{ color: "var(--muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.artist} – {c.title}</span>
@@ -890,7 +820,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, flexWrap: "wrap" }}>
               <ToggleRow on={applyTemplate} onChange={setApplyTemplate}>Rename file to path template</ToggleRow>
               <div style={{ flex: 1 }} />
-              {metaMsg && <span style={{ fontSize: 12, color: metaMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{metaMsg.text}</span>}
+              {metaMsg && <span style={{ fontSize: "var(--fs-xs)", color: metaMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{metaMsg.text}</span>}
               <button className="btn btn-primary btn-md" onClick={saveMeta}>Save metadata</button>
             </div>
           </div>
@@ -902,7 +832,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
               <span>Lyrics</span>
               <span className="section-hint">
                 {lyricsQ.data?.lyrics
-                  ? `${lyricsQ.data.synced ? "synced (LRC)" : "plain"} · ${lyricsQ.data.source}`
+                  ? `${lyricsQ.data.synced ? "synced (LRC)" : "plain"}, ${lyricsQ.data.source}`
                   : lyricsQ.data?.status === "instrumental"
                   ? "instrumental"
                   : ""}
@@ -915,24 +845,24 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                   onChange={(e) => setLyricsDraft(e.target.value)}
                   rows={12}
                   spellCheck={false}
-                  style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, lineHeight: 1.6, resize: "vertical" }}
-                  placeholder={"Paste lyrics here — plain text or LRC ([mm:ss.xx] lines) for synced lyrics."}
+                  style={{ width: "100%", fontSize: "var(--fs-xs)", lineHeight: 1.6, resize: "vertical" }}
+                  placeholder={"Paste lyrics here, plain or timed (LRC, with [mm:ss.xx] on each line)."}
                 />
                 <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
                   <button className="btn btn-primary btn-sm" disabled={lyricsBusy} onClick={() => saveLyrics(lyricsDraft)}>Save lyrics</button>
                   <button className="btn btn-ghost btn-sm" disabled={lyricsBusy} onClick={() => setLyricsEditing(false)}>Cancel</button>
                   <div style={{ flex: 1 }} />
-                  {lyricsMsg && <span style={{ fontSize: 12, color: lyricsMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{lyricsMsg.text}</span>}
+                  {lyricsMsg && <span style={{ fontSize: "var(--fs-xs)", color: lyricsMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{lyricsMsg.text}</span>}
                 </div>
               </>
             ) : (
               <>
                 {lyricsQ.data?.lyrics ? (
-                  <div style={{ maxHeight: 280, overflowY: "auto", whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.7, color: "var(--text)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", marginBottom: 12 }}>
+                  <div style={{ maxHeight: 280, overflowY: "auto", whiteSpace: "pre-wrap", fontSize: "var(--fs-xs)", lineHeight: 1.7, color: "var(--text)", border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "10px 12px", marginBottom: 12 }}>
                     {lyricsQ.data.lyrics}
                   </div>
                 ) : (
-                  <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12, lineHeight: 1.5 }}>
+                  <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 12, lineHeight: 1.5 }}>
                     {lyricsQ.isLoading ? "Loading…" : "No lyrics on this track yet. Fetch them from LRCLIB (free, community-run) or add them manually."}
                   </p>
                 )}
@@ -952,7 +882,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
                     </button>
                   ) : null}
                   <div style={{ flex: 1 }} />
-                  {lyricsMsg && <span style={{ fontSize: 12, color: lyricsMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{lyricsMsg.text}</span>}
+                  {lyricsMsg && <span style={{ fontSize: "var(--fs-xs)", color: lyricsMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{lyricsMsg.text}</span>}
                 </div>
                 )}
               </>
@@ -966,39 +896,21 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           <div className="card" style={{ position: "sticky", top: 16 }}>
             <div className="section-label">
               <span>Tap tempo</span>
-              <span className="section-hint">{tap.taps > 0 ? `${tap.taps} ${tap.taps === 1 ? "tap" : "taps"}` : "press Space"}</span>
+              <span className="section-hint">{tap.taps > 0 ? `${tap.taps} ${tap.taps === 1 ? "tap" : "taps"}` : ""}</span>
             </div>
-            <div style={{ position: "relative", marginBottom: 16 }}>
-              <button
-                ref={tapBtnRef}
-                id="tap-btn"
-                onClick={() => {
-                  spawnRipple();
-                  tap.onTap();
-                }}
-              >
-                <div style={{ fontFamily: "var(--mono)", fontSize: 28, fontWeight: 600, letterSpacing: "0.08em", lineHeight: 1 }}>TAP</div>
-                <div style={{ fontSize: 10, marginTop: 4, opacity: 0.8, letterSpacing: "0.1em" }}>OR PRESS SPACE</div>
-              </button>
-            </div>
-            <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--muted)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 4 }}>live estimate</div>
-              <div style={{ fontFamily: "var(--mono)", fontSize: 36, fontWeight: 600, color: tap.canApply ? "var(--accent-2)" : "var(--muted)", letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", minHeight: 38, lineHeight: 1 }}>
-                {tap.display}
-              </div>
-            </div>
+            <button ref={tapBtnRef} type="button" className="tap-pad" style={{ width: "100%", marginBottom: 14 }}
+                    aria-label="Tap along to the beat" onClick={() => { spawnRipple(); tap.onTap(); }}>
+              <span className="tap-pad-figure" data-ready={tap.canApply || undefined}>{tap.canApply ? tap.display : "Tap"}</span>
+              <span className="tap-pad-hint">{tap.canApply ? "BPM, keep tapping to refine it" : "Tap along to the beat, or press Space"}</span>
+            </button>
             <div style={{ display: "flex", gap: 8 }}>
               <button className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={tap.reset}>
                 Reset
               </button>
               <button className="btn btn-primary btn-sm" style={{ flex: 1 }} onClick={applyTap} disabled={!tap.canApply}>
-                Apply
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12 H19 M13 6 L19 12 L13 18" />
-                </svg>
+                Use this BPM
               </button>
             </div>
-            <div style={{ marginTop: 12, fontSize: 10, color: "var(--muted)", textAlign: "center", lineHeight: 1.5 }}>Resets after 3s of silence</div>
           </div>
         </div>
         )}
@@ -1009,7 +921,7 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
       {coverPickerOpen && (
         <ImagePicker
           kind="track"
-          title={`Cover — ${track.title || fname}`}
+          title={`Cover: ${track.title || fname}`}
           initialQuery={`${track.artist || ""} ${track.title || ""}`.trim() || fname}
           onPick={applyCover}
           onClose={() => setCoverPickerOpen(false)}
@@ -1030,63 +942,49 @@ The file leaves your library (Navidrome drops it on its next rescan) but is kept
           ["ISRC", c.isrc, metaForm.isrc],
         ];
         return (
-          <div
-            role="dialog"
-            aria-label="Candidate details"
-            onClick={() => setDetailCand(null)}
-            style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 200, display: "grid", placeItems: "center", padding: 16 }}
-          >
-            <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: "min(600px, 100%)", maxHeight: "88vh", overflowY: "auto" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-                <h2 style={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {c.title} <span style={{ color: "var(--muted)", fontWeight: 400 }}>— {c.artist}</span>
-                </h2>
-                <span className="chip chip--neutral" style={{ flexShrink: 0 }}>{c.source}</span>
-                <button className="btn btn-ghost btn-sm" onClick={() => setDetailCand(null)} aria-label="Close">✕</button>
-              </div>
+          <Sheet title={c.title} onClose={() => setDetailCand(null)} wide>
               <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
-                {c.cover_url ? (
-                  <img src={c.cover_url} alt="" style={{ width: 210, height: 210, borderRadius: 12, objectFit: "cover", flexShrink: 0, alignSelf: "flex-start" }} />
-                ) : (
-                  <div className="art-thumb" style={{ width: 210, height: 210, fontSize: 64, flexShrink: 0 }} aria-hidden>♪</div>
-                )}
-                <div style={{ flex: 1, minWidth: 240, display: "flex", flexDirection: "column", gap: 7, fontSize: 12 }}>
-                  {rows.map(([label, cand, cur]) => {
-                    const changed = !!cand && cand.trim() !== cur.trim();
-                    return (
-                      <div key={label} style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
-                        <span style={{ width: 86, flexShrink: 0, fontSize: 10, fontFamily: "var(--mono)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)" }}>{label}</span>
-                        <span style={{ minWidth: 0, wordBreak: "break-word" }}>
-                          <span style={{ color: changed ? "var(--accent-2)" : "var(--text)", fontWeight: changed ? 500 : 400 }}>{cand || "—"}</span>
-                          {changed && cur.trim() && (
-                            <span style={{ color: "var(--muted)", fontSize: 11 }}> (now: {cur})</span>
-                          )}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
-                    <span style={{ width: 86, flexShrink: 0, fontSize: 10, fontFamily: "var(--mono)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--muted)" }}>Duration</span>
-                    <span style={{ color: "var(--text)" }}>
-                      {fmtDur(c.duration_ms)}
-                      <span style={{ color: "var(--muted)", fontSize: 11 }}>
-                        {durDelta(c.duration_ms) || ""}{track.duration_ms ? ` (file: ${fmtDur(track.duration_ms)})` : ""}
+              {c.cover_url ? (
+                <img src={c.cover_url} alt="" style={{ width: 210, height: 210, borderRadius: "var(--radius-surface)", objectFit: "cover", flexShrink: 0, alignSelf: "flex-start" }} />
+              ) : (
+                <div className="art-thumb" style={{ width: 210, height: 210, fontSize: "var(--fs-4xl)", flexShrink: 0 }} aria-hidden><Icon name="note" size={18} /></div>
+              )}
+              <div style={{ flex: 1, minWidth: 240, display: "flex", flexDirection: "column", gap: 7, fontSize: "var(--fs-xs)" }}>
+                {rows.map(([label, cand, cur]) => {
+                  const changed = !!cand && cand.trim() !== cur.trim();
+                  return (
+                    <div key={label} style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
+                      <span style={{ width: 86, flexShrink: 0, fontSize: "var(--fs-2xs)", color: "var(--muted)" }}>{label}</span>
+                      <span style={{ minWidth: 0, wordBreak: "break-word" }}>
+                        <span style={{ color: changed ? "var(--accent-2)" : "var(--text)", fontWeight: changed ? 500 : 400 }}>{cand || "–"}</span>
+                        {changed && cur.trim() && (
+                          <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}> (now: {cur})</span>
+                        )}
                       </span>
+                    </div>
+                  );
+                })}
+                <div style={{ display: "flex", gap: 10, alignItems: "baseline" }}>
+                  <span style={{ width: 86, flexShrink: 0, fontSize: "var(--fs-2xs)", color: "var(--muted)" }}>Duration</span>
+                  <span style={{ color: "var(--text)" }}>
+                    {fmtDur(c.duration_ms)}
+                    <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
+                      {durDelta(c.duration_ms) || ""}{track.duration_ms ? ` (file: ${fmtDur(track.duration_ms)})` : ""}
                     </span>
-                  </div>
-                  <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 4, lineHeight: 1.5 }}>
-                    Highlighted values differ from the current form. Use fills the form only — nothing is written until you Save metadata.
-                  </p>
+                  </span>
                 </div>
-              </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-                {c.url && <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)", fontSize: 12 }}>Open on {c.source} ↗</a>}
-                <div style={{ flex: 1 }} />
-                <button className="btn btn-ghost btn-sm" onClick={() => setDetailCand(null)}>Cancel</button>
-                <button className="btn btn-primary btn-sm" onClick={() => applyCandidate(c)}>Use these fields</button>
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4, lineHeight: 1.5 }}>
+                  Highlighted values differ from the current form. Use fills the form only. Nothing is written until you Save metadata.
+                </p>
               </div>
             </div>
-          </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+              {c.url && <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent-2)", fontSize: "var(--fs-xs)" }}>Open on {c.source} ↗</a>}
+              <div style={{ flex: 1 }} />
+              <button className="btn btn-ghost btn-sm" onClick={() => setDetailCand(null)}>Cancel</button>
+              <button className="btn btn-primary btn-sm" onClick={() => applyCandidate(c)}>Use these fields</button>
+            </div>
+          </Sheet>
         );
       })()}
     </>

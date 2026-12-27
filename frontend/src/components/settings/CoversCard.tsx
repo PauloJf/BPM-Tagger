@@ -55,25 +55,25 @@ export function CoversCard() {
         </p>
       </div>
       {counts && (counts.ambiguous > 0 || counts.not_found > 0) && (
-        <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 10px" }}>
+        <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "0 0 10px" }}>
           {counts.ambiguous > 0 && <>{counts.ambiguous} track{counts.ambiguous === 1 ? "" : "s"} to review. </>}
           {counts.not_found > 0 && <>{counts.not_found} track{counts.not_found === 1 ? " was" : "s were"} searched before and nothing was found.</>}
         </p>
       )}
-      {msg && <p style={{ fontSize: 12, margin: "0 0 10px", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
+      {msg && <p style={{ fontSize: "var(--fs-xs)", margin: "0 0 10px", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</p>}
       {albums.length === 0 ? (
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: 0 }}>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: 0 }}>
           {reviewQ.isLoading ? "Loading…" : "Nothing to review."}
         </p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {albums.map((a) => (
             <div key={a.paths[0]} data-testid="cover-review-album"
-              style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "8px 10px" }}>
-              <div style={{ fontSize: 12, marginBottom: 8, display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+              style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: "8px 10px" }}>
+              <div style={{ fontSize: "var(--fs-xs)", marginBottom: 8, display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                 <span style={{ fontWeight: 500 }}>{a.album || a.title || a.paths[0]}</span>
                 <span style={{ color: "var(--muted)" }}>{a.artist}</span>
-                <span style={{ color: "var(--muted)", fontFamily: "var(--mono)" }}>
+                <span style={{ color: "var(--muted)" }}>
                   {a.paths.length} track{a.paths.length === 1 ? "" : "s"}
                 </span>
                 <button className="btn btn-ghost btn-sm" type="button" style={{ marginLeft: "auto" }} disabled={busy}
@@ -84,14 +84,14 @@ export function CoversCard() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {a.candidates.map((c) => (
                   <button key={c.image_url} type="button" className="btn btn-bare" disabled={busy}
-                    title={`Use this cover: ${c.album} · ${c.artist}`}
+                    title={`Use this cover: ${c.album}, ${c.artist}`}
                     aria-label={`Use the cover of ${c.album} by ${c.artist}`}
                     onClick={() => apply.mutate({ paths: a.paths, url: c.image_url })}
                     style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, width: 104, padding: 0 }}>
                     <img src={c.thumb_url} alt="" width={104} height={104} loading="lazy"
-                      style={{ borderRadius: 6, objectFit: "cover", border: "1px solid var(--border)" }} />
-                    <span style={{ fontSize: 11, lineHeight: 1.3, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{c.album}</span>
-                    <span style={{ fontSize: 10, color: "var(--muted)", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{c.artist}</span>
+                      style={{ borderRadius: "var(--radius-control)", objectFit: "cover", border: "1px solid var(--border)" }} />
+                    <span style={{ fontSize: "var(--fs-xs)", lineHeight: 1.3, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{c.album}</span>
+                    <span style={{ fontSize: "var(--fs-2xs)", color: "var(--muted)", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{c.artist}</span>
                   </button>
                 ))}
               </div>

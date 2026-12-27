@@ -26,7 +26,7 @@ export function describeDry(d: DrySummary): string {
   if (d.moves) parts.push(`move to ${d.to}`);
   if (d.locked) parts.push(`${d.locked} locked file${d.locked === 1 ? "" : "s"} skipped`);
   if (d.libraries) parts.push(`${d.libraries} account${d.libraries === 1 ? " keeps" : "s keep"} the song in their library`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /** Dry run, confirm, act. Returns the action's answer, or null when cancelled
@@ -46,7 +46,7 @@ export async function dryThenDo(url: string, body: Record<string, unknown>, verb
 
 type TrashItem = { id: number; original_path: string; size: number; reason: string; trashed_at: string; title: string | null; artist: string | null };
 
-const mono = { fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", overflow: "hidden",
+const mono = { fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden",
   textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 export function CleanupCard() {
@@ -66,13 +66,13 @@ export function CleanupCard() {
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="section-label"><span>Clean up</span><span className="section-hint">frees disk space</span></div>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 8 }}>
         Linked copies still take disk space. This keeps the song's file in every linked group and moves the
         copies to the trash. You see what it will do first; locked files are skipped.
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run()}>Keep the best copy everywhere…</button>
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--muted)" : "var(--danger)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--muted)" : "var(--danger)" }}>{msg.text}</span>}
       </div>
     </div>
   );
@@ -103,14 +103,14 @@ export function TrashCard() {
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="section-label">
         <span>Trash</span>
-        <span className="section-hint">{items.length} file{items.length === 1 ? "" : "s"} · {fmtBytes(items.reduce((a, i) => a + (i.size || 0), 0))} · purge in Settings</span>
+        <span className="section-hint">{items.length} file{items.length === 1 ? "" : "s"}, {fmtBytes(items.reduce((a, i) => a + (i.size || 0), 0))}, purge in Settings</span>
       </div>
-      {err && <div style={{ color: "var(--danger)", fontSize: 12, marginBottom: 6 }}>{err}</div>}
+      {err && <div style={{ color: "var(--danger)", fontSize: "var(--fs-xs)", marginBottom: 6 }}>{err}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {items.map((i) => (
           <div key={i.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13 }}>{i.artist || "?"} – {i.title || "?"} <span className="chip" style={{ marginLeft: 6 }}>{i.reason}</span></div>
+              <div style={{ fontSize: "var(--fs-sm)" }}>{i.artist || "?"} – {i.title || "?"} <span className="chip" style={{ marginLeft: 6 }}>{i.reason}</span></div>
               <div style={mono} title={i.original_path}>{i.original_path}</div>
             </div>
             <button className="btn btn-ghost btn-sm" onClick={() => void restore(i.id)}>Restore</button>

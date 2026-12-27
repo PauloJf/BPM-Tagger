@@ -1,5 +1,5 @@
-import { useEffect, useMemo, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Sheet } from "../ui";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 
@@ -41,8 +41,8 @@ export function sectionsSince(sections: ChangeSection[], since?: string): Change
 
 // ── Safe inline rendering (no dangerouslySetInnerHTML) ──────────────────────
 const codeStyle: React.CSSProperties = {
-  fontFamily: "var(--mono)", fontSize: "0.9em", padding: "1px 5px",
-  borderRadius: 5, background: "var(--chip-bg)", border: "1px solid var(--border)",
+  fontSize: "0.9em", padding: "1px 5px",
+  borderRadius: "var(--radius-mark)", background: "var(--chip-bg)", border: "1px solid var(--border)",
 };
 
 /** Render the CHANGELOG's inline subset — **bold**, *italic*, `code`,
@@ -135,8 +135,8 @@ function renderBody(body: string, key: string): ReactNode {
     if (b.kind === "heading") {
       return (
         <div key={`${key}-h-${idx}`} style={{
-          marginTop: 14, marginBottom: 2, fontSize: 11, fontWeight: 600,
-          letterSpacing: "0.05em", textTransform: "uppercase", color: "var(--muted)",
+          marginTop: 14, marginBottom: 2, fontSize: "var(--fs-xs)", fontWeight: 600,
+          color: "var(--muted)",
         }}>
           {renderInline(b.text, `${key}-h${idx}`)}
         </div>
@@ -163,48 +163,28 @@ export function ChangelogModal({ since, onClose }: { since?: string; onClose: ()
     [data, since],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
-  return createPortal(
-    <div
-      role="dialog" aria-modal="true" aria-label="What's new" onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.55)", display: "grid", placeItems: "center", padding: 16 }}
-    >
-      <div
-        className="card" onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 520, width: "100%", maxHeight: "85dvh", display: "flex", flexDirection: "column", padding: 0 }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 18px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-          <span style={{ fontWeight: 600, fontSize: 15 }}>{since ? "What's new" : "Changelog"}</span>
-          <button className="btn btn-bare btn-sm" style={{ marginLeft: "auto", padding: 6 }} onClick={onClose} aria-label="Close">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 1 L13 13 M13 1 L1 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-          </button>
-        </div>
-        <div style={{ overflowY: "auto", padding: "8px 20px 16px", fontSize: 13, color: "var(--text)" }}>
-          {isLoading && <p style={{ color: "var(--muted)" }}>Loading…</p>}
-          {!isLoading && sections.length === 0 && (
-            <p style={{ color: "var(--muted)" }}>You're up to date.</p>
-          )}
-          {sections.map((s) => (
-            <section key={s.version} style={{ marginTop: 12 }}>
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
-                <span style={{ fontFamily: "var(--mono)", fontWeight: 600, color: "var(--accent-2)" }}>v{s.version}</span>
-                {s.date && <span style={{ fontSize: 11, color: "var(--muted)" }}>{s.date}</span>}
-              </div>
-              {renderBody(s.body, s.version)}
-            </section>
-          ))}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 18px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
-          <a href="https://github.com/paulojf/bpm-tagger/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: "var(--accent-2)" }}>Full changelog ↗</a>
-          <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={onClose}>Done</button>
-        </div>
+  return (
+    <Sheet title={since ? "What's new" : "Changelog"} onClose={onClose}>
+        <div style={{ overflowY: "auto", padding: "8px 20px 16px", fontSize: "var(--fs-sm)", color: "var(--text)" }}>
+        {isLoading && <p style={{ color: "var(--muted)" }}>Loading…</p>}
+        {!isLoading && sections.length === 0 && (
+          <p style={{ color: "var(--muted)" }}>You're up to date.</p>
+        )}
+        {sections.map((s) => (
+          <section key={s.version} style={{ marginTop: 12 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 2 }}>
+              <span style={{ fontWeight: 600, color: "var(--accent-2)" }}>v{s.version}</span>
+              {s.date && <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{s.date}</span>}
+            </div>
+            {renderBody(s.body, s.version)}
+          </section>
+        ))}
       </div>
-    </div>,
-    document.body,
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 18px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
+        <a href="https://github.com/paulojf/bpm-tagger/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" style={{ fontSize: "var(--fs-xs)", color: "var(--accent-2)" }}>Full changelog ↗</a>
+        <button className="btn btn-primary btn-sm" style={{ marginLeft: "auto" }} onClick={onClose}>Done</button>
+      </div>
+    </Sheet>
   );
 }

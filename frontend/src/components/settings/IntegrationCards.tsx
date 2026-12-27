@@ -1,3 +1,4 @@
+import { Segmented } from "../../ui";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Toggle } from "../Toggle";
@@ -34,11 +35,11 @@ export function NotificationsCard() {
           <div className="settings-fields">
             <div className="field-row">
               {fieldLabel("ntfy server URL")}
-              <input type="text" value={ntfy.url} onChange={(e) => setNtfy({ ...ntfy, url: e.target.value })} placeholder="https://ntfy.sh" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input type="text" value={ntfy.url} onChange={(e) => setNtfy({ ...ntfy, url: e.target.value })} placeholder="https://ntfy.sh" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
             </div>
             <div className="field-row">
               {fieldLabel("ntfy topic")}
-              <input type="text" value={ntfy.topic} onChange={(e) => setNtfy({ ...ntfy, topic: e.target.value })} placeholder="my-bpm-alerts" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input type="text" value={ntfy.topic} onChange={(e) => setNtfy({ ...ntfy, topic: e.target.value })} placeholder="my-bpm-alerts" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
             </div>
             <div className="field-row">
               {fieldLabel("Batch size", "tracks per notification")}
@@ -53,9 +54,9 @@ export function NotificationsCard() {
               <Toggle on={ntfy.notifyReview} onChange={(v) => setNtfy({ ...ntfy, notifyReview: v })} label="Notify on review" />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <SaveButton state={ntfySaved} label="Save Notification Settings" />
+              <SaveButton state={ntfySaved} label="Save notification settings" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => testConn("ntfy", "/api/settings/test-ntfy", { ntfy_url: ntfy.url, ntfy_topic: ntfy.topic })}>Test</button>
-              {testMsg.ntfy && <span style={{ fontSize: 12, color: testMsg.ntfy.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.ntfy.text}</span>}
+              {testMsg.ntfy && <span style={{ fontSize: "var(--fs-xs)", color: testMsg.ntfy.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.ntfy.text}</span>}
             </div>
           </div>
         </form>
@@ -93,25 +94,21 @@ function ServerModeRow({ cfg }: { cfg: Record<string, unknown> }) {
     <div className="field-row">
       {fieldLabel("Server mode", "Auto uses Navidrome when its URL, username and password are filled in, and runs standalone otherwise. Standalone ignores any saved Navidrome login.")}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <div className="segmented" role="radiogroup" aria-label="Server mode">
-          {SERVER_MODES.map(([v, lbl]) => (
-            <button key={v} type="button" role="radio" aria-checked={mode === v} disabled={busy}
-                    className={"segmented-btn" + (mode === v ? " active" : "")} onClick={() => void choose(v)}>
-              {lbl}
-            </button>
-          ))}
-        </div>
-        <span data-testid="server-mode-effective" style={{ fontSize: 12, color: "var(--muted)" }}>
+        <Segmented
+          label="Server mode" kind="radio" value={mode} onChange={(v) => void choose(v)}
+          options={SERVER_MODES.map(([v, lbl]) => ({ value: v, label: lbl, disabled: busy }))}
+        />
+        <span data-testid="server-mode-effective" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           {effective === "companion"
             ? "Running with Navidrome: it serves your apps; BPM Tagger tags, rescans and syncs with it."
             : "Running standalone: BPM Tagger is your music server. Navidrome is not used."}
         </span>
         {effective === "standalone" && !subsonicOn && (
-          <span style={{ fontSize: 12, color: "var(--warn-fg)" }}>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--warn-fg)" }}>
             Turn on the Subsonic API (below) so music apps can connect.
           </span>
         )}
-        {err && <span style={{ fontSize: 12, color: "var(--err-fg)" }}>{err}</span>}
+        {err && <span style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)" }}>{err}</span>}
       </div>
     </div>
   );
@@ -148,7 +145,7 @@ export function NavidromeCard() {
       if (r.ok) {
         const bits = [`${r.matched ?? 0} of ${r.remote_songs ?? 0} songs matched`];
         if (r.unmatched_remote) bits.push(`${r.unmatched_remote} remote-only`);
-        setPlayPullMsg({ ok: true, text: `Play counts pulled — ${bits.join(", ")}` });
+        setPlayPullMsg({ ok: true, text: `Play counts pulled: ${bits.join(", ")}` });
       } else {
         setPlayPullMsg({ ok: false, text: r.error || "Pull failed" });
       }
@@ -171,7 +168,7 @@ export function NavidromeCard() {
         if (r.conflicts) bits.push(`${r.conflicts} conflicts`);
         if (r.unmatched_remote) bits.push(`${r.unmatched_remote} remote stars unmatched`);
         if (r.failed) bits.push(`${r.failed} failed (will retry next sync)`);
-        setStarSyncMsg({ ok: !r.failed, text: `Stars synced — ${bits.join(", ")}` });
+        setStarSyncMsg({ ok: !r.failed, text: `Stars synced: ${bits.join(", ")}` });
       } else {
         setStarSyncMsg({ ok: false, text: r.error || "Sync failed" });
       }
@@ -193,7 +190,7 @@ export function NavidromeCard() {
         const bits = [`${r.matched ?? 0} of ${r.remote_songs ?? 0} songs matched`, `pulled ${r.pulled ?? 0}`, `pushed ${r.pushed ?? 0}`];
         if (r.conflicts) bits.push(`${r.conflicts} conflicts`);
         if (r.errors) bits.push(`${r.errors} errors`);
-        setRatingSyncMsg({ ok: !r.errors, text: `Ratings synced — ${bits.join(", ")}` });
+        setRatingSyncMsg({ ok: !r.errors, text: `Ratings synced: ${bits.join(", ")}` });
       } else {
         setRatingSyncMsg({ ok: false, text: r.error || "Sync failed" });
       }
@@ -214,7 +211,7 @@ export function NavidromeCard() {
         </div>
         {cfg && <div className="settings-fields" style={{ marginBottom: 12 }}><ServerModeRow cfg={cfg} /></div>}
         {cfg?.server_mode === "standalone" ? (
-          <p style={{ fontSize: 13, color: "var(--muted)" }}>
+          <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Navidrome settings are hidden in standalone mode. Your saved Navidrome login is kept; switch to <em>With Navidrome</em> or <em>Auto</em> to use it again.
           </p>
         ) : (
@@ -222,11 +219,11 @@ export function NavidromeCard() {
           <div className="settings-fields">
             <div className="field-row">
               {fieldLabel("Navidrome URL")}
-              <input type="text" value={nav.url} onChange={(e) => setNav({ ...nav, url: e.target.value })} placeholder="http://navidrome:4533" style={{ maxWidth: 340, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input type="text" value={nav.url} onChange={(e) => setNav({ ...nav, url: e.target.value })} placeholder="http://navidrome:4533" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-xs)" }} />
             </div>
             <div className="field-row">
               {fieldLabel("Username")}
-              <input type="text" value={nav.user} onChange={(e) => setNav({ ...nav, user: e.target.value })} autoComplete="off" style={{ maxWidth: 280, width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input type="text" value={nav.user} onChange={(e) => setNav({ ...nav, user: e.target.value })} autoComplete="off" style={{ maxWidth: 280, width: "100%", fontSize: "var(--fs-xs)" }} />
             </div>
             <div className="field-row">
               {fieldLabel("Password")}
@@ -234,8 +231,8 @@ export function NavidromeCard() {
             </div>
             <div className="field-row">
               {fieldLabel("Two-way star sync", nav.ratingSync
-                ? "Rating sync is on, so this just mirrors the admin's derived star (rating ≥ 4) out to Navidrome — push-only while rating sync is enabled. Manual for now: save, then use Sync stars now."
-                : "Reconcile the app's starred tracks with Navidrome's favourites in both directions — stars set here push out, stars set in Navidrome pull in. Manual for now: save, then use Sync stars now.")}
+                ? "Rating sync is on, so this just mirrors the admin's derived star (4 stars and up) out to Navidrome, push-only while rating sync is enabled. Manual for now: save, then use Sync stars now."
+                : "Reconcile the app's starred tracks with Navidrome's favourites in both directions. Stars set here push out, stars set in Navidrome pull in. Manual for now: save, then use Sync stars now.")}
               <Toggle on={nav.starSync} onChange={(v) => setNav({ ...nav, starSync: v })} label="Enable star sync" />
             </div>
             <div className="field-row">
@@ -243,7 +240,7 @@ export function NavidromeCard() {
               <Toggle on={nav.ratingSync} onChange={(v) => setNav({ ...nav, ratingSync: v })} label="Enable rating sync" />
             </div>
             <div className="field-row">
-              {fieldLabel("Scrobble plays", "Report tracks played in the built-in player (Run mode included) to Navidrome once they pass the halfway mark — play counts and 'last played' stay accurate, and Navidrome forwards to Last.fm/ListenBrainz if you've connected them there.")}
+              {fieldLabel("Scrobble plays", "Report tracks played in the built-in player (Run mode included) to Navidrome once they pass the halfway mark. Play counts and 'last played' stay accurate, and Navidrome forwards to Last.fm/ListenBrainz if you've connected them there.")}
               <Toggle on={nav.scrobble} onChange={(v) => setNav({ ...nav, scrobble: v })} label="Scrobble plays" />
             </div>
             <div className="field-row" style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -252,37 +249,37 @@ export function NavidromeCard() {
                 <input
                   type="number" min={0} max={1440} step={5} value={syncInterval}
                   onChange={(e) => setSyncInterval(Math.max(0, Math.min(1440, Number(e.target.value) || 0)))}
-                  style={{ width: 90, fontFamily: "var(--mono)", textAlign: "center" }}
+                  style={{ width: 90, textAlign: "center" }}
                 />
-                <span style={{ color: "var(--muted)", fontSize: 13 }}>min</span>
+                <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>min</span>
                 <button
                   type="button" className="btn btn-ghost btn-sm"
                   onClick={() => saveSection("/api/settings/sync-interval", { sync_interval_minutes: syncInterval }, setSyncIntSaved)}
                 >
-                  {syncIntSaved === "saving" ? "Saving…" : syncIntSaved === "ok" ? "Saved ✓" : syncIntSaved === "err" ? "Error" : "Save interval"}
+                  {syncIntSaved === "saving" ? "Saving…" : syncIntSaved === "ok" ? "Saved" : syncIntSaved === "err" ? "Error" : "Save interval"}
                 </button>
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <SaveButton state={navSaved} label="Save Navidrome Settings" />
+              <SaveButton state={navSaved} label="Save navidrome settings" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => testConn("nav", "/api/settings/test-navidrome", { navidrome_url: nav.url, navidrome_user: nav.user, navidrome_pass: nav.pass })}>Test</button>
-              {testMsg.nav && <span style={{ fontSize: 12, color: testMsg.nav.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.nav.text}</span>}
+              {testMsg.nav && <span style={{ fontSize: "var(--fs-xs)", color: testMsg.nav.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{testMsg.nav.text}</span>}
               {nav.starSync && (
                 <button type="button" className="btn btn-soft btn-sm" disabled={starSyncing || !nav.url || !nav.user} onClick={syncStars}>
                   {starSyncing ? "Syncing…" : "Sync stars now"}
                 </button>
               )}
-              {starSyncMsg && <span style={{ fontSize: 12, color: starSyncMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{starSyncMsg.text}</span>}
+              {starSyncMsg && <span style={{ fontSize: "var(--fs-xs)", color: starSyncMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{starSyncMsg.text}</span>}
               {nav.ratingSync && (
                 <button type="button" className="btn btn-soft btn-sm" disabled={ratingSyncing || !nav.url || !nav.user} onClick={syncRatings}>
                   {ratingSyncing ? "Syncing…" : "Sync ratings now"}
                 </button>
               )}
-              {ratingSyncMsg && <span style={{ fontSize: 12, color: ratingSyncMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{ratingSyncMsg.text}</span>}
+              {ratingSyncMsg && <span style={{ fontSize: "var(--fs-xs)", color: ratingSyncMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{ratingSyncMsg.text}</span>}
               <button type="button" className="btn btn-soft btn-sm" disabled={playPulling || !nav.url || !nav.user} onClick={pullPlayCounts}>
                 {playPulling ? "Pulling…" : "Pull play counts"}
               </button>
-              {playPullMsg && <span style={{ fontSize: 12, color: playPullMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{playPullMsg.text}</span>}
+              {playPullMsg && <span style={{ fontSize: "var(--fs-xs)", color: playPullMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{playPullMsg.text}</span>}
             </div>
           </div>
         </form>
@@ -310,18 +307,18 @@ function NavidromeAccounts() {
   return (
     <div style={{ borderTop: "1px solid var(--border)", marginTop: 14, paddingTop: 12 }}>
       <div className="section-label" style={{ marginBottom: 8 }}><span>Other accounts</span></div>
-      <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px" }}>
+      <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "0 0 8px" }}>
         The login above is yours. Each account can link its own Navidrome user, so its stars, ratings and play counts
         sync with that user and its plays are scrobbled there. Members link theirs on their Account page.
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {others.map((a) => (
           <div key={a.owner} data-testid={`nd-account-${a.username_here}`}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: "var(--fs-sm)" }}>
               <strong style={{ fontWeight: 600 }}>{a.username_here}</strong>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
-              <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_password ? "var(--ok-fg)" : "var(--muted)" }}>
-                {a.last_error ? a.last_error : a.enabled && a.has_password ? `On · as ${a.username}` : a.has_password ? "Off" : "Not linked"}
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>{a.role}</span>
+              <span style={{ fontSize: "var(--fs-xs)", color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_password ? "var(--ok-fg)" : "var(--muted)" }}>
+                {a.last_error ? a.last_error : a.enabled && a.has_password ? `On, as ${a.username}` : a.has_password ? "Off" : "Not linked"}
               </span>
               {a.role === "player" && (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
@@ -370,11 +367,11 @@ export function ListenBrainzCard() {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {others.map((a) => (
               <div key={a.owner} data-testid={`lb-account-${a.username}`}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 13 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: "var(--fs-sm)" }}>
                   <strong style={{ fontWeight: 600 }}>{a.username}</strong>
-                  <span style={{ color: "var(--muted)", fontSize: 12 }}>{a.role}</span>
-                  <span style={{ fontSize: 12, color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_token ? "var(--ok-fg)" : "var(--muted)" }}>
-                    {a.last_error ? a.last_error : a.enabled && a.has_token ? `On · ${a.counts.sent} sent` : a.has_token ? "Off" : "Not linked"}
+                  <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>{a.role}</span>
+                  <span style={{ fontSize: "var(--fs-xs)", color: a.last_error ? "var(--err-fg)" : a.enabled && a.has_token ? "var(--ok-fg)" : "var(--muted)" }}>
+                    {a.last_error ? a.last_error : a.enabled && a.has_token ? `On, ${a.counts.sent} sent` : a.has_token ? "Off" : "Not linked"}
                   </span>
                   {a.role === "player" && (
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(editing === a.owner ? null : a.owner)}>
@@ -390,7 +387,7 @@ export function ListenBrainzCard() {
               </div>
             ))}
           </div>
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>Members set their own token on their Account page. The guest login has no account and never sends plays.</p>
+          <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "8px 0 0" }}>Members set their own token on their Account page. The guest login has no account and never sends plays.</p>
         </div>
       )}
     </div>

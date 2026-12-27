@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import { segmentedVars } from "../ui";
 
 const TABS = [
   { to: "/tracks", label: "Tracks" },
@@ -21,13 +22,15 @@ export default function LibraryTabs() {
   }
   const qs = carried.toString();
   const href = (to: string) => (qs && TEMPO_VIEWS.includes(to) && TEMPO_VIEWS.includes(pathname) ? `${to}?${qs}` : to);
+  const at = TABS.findIndex((t) => t.to === pathname);
   return (
-    <div className="segmented" aria-label="Library view">
+    <nav className="segmented" aria-label="Library view" data-empty={at < 0 || undefined} style={segmentedVars(TABS.length, at)}>
       {TABS.map((t) => (
-        <Link key={t.to} to={href(t.to)} className={"segmented-btn" + (pathname === t.to ? " active" : "")}>
+        <Link key={t.to} to={href(t.to)} aria-current={pathname === t.to ? "page" : undefined}
+              className={"segmented-btn" + (pathname === t.to ? " active" : "")}>
           {t.label}
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }

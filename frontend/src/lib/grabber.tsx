@@ -83,7 +83,7 @@ export function GrabberStateChip({ state, publicUrl }: { state: GrabberRequestSt
   const title = state.status === "in_pool"
     ? "The library already had this song, so nothing was downloaded. It's in your library now."
     : state.error ?? undefined;
-  return <span className={cls} title={title}>{state.status === "in_pool" ? "✓" : "⇣"} {label}</span>;
+  return <span className={cls} title={title}>{label}</span>;
 }
 
 /** The per-row control: the state chip once requested (a failed one can be asked
@@ -101,7 +101,7 @@ export function GrabberRequestControl({ state, status, onRequest, busy, label = 
     <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       {state && <GrabberStateChip state={state} publicUrl={status?.public_url ?? ""} />}
       {status?.can_request && (!state || retry) && (
-        <button className="btn btn-bare btn-sm" style={{ padding: "2px 6px", color: "var(--accent-2)", fontSize: 11 }}
+        <button className="btn btn-bare btn-sm" style={{ padding: "2px 6px", color: "var(--accent-2)", fontSize: "var(--fs-xs)" }}
           disabled={busy} onClick={onRequest} aria-label={`Request ${label} from Music Grabber`}
           title="Ask Music Grabber to fetch this track">
           {retry ? "Retry" : "Request"}

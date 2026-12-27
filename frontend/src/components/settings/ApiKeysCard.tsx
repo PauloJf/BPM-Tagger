@@ -90,13 +90,13 @@ export function ApiKeysCard() {
           {fieldLabel("New key", "Name it after what will use it. The key is shown once; only a fingerprint of it is stored.")}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <input type="text" aria-label="API key name" value={name} onChange={(e) => setName(e.target.value)}
-                   style={{ maxWidth: 240, width: "100%", fontSize: 13 }} />
+                   style={{ maxWidth: 240, width: "100%", fontSize: "var(--fs-sm)" }} />
             <select aria-label="API key scope" value={scope} onChange={(e) => pickScope(e.target.value)}
-                    style={{ fontSize: 13 }}>
+                    style={{ fontSize: "var(--fs-sm)" }}>
               {KEY_SCOPES.map((s) => <option key={s.scope} value={s.scope}>{s.label}</option>)}
             </select>
             <select aria-label="API key expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}
-                    style={{ fontSize: 13 }}>
+                    style={{ fontSize: "var(--fs-sm)" }}>
               {KEY_EXPIRY.map((x) => <option key={x.label} value={x.hours ?? ""}>{x.label}</option>)}
             </select>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy || !name.trim()} onClick={() => void create()}>
@@ -105,10 +105,10 @@ export function ApiKeysCard() {
           </div>
         </div>
         {secret && (
-          <div data-testid="api-key-secret" style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 10 }}>
-            <p style={{ fontSize: 12, margin: "0 0 6px" }}>Copy it now: it won't be shown again.</p>
+          <div data-testid="api-key-secret" style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: 10 }}>
+            <p style={{ fontSize: "var(--fs-xs)", margin: "0 0 6px" }}>Copy it now: it won't be shown again.</p>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <code style={{ fontFamily: "var(--mono)", fontSize: 12, wordBreak: "break-all" }}>{secret}</code>
+              <code style={{ fontSize: "var(--fs-xs)", wordBreak: "break-all" }}>{secret}</code>
               <button type="button" className="btn btn-ghost btn-sm"
                       onClick={() => void navigator.clipboard?.writeText(secret).then(() => setMsg({ ok: true, text: "Copied." }), () => {})}>
                 Copy
@@ -116,18 +116,18 @@ export function ApiKeysCard() {
             </div>
           </div>
         )}
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
         {keys.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {keys.map((k) => (
               <div key={k.id} data-testid={`api-key-${k.id}`}
-                   style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13,
+                   style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: "var(--fs-sm)",
                             opacity: k.revoked || k.expired ? 0.55 : 1 }}>
                 <strong style={{ fontWeight: 600 }}>{k.name}</strong>
-                <code style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{k.prefix}…</code>
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                  {k.scopes.join(", ")} · last used {when(k.last_used_at)}
-                  {k.revoked ? " · revoked" : k.expired ? " · expired" : k.expires_at ? ` · expires ${when(k.expires_at)}` : ""}
+                <code style={{ fontSize: "var(--fs-xs)" }}>{k.prefix}…</code>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                  {k.scopes.join(", ")}, last used {when(k.last_used_at)}
+                  {k.revoked ? ", revoked" : k.expired ? ", expired" : k.expires_at ? `, expires ${when(k.expires_at)}` : ""}
                 </span>
                 {!k.revoked && !k.expired && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => void revoke(k)}>Revoke</button>

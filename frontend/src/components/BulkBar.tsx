@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, getCsrfToken } from "../lib/api";
 import AddToPlaylistMenu from "./AddToPlaylistMenu";
+import { Icon, Sheet } from "../ui";
 
 /** The Library page's action bar for picked tracks: the rows ticked by hand, or
  *  every track the current filter shows ("Select all N"). Fills what they're
@@ -222,7 +222,7 @@ export default function BulkBar({ count, total, allMatching, resolvePaths, filte
   return (
     <div className="bulk-bar card" role="region" aria-label="Picked tracks">
       <span className="bulk-count">
-        <b style={{ fontFamily: "var(--mono)" }}>{n}</b> {n === 1 ? "track" : "tracks"} picked
+        <b >{n}</b> {n === 1 ? "track" : "tracks"} picked
         {allMatching && total > 5000 && <span style={{ color: "var(--muted)" }}> (the first 5000 of {total})</span>}
       </span>
       {!allMatching && total > count && (
@@ -236,10 +236,10 @@ export default function BulkBar({ count, total, allMatching, resolvePaths, filte
         </button>
       )}
       <div ref={menuRef} style={{ position: "relative" }}>
-        <button type="button" className="btn btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} disabled={busy || !n}
+        <button type="button" className="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} disabled={busy || !n}
           onClick={() => setMenuOpen((o) => !o)}>
           {busy ? "Working…" : "Actions"}
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 6 }}><path d="M6 9l6 6 6-6" /></svg>
+          <Icon name="chevron" size={13} style={{ transform: "rotate(90deg)" }} />
         </button>
         {menuOpen && (
           <div className="bulk-menu" role="menu" aria-label="Actions for the picked tracks">
@@ -259,7 +259,7 @@ export default function BulkBar({ count, total, allMatching, resolvePaths, filte
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
               {[1, 2, 3, 4, 5].map((r) => (
                 <button key={r} type="button" role="menuitem" className="btn btn-ghost btn-sm" disabled={busy}
-                  aria-label={`Rate ${r} stars`} onClick={() => void mark({ rating: r }, `Rated ${r}★`)}>{r}★</button>
+                  aria-label={`Rate ${r} stars`} onClick={() => void mark({ rating: r }, `Rated ${r} ${r === 1 ? "star" : "stars"}`)}>{r} <Icon name="star" size={13} /></button>
               ))}
               <button type="button" role="menuitem" className="btn btn-ghost btn-sm" disabled={busy}
                 onClick={() => void mark({ rating: null }, "Rating cleared")}>Clear</button>
@@ -298,7 +298,7 @@ export default function BulkBar({ count, total, allMatching, resolvePaths, filte
         )}
       </div>
       {msg && (
-        <span role="status" style={{ flexBasis: "100%", fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <span role="status" style={{ flexBasis: "100%", fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           {msg.text}
           {msg.started && !msg.stopping && STOPPABLE.has(msg.started) && (
             <button type="button" className="btn btn-bare btn-sm" onClick={() => void stop(msg.started!)}>Stop</button>
@@ -321,16 +321,6 @@ export default function BulkBar({ count, total, allMatching, resolvePaths, filte
   );
 }
 
-function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={label} onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.55)", display: "grid", placeItems: "center", padding: 16 }}>
-      {children}
-    </div>,
-    document.body,
-  );
-}
-
 /** "Halve BPM: 40 tracks?" with what it does, and what the pick covers: albums,
  *  and locked tracks an action skips. */
 function ConfirmDialog({ action, n, busy, resolvePaths, onCancel, onGo }: {
@@ -348,16 +338,15 @@ function ConfirmDialog({ action, n, busy, resolvePaths, onCancel, onGo }: {
   }, []);
   const skipsLocked = ["trash", "reanalyze"].includes(action.key);
   return (
-    <Modal label={action.label} onClose={() => { if (!busy) onCancel(); }}>
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, width: "100%" }}>
-        <div style={{ fontWeight: 600, fontSize: 16 }}>{action.label}: {n} track{n === 1 ? "" : "s"}?</div>
+    <Sheet title={`${action.label}: ${n} track${n === 1 ? "" : "s"}?`} onClose={() => { if (!busy) onCancel(); }}>
+      <div>
         {info && (
-          <p style={{ fontSize: 12, color: "var(--text)", margin: "6px 0 0" }} data-testid="bulk-preview">
+          <p style={{ fontSize: "var(--fs-xs)", color: "var(--text)", margin: "6px 0 0" }} data-testid="bulk-preview">
             {info.tracks} track{info.tracks === 1 ? "" : "s"} across {info.albums} album{info.albums === 1 ? "" : "s"}
             {skipsLocked && info.locked > 0 ? `; ${info.locked} locked, skipped` : ""}.
           </p>
         )}
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: "8px 0 16px", lineHeight: 1.5 }}>{action.confirm}</p>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: "8px 0 16px", lineHeight: 1.5 }}>{action.confirm}</p>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>Cancel</button>
           <button type="button" className={"btn btn-sm " + (action.danger ? "btn-danger" : "btn-primary")} disabled={busy}
@@ -366,7 +355,7 @@ function ConfirmDialog({ action, n, busy, resolvePaths, onCancel, onGo }: {
           </button>
         </div>
       </div>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -381,16 +370,15 @@ function TagDialog({ count, busy, onCancel, onApply }: {
   const year = fields.year;
   const yearBad = year != null && year !== "" && !/^\d{4}$/.test(year);
   return (
-    <Modal label="Edit tags" onClose={() => { if (!busy) onCancel(); }}>
-      <form className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460, width: "100%" }}
+    <Sheet title={`Edit tags of ${count} track${count === 1 ? "" : "s"}`} onClose={() => { if (!busy) onCancel(); }}>
+      <form
         onSubmit={(e) => { e.preventDefault(); if (Object.keys(fields).length && !yearBad) onApply(fields); }}>
-        <div style={{ fontWeight: 600, fontSize: 16 }}>Edit tags of {count} track{count === 1 ? "" : "s"}</div>
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: "6px 0 14px", lineHeight: 1.5 }}>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: "6px 0 14px", lineHeight: 1.5 }}>
           Tick the tags to set. Each picked file gets the same value; an empty field clears the tag. The other tags stay as they are. Can be undone.
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {TAG_FIELDS.map(([k, label]) => (
-            <div key={k} style={{ display: "grid", gridTemplateColumns: "20px 110px 1fr", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <div key={k} style={{ display: "grid", gridTemplateColumns: "20px 104px minmax(0, 1fr)", alignItems: "center", gap: 8, fontSize: "var(--fs-sm)" }}>
               <input type="checkbox" checked={!!on[k]} aria-label={`Set ${label}`} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
               <span>{label}</span>
               <input type="text" value={values[k] ?? ""} aria-label={label} inputMode={k === "year" ? "numeric" : undefined}
@@ -398,7 +386,7 @@ function TagDialog({ count, busy, onCancel, onApply }: {
             </div>
           ))}
         </div>
-        {yearBad && <p style={{ fontSize: 12, color: "var(--err-fg)", margin: "8px 0 0" }}>Year must be four digits.</p>}
+        {yearBad && <p style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)", margin: "8px 0 0" }}>Year must be four digits.</p>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>Cancel</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !Object.keys(fields).length || yearBad}>
@@ -406,7 +394,7 @@ function TagDialog({ count, busy, onCancel, onApply }: {
           </button>
         </div>
       </form>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -436,33 +424,32 @@ function NamesDialog({ count, busy, resolvePaths, onCancel, onApply }: {
   }, [pattern]);
   const name = (p: string) => p.split(/[\\/]/).slice(-3).join("/");
   return (
-    <Modal label="Tags from file names" onClose={() => { if (!busy) onCancel(); }}>
-      <form className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, width: "100%" }}
+    <Sheet wide title={`Tags from file names: ${count} track${count === 1 ? "" : "s"}`} onClose={() => { if (!busy) onCancel(); }}>
+      <form
         onSubmit={(e) => { e.preventDefault(); if (!err && preview?.fits) onApply(pattern); }}>
-        <div style={{ fontWeight: 600, fontSize: 16 }}>Tags from file names: {count} track{count === 1 ? "" : "s"}</div>
-        <p style={{ fontSize: 13, color: "var(--muted)", margin: "6px 0 12px", lineHeight: 1.5 }}>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: "6px 0 12px", lineHeight: 1.5 }}>
           The pattern reads the end of each path: the file name, and with <code>/</code> the folders above it.
           Fields: {"{Artist} {AlbumArtist} {Album} {Title} {TrackNo} {DiscNo} {Year} {Genre}"}, and {"{*}"} to skip a part.
           Files that don't fit are left alone. Can be undone.
         </p>
         <input type="text" aria-label="Pattern" value={pattern} onChange={(e) => setPattern(e.target.value)}
-          style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 13 }} />
+          style={{ width: "100%", fontSize: "var(--fs-sm)" }} />
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0 12px" }}>
           {NAME_PRESETS.map((p) => (
-            <button key={p} type="button" className="btn btn-ghost btn-sm" style={{ fontFamily: "var(--mono)", fontSize: 11 }}
+            <button key={p} type="button" className="btn btn-ghost btn-sm" style={{ fontSize: "var(--fs-xs)" }}
               onClick={() => setPattern(p)}>{p}</button>
           ))}
         </div>
-        {err && <p role="alert" style={{ fontSize: 12, color: "var(--err-fg)", margin: "0 0 8px" }}>{err}</p>}
+        {err && <p role="alert" style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)", margin: "0 0 8px" }}>{err}</p>}
         {preview && (
-          <div style={{ fontSize: 12 }}>
+          <div style={{ fontSize: "var(--fs-xs)" }}>
             <div style={{ color: "var(--muted)", marginBottom: 6 }}>
               {preview.fits} of {preview.total} fit the pattern. The first ones:
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 240, overflow: "auto" }}>
               {preview.sample.map((s) => (
                 <div key={s.file_path} style={{ borderTop: "1px solid var(--border)", paddingTop: 6 }}>
-                  <div style={{ fontFamily: "var(--mono)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name(s.file_path)}</div>
+                  <div style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name(s.file_path)}</div>
                   <div>
                     {s.tags
                       ? Object.entries(s.tags).map(([k, v]) => <span key={k} style={{ marginRight: 12 }}><span style={{ color: "var(--muted)" }}>{FIELD_LABEL[k] ?? k}:</span> {String(v)}</span>)
@@ -480,6 +467,6 @@ function NamesDialog({ count, busy, resolvePaths, onCancel, onApply }: {
           </button>
         </div>
       </form>
-    </Modal>
+    </Sheet>
   );
 }

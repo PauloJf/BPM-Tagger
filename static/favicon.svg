@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#6d5ce7"/>
-      <stop offset="100%" stop-color="#8b5cf6"/>
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="7" fill="url(#bg)"/>
-  <!-- EQ bars, bottom-aligned at y=27 -->
-  <rect x="3"  y="18" width="4" height="9"  rx="1.5" fill="white" opacity="0.55"/>
-  <rect x="9"  y="12" width="4" height="15" rx="1.5" fill="white" opacity="0.75"/>
-  <rect x="15" y="7"  width="4" height="20" rx="1.5" fill="white"/>
-  <rect x="21" y="14" width="4" height="13" rx="1.5" fill="white" opacity="0.75"/>
-  <rect x="27" y="19" width="4" height="8"  rx="1.5" fill="white" opacity="0.55"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#ff9147"/><g fill="#2a1207" transform="translate(1.68 1.68) scale(0.86)"><circle cx="4.6" cy="6" r="1.15"/><circle cx="8.3" cy="6" r="1.15"/><circle cx="12.0" cy="6" r="1.15"/><circle cx="15.7" cy="6" r="1.15"/><circle cx="19.4" cy="6" r="1.15"/><circle cx="4.65" cy="11.4" r="1.75"/><circle cx="9.55" cy="11.4" r="1.75"/><circle cx="14.45" cy="11.4" r="1.75"/><circle cx="19.35" cy="11.4" r="1.75"/><circle cx="5.3" cy="18" r="2.5"/><circle cx="12.0" cy="18" r="2.5"/><circle cx="18.7" cy="18" r="2.5"/></g></svg>

@@ -2,6 +2,7 @@
  *  restore toggle for the header button group, the top-left grab handle, and a
  *  text-size stepper (with a persisted per-drawer preference). */
 
+import { Icon } from "../ui";
 import { useState } from "react";
 
 // Drawer text-size preference, persisted per-browser (mirrors lib/theme.ts).
@@ -64,13 +65,9 @@ export function MaximizeButton({ maximized, onToggle }: {
       title={maximized ? "Restore" : "Maximize"}
     >
       {maximized ? (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 10H4V6M16 10h4V6M8 14H4v4M16 14h4v4" />
-        </svg>
+        <Icon name="shrink" size={14} />
       ) : (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5" />
-        </svg>
+        <Icon name="grow" size={14} />
       )}
     </button>
   );

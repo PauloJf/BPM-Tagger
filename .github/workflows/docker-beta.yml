@@ -30,6 +30,9 @@ concurrency:
   group: docker-beta
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   # Don't hand testers a build that fails the suite: the same gate as ci.yml's
   # backend job, run on the tagged commit itself.

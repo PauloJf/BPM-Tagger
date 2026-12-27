@@ -150,7 +150,7 @@ export function JobsCard() {
               </>
             )}
           </div>
-          {j && <p data-testid={`job-${name}`} style={{ fontSize: 12, color: "var(--muted)", margin: "6px 0 0", lineHeight: 1.5 }}>{jobSummary(j)}</p>}
+          {j && <p data-testid={`job-${name}`} style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "6px 0 0", lineHeight: 1.5 }}>{jobSummary(j)}</p>}
         </div>
       </div>
     );
@@ -178,7 +178,7 @@ export function JobsCard() {
         <div className="settings-fields">
           {ROWS.map(row)}
           {timed && zone && (
-            <p data-testid="jobs-zone" style={{ fontSize: 12, color: "var(--muted)", margin: 0 }}>
+            <p data-testid="jobs-zone" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: 0 }}>
               Times are in the server's time zone, {zone} (set with <code>TZ</code>).
             </p>
           )}

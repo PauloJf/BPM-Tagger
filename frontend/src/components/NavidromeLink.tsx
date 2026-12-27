@@ -64,7 +64,7 @@ export default function NavidromeLink({ owner, onChange }: { owner?: string; onC
 
   if (!link) return null;
   if (!link.server || !link.active)
-    return <p style={{ fontSize: 13, color: "var(--muted)", margin: 0 }}>This server doesn't use Navidrome.</p>;
+    return <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: 0 }}>This server doesn't use Navidrome.</p>;
 
   return (
     <div className="settings-fields">
@@ -75,14 +75,14 @@ export default function NavidromeLink({ owner, onChange }: { owner?: string; onC
       <div className="field-row">
         {fieldLabel("Navidrome username")}
         <input type="text" aria-label="Navidrome username" value={user} onChange={(e) => setUser(e.target.value)}
-               autoComplete="off" style={{ maxWidth: 340, width: "100%", fontSize: 13 }} />
+               autoComplete="off" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-sm)" }} />
       </div>
       <div className="field-row">
         {fieldLabel("Navidrome password", "Stored on the server (Navidrome needs it to sign each request) and never shown again; leave the masked value to keep it.")}
         <input type="password" aria-label="Navidrome password" value={pass} onChange={(e) => setPass(e.target.value)}
-               autoComplete="new-password" style={{ maxWidth: 340, width: "100%", fontSize: 13 }} />
+               autoComplete="new-password" style={{ maxWidth: 340, width: "100%", fontSize: "var(--fs-sm)" }} />
       </div>
-      {link.last_error && <p data-testid="nd-last-error" style={{ fontSize: 12, color: "var(--err-fg)", margin: 0 }}>{link.last_error}</p>}
+      {link.last_error && <p data-testid="nd-last-error" style={{ fontSize: "var(--fs-xs)", color: "var(--err-fg)", margin: 0 }}>{link.last_error}</p>}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy}
           onClick={() => void call(() => api.post("/api/account/navidrome", { owner, enabled, username: user, password: pass }), "Saved.")}>
@@ -102,11 +102,11 @@ export default function NavidromeLink({ owner, onChange }: { owner?: string; onC
             Remove login
           </button>
         )}
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
       {link.last_sync_at && (
-        <p style={{ fontSize: 12, color: "var(--muted)", margin: 0 }}>
-          Last sync {new Date(link.last_sync_at).toLocaleString()} · {link.plays_pulled ?? 0} plays from Navidrome
+        <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: 0 }}>
+          Last sync {new Date(link.last_sync_at).toLocaleString()}, {link.plays_pulled ?? 0} plays from Navidrome
         </p>
       )}
     </div>

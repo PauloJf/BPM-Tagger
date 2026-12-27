@@ -36,6 +36,7 @@ function fakeAudio(audio: HTMLAudioElement) {
   let bufferedEnd = 0;
   let error: MediaError | null = null;
   let readyState = 0;
+  let seeking = false;
   let playFailsLeft = 0;
   const play = vi.fn(() => {
     if (playFailsLeft > 0) { playFailsLeft -= 1; return Promise.reject(new DOMException("interrupted by load()", "AbortError")); }
@@ -51,6 +52,7 @@ function fakeAudio(audio: HTMLAudioElement) {
   def("paused", { get: () => paused });
   def("error", { get: () => error });
   def("readyState", { get: () => readyState });
+  def("seeking", { get: () => seeking });
   def("duration", { get: () => 180 });
   def("currentTime", { get: () => currentTime, set: (v: number) => { currentTime = v; } });
   def("buffered", {
@@ -66,6 +68,7 @@ function fakeAudio(audio: HTMLAudioElement) {
     setTime: (t: number) => { currentTime = t; },
     setError: (e: MediaError | null) => { error = e; },
     setReady: (n: number) => { readyState = n; },
+    setSeeking: (on: boolean) => { seeking = on; },
     failNextPlays: (n: number) => { playFailsLeft = n; },
   };
 }
@@ -119,6 +122,21 @@ describe("auto-advance — normal play", () => {
     expect(pc.current?.path).toBe("/b.mp3");
     expect(audio.src).toContain("b.mp3");
     expect(fa.play.mock.calls.length).toBeGreaterThan(playsBefore);
+  });
+
+  it("starts a new queue that opens with the song already loaded and paused", () => {
+    mount();
+    act(() => pc.playQueue([A, B]));
+    act(() => { audio.pause(); });
+    fa.setTime(70);
+    const playsBefore = fa.play.mock.calls.length;
+    act(() => pc.playQueue([A, C]));
+    expect(fa.play.mock.calls.length).toBe(playsBefore + 1);
+    expect(audio.currentTime).toBe(0);
+    // Already playing: the song carries on from where it is.
+    fa.setTime(30);
+    act(() => pc.playQueue([A, B]));
+    expect(audio.currentTime).toBe(30);
   });
 
   it("retries play on canplay when the boundary play() is interrupted (loads but won't start)", async () => {
@@ -182,6 +200,41 @@ describe("auto-advance — slow-net buffering", () => {
     // The track eventually reaches the end and fires `ended`.
     emit(audio, "ended");
     expect(pc.current?.path).toBe("/b.mp3");
+  });
+
+  it("does not treat a jump to another part of the song as an underrun", () => {
+    mount();
+    act(() => pc.playQueue([A, B]));
+    fa.setTime(45); fa.setBuffered(46); fa.setSeeking(true);
+    const pausesBefore = fa.pause.mock.calls.length;
+    emit(audio, "waiting");
+    expect(fa.pause.mock.calls.length).toBe(pausesBefore);
+  });
+
+  it("ends a hold the browser will never satisfy, once the buffer stops growing", () => {
+    // Skipping around a FLAC left it paused for good: the browser stops filling a
+    // paused element's buffer at its own limit, below what the hold was waiting for.
+    vi.useFakeTimers();
+    try {
+      mount();
+      act(() => pc.playQueue([A, B]));
+      fa.setTime(45); fa.setBuffered(47);
+      emit(audio, "waiting");
+      expect(fa.pause).toHaveBeenCalled();
+      const playsBefore = fa.play.mock.calls.length;
+
+      fa.setReady(2);                           // can't play yet: keep holding
+      act(() => { vi.advanceTimersByTime(6000); });
+      expect(fa.play.mock.calls.length).toBe(playsBefore);
+
+      fa.setReady(4); fa.setBuffered(48);       // still arriving: keep holding
+      act(() => { vi.advanceTimersByTime(1200); });
+      expect(fa.play.mock.calls.length).toBe(playsBefore);
+
+      act(() => { vi.advanceTimersByTime(3000); });   // stopped at 3s of the 4 asked for
+      expect(fa.play.mock.calls.length).toBe(playsBefore + 1);
+      expect(pc.buffering).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 
   it("does NOT pause-hold on the initial buffering of a freshly-advanced track", () => {

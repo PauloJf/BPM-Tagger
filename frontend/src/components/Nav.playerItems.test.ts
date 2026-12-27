@@ -28,11 +28,11 @@ describe("buildSections — sidebar groups per role", () => {
   const groups = (role: string) =>
     buildSections(role).map((s) => `${s.label}: ${s.items.map((i) => i.label).join(", ")}`);
 
-  it("admin gets Play, Library, Maintain and System", () => {
+  it("admin gets Play, Organize, Detect and System", () => {
     expect(groups("admin")).toEqual([
       "Play: Home, Run & Listen",
-      "Library: Library, Playlists, Cadences",
-      "Maintain: BPM Review, Duplicates, Stats",
+      "Organize: Library, Playlists, Cadences, Duplicates",
+      "Detect: BPM review, Stats",
       "System: Settings, About",
     ]);
   });
@@ -40,7 +40,7 @@ describe("buildSections — sidebar groups per role", () => {
   it("member gets no tagging or system pages, but their own Account page", () => {
     expect(groups("member")).toEqual([
       "Play: Home, Run & Listen",
-      "Library: Library, Playlists, Cadences",
+      "Organize: Library, Playlists, Cadences",
       "System: Account, About",
     ]);
   });

@@ -118,6 +118,10 @@ const ERROR_RETRY_MS = 600;
 // mid-track underrun. Pausing a still-loading element (the rebuffer hold) can
 // wedge it on mobile, and there's nothing playing to protect at the very start.
 const REBUFFER_START_GRACE_S = 2;
+// A paused element stops downloading once the browser reckons it has enough, which
+// can be less than a hold asks for. When nothing has arrived for this long and the
+// element says it can play, the hold gives up waiting: it would never be satisfied.
+const HOLD_NO_GROWTH_MS = 2500;
 /** Paths of the next `ahead` queued tracks to prefetch (skips external/preview
  *  clips, which have their own src and no library file). Pure — unit-tested. */
 export function upcomingPaths(
@@ -1254,16 +1258,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== "visible") return;   // let the browser recover when backgrounded
       if (a.currentTime < REBUFFER_START_GRACE_S) return;   // initial load, not a mid-track underrun
       if (bufferedToEnd()) return;                           // whole track is here — nothing to wait for
+      if (a.seeking) return;                                 // a jump, not an underrun: the browser fills it
       rebufferHold.current = true;
       const need = rebufferHoldSeconds(stallCount.current);
       stallCount.current += 1;
       lastStallTime.current = a.currentTime;
       report("hold");
       a.pause();   // stop draining the last scraps; resume once `need` seconds are buffered ahead
+      let most = headroom(), grewAt = Date.now();
       const poll = () => {
         if (!rebufferHold.current) return;
         recalc();
-        if (headroom() >= need || bufferedToEnd() || !intendedPlayingRef.current) {
+        const ahead = headroom();
+        if (ahead > most) { most = ahead; grewAt = Date.now(); }
+        const settled = a.readyState >= 3 && Date.now() - grewAt >= HOLD_NO_GROWTH_MS;
+        if (ahead >= need || settled || bufferedToEnd() || !intendedPlayingRef.current) {
           endHold();
           setBuffering(false);
           if (intendedPlayingRef.current) a.play().catch(() => {});
@@ -1450,6 +1459,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * it meant it was never actually shuffled. */
   const playQueue = useCallback((tracks: PlayerTrack[], startIndex?: number, opts?: { shuffle?: boolean }) => {
     if (tracks.length === 0) return;
+    const wasPreviewing = !!previewSaved.current;
     clearPreview();
     endRunMode();
     const anchored = startIndex != null;
@@ -1469,10 +1479,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setOrder(ord);
     setPos(startPos);
     if (opts?.shuffle !== undefined) setShuffle(useShuffle);
-    pendingPlay.current = true;
-    setIntendedPlaying(true);
-    setCurrent(tracks[ord[startPos]]);
-  }, []);
+    const first = tracks[ord[startPos]];
+    const el = audioRef.current;
+    if (el && first.path === currentRef.current?.path && !wasPreviewing) {
+      // The new queue opens with the song already loaded, so the load effect (keyed
+      // on the path) won't run and nothing would start it: do it here. A song that
+      // is already playing just carries on.
+      pendingPlay.current = false;
+      if (el.paused) { try { el.currentTime = 0; } catch { /* ignore */ } }
+      resumePlay();
+    } else {
+      pendingPlay.current = true;
+      setIntendedPlaying(true);
+    }
+    setCurrent(first);
+  }, [resumePlay]);
 
   const preview = useCallback((track: PlayerTrack) => {
     const a = audioRef.current;

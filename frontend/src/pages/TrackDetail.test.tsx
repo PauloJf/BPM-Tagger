@@ -99,7 +99,7 @@ describe("TrackDetail review queue", () => {
     h.detail = detail({ track: track({ needs_review: 0, reviewed: 1, locked: 1 }), queue_pos: null, queue_total: 2,
       prev_path: "/music/a.mp3", next_path: "/music/c.mp3" });
     renderAt("/track?path=x&back=review&pos=2");
-    expect(await screen.findByText("2 left")).toBeTruthy();
+    expect(await screen.findByText("2 left to review")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Next to review/ }).getAttribute("href")).toBe("/track?path=%2Fmusic%2Fc.mp3&back=review&pos=2");
     expect(screen.getByRole("link", { name: /Prev/ }).getAttribute("href")).toBe("/track?path=%2Fmusic%2Fa.mp3&back=review&pos=1");

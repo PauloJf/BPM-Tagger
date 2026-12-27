@@ -1,0 +1,24 @@
+/* Sign in. The strobe behind the form is the only decoration, and it holds still. */
+.login-page { min-height: 100dvh; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; align-items: center; padding: 24px; }
+.login-wrap { grid-row: 2; width: 100%; max-width: 380px; display: grid; gap: 28px; }
+.login-brand { display: grid; gap: 18px; justify-items: start; }
+.login-brand .strobe { width: 100%; -webkit-mask-image: linear-gradient(90deg, black 60%, transparent); mask-image: linear-gradient(90deg, black 60%, transparent); }
+.login-brand h1 { font-size: var(--fs-3xl); font-weight: 800; font-stretch: 78%; line-height: 1; }
+.login-form { display: grid; gap: 16px; }
+.login-form.shake { animation: shake-x 320ms ease; }
+.login-lead { font-size: var(--fs-md); color: var(--muted); }
+.login-field { display: grid; gap: 6px; }
+.login-field label { font-size: var(--fs-sm); font-weight: 600; }
+.login-field label small { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+.login-input-wrap { position: relative; }
+.login-input-wrap input { width: 100%; min-height: 48px; padding: 0 14px; font-size: 16px; }
+.login-input-wrap input[aria-invalid="true"] { border-color: var(--err-fg); }
+.login-input-wrap input.with-eye { padding-right: 52px; }
+.login-code input { font-size: var(--fs-xl); font-weight: 600; letter-spacing: 0.12em; }
+.login-eye { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; }
+.login-error { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-sm); color: var(--err-fg); }
+.login-error svg { margin-top: 1px; }
+.login-hint { font-size: var(--fs-sm); color: var(--muted); }
+.login-submit { width: 100%; min-height: 50px; }
+.login-brand .strobe { --dot: var(--accent); }
+.login-brand .strobe-row::before { opacity: 1 !important; }

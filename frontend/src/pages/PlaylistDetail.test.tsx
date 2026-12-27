@@ -445,7 +445,7 @@ describe("PlaylistDetail — duplicate detection", () => {
     ];
     const { container } = render(<PlaylistDetail />);
 
-    expect(screen.getByText(/⧉ 1 duplicate in this playlist/)).toBeTruthy();
+    expect(screen.getByText(/1 duplicate in this playlist/)).toBeTruthy();
     expect(container.querySelectorAll(".chip")).toBeTruthy();
     expect(screen.getAllByTitle(/same track/)).toHaveLength(2);   // one chip per clustered row
   });
@@ -456,7 +456,7 @@ describe("PlaylistDetail — duplicate detection", () => {
       have(2, { title: "A alt", matched_file_path: "/music/2.mp3", isrc: "US1234567890" }),
     ];
     render(<PlaylistDetail />);
-    expect(screen.getByText(/⧉ 1 duplicate in this playlist/)).toBeTruthy();
+    expect(screen.getByText(/1 duplicate in this playlist/)).toBeTruthy();
   });
 
   it("toggles a duplicates-only view", () => {
@@ -500,7 +500,7 @@ describe("PlaylistDetail — duplicate detection", () => {
       have(2, { title: "A again", matched_file_path: "/music/dup.mp3" }),
     ];
     render(<PlaylistDetail />);
-    expect(screen.getByText(/the source owns this playlist's membership/)).toBeTruthy();
+    expect(screen.getByText(/The source decides what is in this playlist/)).toBeTruthy();
   });
 });
 
@@ -584,22 +584,22 @@ describe("PlaylistDetail — stats strip and per-row plays", () => {
     expect(screen.queryByTestId("stats-strip")).toBeNull();
   });
 
-  it("shows a matched row's play count beside its BPM and length", () => {
+  it("shows a matched row's play count beside its length and BPM", () => {
     h.tracks = [have(1, { local_bpm: 150, local_duration_ms: 185_000, local_play_count: 12 })];
     render(<PlaylistDetail />);
-    expect(screen.getByText("150 BPM · 3:05 · 12 plays")).toBeTruthy();
+    expect(screen.getByText("3:05, 12 plays")).toBeTruthy();
   });
 
   it("singularizes one play, and stays silent at zero", () => {
     h.tracks = [have(1, { local_bpm: 150, local_play_count: 1 })];
     render(<PlaylistDetail />);
-    expect(screen.getByText("150 BPM · 1 play")).toBeTruthy();
+    expect(screen.getByText("1 play")).toBeTruthy();
 
     cleanup();
     // An unplayed library must not grow a column of "0 plays".
     h.tracks = [have(2, { local_bpm: 150, local_play_count: 0 })];
     render(<PlaylistDetail />);
-    expect(screen.getByText("150 BPM")).toBeTruthy();
+    expect(screen.getByTitle("150 BPM")).toBeTruthy();
     expect(screen.queryByText(/play/)).toBeNull();
   });
 

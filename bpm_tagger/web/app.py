@@ -12,11 +12,13 @@ are unchanged.
 import logging
 import os
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_file, session
 from flask.sessions import SecureCookieSessionInterface
+from itsdangerous import BadSignature
 
 from ..db import BPMDatabase
 from .api.activity import activity_bp
@@ -49,7 +51,7 @@ from .api.jobs import jobs_bp
 from .api.mcp import mcp_bp
 from .api.subsonic_admin import subsonic_admin_bp
 from .api.tracks import tracks_bp
-from .auth import _csrf_token, password_stamp
+from .auth import _csrf_token, is_signed_out, longest_session, password_stamp
 from . import ecosystem_token, transport
 from .state import AppState
 
@@ -199,6 +201,22 @@ class _RoleSessionInterface(SecureCookieSessionInterface):
     (sliding, since the cookie is re-sent each request); every other session
     keeps Flask's default behaviour."""
 
+    def open_session(self, app, request):
+        # Flask refuses any cookie older than PERMANENT_SESSION_LIFETIME, whatever
+        # expiry it was sent with, which ended a 30-day player session after one
+        # idle day. Same check, with the limit of the role the cookie is for.
+        signer = self.get_signing_serializer(app)
+        value = request.cookies.get(self.get_cookie_name(app))
+        if signer is None or not value:
+            return super().open_session(app, request)
+        try:
+            data = signer.loads(value, max_age=longest_session(app))
+            if data.get("role") != "player":
+                data = signer.loads(value, max_age=int(app.permanent_session_lifetime.total_seconds()))
+            return self.session_class(data)
+        except BadSignature:
+            return self.session_class()
+
     def get_expiration_time(self, app, session):
         if session.permanent and session.get("role") == "player":
             secs = int(app.config.get("RUN_SESSION_SECONDS") or 0)
@@ -237,6 +255,7 @@ def create_app(config: dict) -> Flask:
         log.warning("ECOSYSTEM_SECRET is shorter than %d characters: single sign-on stays off.",
                     ecosystem_token.MIN_SECRET_LENGTH)
     st.settings_path = str(Path(config["db_path"]).parent / "settings.json")
+    st.signed_out = st.db.signed_out_sessions(time.time())
     app.extensions["state"] = st
 
     # settings.json from older versions stores the UI password in clear —
@@ -278,7 +297,7 @@ def create_app(config: dict) -> Flask:
     # Sessions carry this stamp; login_required rejects sessions minted under a
     # previous password, so a password change logs out every other device.
     app.config["PW_STAMP"] = password_stamp(
-        app.config["UI_PASSWORD_HASH"], app.config["UI_PASSWORD"])
+        app.config["UI_PASSWORD_HASH"], app.config["UI_PASSWORD"], secret)
     # Player-only ("Run-only") password — a second credential whose sessions are
     # confined to the Run page by the player-scope gate below. Its stamp is None
     # when unset, so login_required never accepts a stale player session once the
@@ -287,7 +306,7 @@ def create_app(config: dict) -> Flask:
     app.config["RUN_PASSWORD_HASH"] = config.get("run_password_hash", "")
     _run_stamp_src = app.config["RUN_PASSWORD_HASH"] or app.config["RUN_PASSWORD"]
     app.config["RUN_PW_STAMP"] = (
-        password_stamp(app.config["RUN_PASSWORD_HASH"], app.config["RUN_PASSWORD"])
+        password_stamp(app.config["RUN_PASSWORD_HASH"], app.config["RUN_PASSWORD"], secret)
         if _run_stamp_src else None)
     # Player session length (see _RoleSessionInterface). Clamped to a sane range.
     _run_days = max(1, min(365, int(config.get("run_session_days", 30) or 30)))
@@ -371,6 +390,7 @@ def create_app(config: dict) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "same-origin"
+        resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
         # Vite emits external, hashed script bundles, so 'unsafe-inline' is no
         # longer needed for scripts. Inline styles are still used (React style
         # props), so style-src keeps 'unsafe-inline'.
@@ -391,6 +411,13 @@ def create_app(config: dict) -> Flask:
 
     app.before_request(transport.limit_body)
     app.after_request(transport.compress)
+
+    @app.before_request
+    def _refuse_signed_out():
+        # Runs first: a cookie re-sent by a response that was still under way at
+        # sign-out (or copied before it) must not count as a session again.
+        if request.endpoint not in csrf_exempt and session.get("ok") and is_signed_out(session):
+            session.clear()
 
     @app.before_request
     def _ensure_csrf():

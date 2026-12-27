@@ -26,8 +26,8 @@ export function RuleChecks({ rules, onChange }: { rules: LibraryRule[]; onChange
     onChange(has(kind, id) ? rules.filter((r) => !(r.kind === kind && r.ref === id)) : [...rules, { kind, ref: id }]);
   const group = (title: string, kind: "folder" | "playlist", items: Named[]) => (
     <div>
-      <div style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{title}</div>
-      {items.length === 0 ? <div style={{ fontSize: 12, color: "var(--muted)" }}>None yet.</div> : (
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 6 }}>{title}</div>
+      {items.length === 0 ? <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>None yet.</div> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {items.map((it) => (
             <ToggleRow key={it.id} on={has(kind, it.id)} onChange={() => toggle(kind, it.id)} label={it.name}>
@@ -50,7 +50,7 @@ export function ChoiceSelect({ value, onChange, label }: { value: LibraryChoice;
   return (
     <select value={value} aria-label={label}
       onChange={(e) => onChange(e.target.value as LibraryChoice)}
-      style={{ fontSize: 13, padding: "6px 10px", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}>
+      style={{ fontSize: "var(--fs-sm)", padding: "6px 10px", borderRadius: "var(--radius-control)", background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)" }}>
       <option value="" disabled>Choose…</option>
       <option value="all">Everything</option>
       <option value="empty">Empty (songs added one by one)</option>
@@ -98,9 +98,9 @@ export default function LibraryRules({ owner, onSaved }: { owner: string; onSave
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="field-row">
-        <span style={{ fontSize: 13 }}>
+        <span style={{ fontSize: "var(--fs-sm)" }}>
           Library{" "}
-          <span style={{ color: "var(--muted)", fontSize: 11 }}>
+          <span style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
             ({summary.tracks ?? 0} songs{summary.added ? `, ${summary.added} added by ${who}` : ""}
             {summary.removed ? `, ${summary.removed} removed by ${who}` : ""})
           </span>
@@ -110,7 +110,7 @@ export default function LibraryRules({ owner, onSaved }: { owner: string; onSave
       {choice === "custom" && <RuleChecks rules={rules} onChange={setRules} />}
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button className="btn btn-sm btn-ghost" disabled={busy || !choice} onClick={() => void save()}>Save library</button>
-        {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
+        {msg && <span style={{ fontSize: "var(--fs-xs)", color: msg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{msg.text}</span>}
       </div>
     </div>
   );

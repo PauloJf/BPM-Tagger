@@ -6,6 +6,7 @@ through the ``state()`` accessor. This is the only behavioural-risk change of
 the M0 refactor, so it is kept faithful to the original semantics.
 """
 
+import math
 import os
 from dataclasses import dataclass, field
 from threading import Lock
@@ -55,6 +56,12 @@ class AppState:
     global_attempts: list = field(default_factory=list)
     global_lockout_until: float = 0.0
     login_lock: Lock = field(default_factory=Lock)
+    # The newest admin 2FA time step already used to sign in (guarded by
+    # login_lock): a code seen over a shoulder or in a log can't be used again.
+    totp_last_step: int = 0
+    # Sign-ins ended with Sign out -> when their cookie would have expired anyway.
+    # Kept in the database too, so a restart doesn't bring them back.
+    signed_out: dict = field(default_factory=dict)
     max_login_attempts: int = 5
     lockout_seconds: int = 300
     attempt_window: int = 60
@@ -91,6 +98,12 @@ class AppState:
             self.global_attempts = []
             return True
         return False
+
+    def login_retry_after(self, ip: str, account: str, now: float) -> int:
+        """Whole seconds until ``login_locked`` stops refusing this attempt."""
+        until = max(self.global_lockout_until, self.login_lockout_until.get(ip, 0.0),
+                    self.account_lockout_until.get(account, 0.0))
+        return max(1, math.ceil(until - now))
 
     def _recent(self, times, now: float) -> list:
         return [t for t in times if now - t < self.attempt_window]

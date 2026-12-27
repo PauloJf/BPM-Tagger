@@ -48,7 +48,7 @@ interface StatsResponse {
   total_plays: number;
 }
 
-const fmt = (v: number | null, dec = 0) => (v == null ? "—" : Number(v).toFixed(dec));
+const fmt = (v: number | null, dec = 0) => (v == null ? "–" : Number(v).toFixed(dec));
 const num = (v: number | undefined) => (v || 0).toLocaleString();
 
 /** Milliseconds → a compact "1h 23m" / "12m 30s" / "45s" duration. */
@@ -61,8 +61,8 @@ function fmtDur(ms: number): string {
 }
 
 const bigNum: React.CSSProperties = {
-  fontFamily: "var(--mono)", fontSize: 22, fontWeight: 600, color: "var(--text)",
-  letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums",
+  fontSize: "var(--fs-xl)", fontWeight: 600, color: "var(--text)",
+  
 };
 
 /** One most-played leaderboard: the first page comes with /api/stats, further
@@ -103,16 +103,10 @@ function ShowMoreList<T>({ kind, initial, initialMore, row }: {
   );
 }
 
-function StatCard({ label, value, color, children }: { label: string; value: string; color: string; children?: React.ReactNode }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-label">{label}</div>
-      <div className="stat-value" style={{ color }}>
-        {value}
-      </div>
-      {children}
-    </div>
-  );
+/** One figure in the row at the top; a link when there is something to do about it. */
+function Stat({ label, value, to }: { label: string; value: number; to?: string }) {
+  const body = <><div className="stat-value">{num(value)}</div><div className="stat-label">{label}</div></>;
+  return to ? <Link to={to}>{body}</Link> : <div>{body}</div>;
 }
 
 export default function Stats() {
@@ -134,7 +128,7 @@ export default function Stats() {
     },
   });
 
-  if (statsQ.isLoading) return <div style={{ color: "var(--muted)", padding: "40px 0", textAlign: "center", fontSize: 13 }}>Loading statistics…</div>;
+  if (statsQ.isLoading) return <div style={{ color: "var(--muted)", padding: "40px 0", textAlign: "center", fontSize: "var(--fs-sm)" }}>Loading statistics…</div>;
   if (statsQ.isError || !statsQ.data) return <LoadError what="the statistics" onRetry={() => void statsQ.refetch()} retrying={statsQ.isFetching} />;
 
   const { summary: s, bpm_descriptive: d, bpm_distribution: dist, detector_distribution: dets } = statsQ.data;
@@ -143,33 +137,26 @@ export default function Stats() {
 
   return (
     <>
-      <PageHeader title="Statistics" subtitle="Library health, BPM distribution, and detector performance." />
+      <PageHeader title="Stats" />
 
-      <div className="stat-grid">
-        <StatCard label="Total" value={num(s.total)} color="var(--text)" />
-        <StatCard label="Analyzed" value={num(s.done)} color="var(--ok-fg)" />
-        <StatCard label="Review" value={num(s.needs_review)} color="var(--warn-fg)" />
-        <StatCard label="Errors" value={num(s.errors)} color="var(--err-fg)">
-          {s.errors > 0 && (
-            <button className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: "100%", fontSize: 11 }} disabled={retryErrors.isPending} onClick={() => retryErrors.mutate()}>
-              {retryErrors.isPending ? "Starting…" : "Retry →"}
+      {/* Only what the library has: a wall of zeros says nothing. */}
+      <div className="stat-row">
+        <Stat label={s.total === 1 ? "track" : "tracks"} value={s.total} />
+        <Stat label="with a BPM" value={s.done} />
+        {s.needs_review > 0 && <Stat label="to review" value={s.needs_review} to="/review" />}
+        {s.pending > 0 && <Stat label="waiting for a scan" value={s.pending} />}
+        {s.reviewed > 0 && <Stat label="reviewed by you" value={s.reviewed} />}
+        {s.locked > 0 && <Stat label="locked" value={s.locked} to="/tracks?filter=locked" />}
+        {s.decode_problems > 0 && <Stat label="only partly readable" value={s.decode_problems} to="/tracks?filter=problems" />}
+        {s.deleted > 0 && <Stat label="deleted" value={s.deleted} to="/tracks?filter=deleted" />}
+        {s.errors > 0 && (
+          <>
+            <Stat label="failed" value={s.errors} />
+            <button className="btn btn-soft btn-sm" disabled={retryErrors.isPending} onClick={() => retryErrors.mutate()}>
+              {retryErrors.isPending ? "Starting…" : "Try the failed ones again"}
             </button>
-          )}
-        </StatCard>
-        <StatCard label="Decode problems" value={num(s.decode_problems)} color="var(--warn-fg)">
-          {s.decode_problems > 0 && (
-            <Link to="/tracks?filter=problems" className="btn btn-ghost btn-sm" style={{ marginTop: 10, width: "100%", fontSize: 11, textAlign: "center" }}>
-              View →
-            </Link>
-          )}
-        </StatCard>
-        <StatCard label="Locked" value={num(s.locked)} color="var(--info-fg)" />
-        <div className="stat-card">
-          <div className="stat-label">Reviewed</div>
-          <div className="stat-value" style={{ color: "var(--ok-fg)", opacity: 0.7 }}>{num(s.reviewed)}</div>
-        </div>
-        <StatCard label="Pending" value={num(s.pending)} color="var(--muted)" />
-        <StatCard label="Deleted" value={num(s.deleted)} color="var(--muted)" />
+          </>
+        )}
       </div>
 
       <div className="card" style={{ marginBottom: 18 }}>
@@ -185,8 +172,8 @@ export default function Stats() {
             { label: "Max", val: d.max },
           ].map((x) => (
             <div key={x.label}>
+              <div className="stat-value">{fmt(x.val, 1)}</div>
               <div className="stat-label">{x.label}</div>
-              <div style={{ fontFamily: "var(--mono)", fontSize: 22, fontWeight: 600, color: "var(--text)", letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>{fmt(x.val, 1)}</div>
             </div>
           ))}
         </div>
@@ -195,8 +182,7 @@ export default function Stats() {
 
       <div className="card">
         <div className="section-label">
-          <span>Detector breakdown</span>
-          <span className="section-hint">how often each detector combo was used</span>
+          <span>Which detectors were used</span>
         </div>
         <div>
           {dets.length ? (
@@ -205,20 +191,20 @@ export default function Stats() {
               const isPrimary = dd.detector === "deeprhythm+essentia";
               return (
                 <div className="det-row" key={i}>
-                  <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={dd.detector}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={dd.detector}>
                     {dd.detector}
                   </span>
                   <div className="det-bar-track">
-                    <div className="det-bar-fill" style={{ width: `${pct.toFixed(1)}%`, background: isPrimary ? "linear-gradient(90deg,var(--accent),var(--accent-2))" : "var(--accent-soft-strong)" }} />
+                    <div className="det-bar-fill" style={{ width: `${pct.toFixed(1)}%`, background: isPrimary ? "var(--text)" : "var(--border-strong)" }} />
                   </div>
-                  <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                    {dd.count.toLocaleString()} · {pct.toFixed(1)}%
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", textAlign: "right" }}>
+                    {dd.count.toLocaleString()}, {pct.toFixed(1)}%
                   </span>
                 </div>
               );
             })
           ) : (
-            <p style={{ color: "var(--muted)", fontSize: 13 }}>No data yet.</p>
+            <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>No data yet.</p>
           )}
         </div>
       </div>
@@ -227,7 +213,7 @@ export default function Stats() {
         <div className="card" style={{ marginTop: 18 }}>
           <div className="section-label">
             <span>Most played</span>
-            <span className="section-hint">{num(statsQ.data.total_plays)} plays · {num(s.total)} tracks in library</span>
+            <span className="section-hint">{num(statsQ.data.total_plays)} plays, {num(s.total)} tracks in library</span>
           </div>
           <div className="about-grid" style={{ marginTop: 0 }}>
             <div>
@@ -240,12 +226,12 @@ export default function Stats() {
                   row={(a, rank) => (
                     <div key={a.name} className="lead-row">
                       <span className="lead-rank">{rank}</span>
-                      <Link to={`/artist?name=${encodeURIComponent(a.name)}`} className="lead-name" title={`${a.name} — open for similar artists`}>{a.name}</Link>
+                      <Link to={`/artist?name=${encodeURIComponent(a.name)}`} className="lead-name" title={`${a.name}. Open for similar artists`}>{a.name}</Link>
                       <span className="lead-count">{num(a.plays)}</span>
                     </div>
                   )}
                 />
-              ) : <p style={{ color: "var(--muted)", fontSize: 13 }}>No plays yet.</p>}
+              ) : <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>No plays yet.</p>}
             </div>
             <div>
               <div className="stat-label" style={{ marginBottom: 8 }}>Top tracks</div>
@@ -258,14 +244,14 @@ export default function Stats() {
                     <div key={t.file_path} className="lead-row">
                       <span className="lead-rank">{rank}</span>
                       <span className="lead-name" style={{ display: "flex", gap: 5, minWidth: 0 }}>
-                        <Link to={`/track?path=${encodeURIComponent(t.file_path)}`} style={{ color: "var(--text)", textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t.title || "—"}>{t.title || "—"}</Link>
+                        <Link to={`/track?path=${encodeURIComponent(t.file_path)}`} style={{ color: "var(--text)", textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t.title || "–"}>{t.title || "–"}</Link>
                         {t.artist && (
                           // Shrinkable + ellipsized (was flexShrink 0): a long
                           // artist name must never force the row wider than the
                           // phone screen. The title keeps at least 40% of the row.
                           <ArtistLinks
                             artist={t.artist}
-                            prefix="· "
+                            prefix="by "
                             style={{ minWidth: 0, maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                             linkStyle={{ color: "var(--muted)", textDecoration: "none" }}
                             title={`View ${t.artist}`}
@@ -276,10 +262,10 @@ export default function Stats() {
                     </div>
                   )}
                 />
-              ) : <p style={{ color: "var(--muted)", fontSize: 13 }}>No plays yet.</p>}
+              ) : <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>No plays yet.</p>}
             </div>
           </div>
-          <p style={{ marginTop: 12, marginBottom: 0, fontSize: 11, color: "var(--muted)" }}>
+          <p style={{ marginTop: 12, marginBottom: 0, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             Open any artist or track to see similar artists and tracks.
           </p>
         </div>
@@ -325,8 +311,8 @@ function RatingsCard({ owners }: { owners: { key: string; label: string }[] }) {
   }, [owner]);
 
   const levels: Array<{ key: "1" | "2" | "3" | "4" | "5" | "unrated"; label: string }> = [
-    { key: "5", label: "5★" }, { key: "4", label: "4★" }, { key: "3", label: "3★" },
-    { key: "2", label: "2★" }, { key: "1", label: "1★" }, { key: "unrated", label: "Unrated" },
+    { key: "5", label: "5 stars" }, { key: "4", label: "4 stars" }, { key: "3", label: "3 stars" },
+    { key: "2", label: "2 stars" }, { key: "1", label: "1 star" }, { key: "unrated", label: "Unrated" },
   ];
   const dist = data?.distribution;
   const total = dist?.total || 0;
@@ -339,7 +325,7 @@ function RatingsCard({ owners }: { owners: { key: string; label: string }[] }) {
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span className="section-hint">how this account has rated the library</span>
           <select aria-label="Filter ratings by account" value={owner}
-                  onChange={(e) => setOwner(e.target.value)} style={{ fontSize: 12 }}>
+                  onChange={(e) => setOwner(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
             <option value="admin">Admin</option>
             {owners.filter((o) => o.key !== "admin" && o.key !== "unattributed").map((o) => (
               <option key={o.key} value={o.key}>{o.label}</option>
@@ -348,11 +334,11 @@ function RatingsCard({ owners }: { owners: { key: string; label: string }[] }) {
         </span>
       </div>
       {failed ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Failed to load ratings for this account.</p>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>Failed to load ratings for this account.</p>
       ) : loading ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Loading…</p>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>Loading…</p>
       ) : !total ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Nothing rated yet.</p>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>Nothing rated yet.</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {levels.map((l) => {
@@ -360,16 +346,16 @@ function RatingsCard({ owners }: { owners: { key: string; label: string }[] }) {
             const pct = Math.round((count / maxCount) * 100);
             return (
               <div key={l.key} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ width: 52, fontSize: 12, color: "var(--muted)", flexShrink: 0 }}>{l.label}</span>
-                <div style={{ flex: 1, height: 10, background: "var(--border)", borderRadius: 6, overflow: "hidden" }}>
-                  <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", borderRadius: 6 }} />
+                <span style={{ width: 52, fontSize: "var(--fs-xs)", color: "var(--muted)", flexShrink: 0 }}>{l.label}</span>
+                <div style={{ flex: 1, height: 10, background: "var(--border)", borderRadius: "var(--radius-control)", overflow: "hidden" }}>
+                  <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", borderRadius: "var(--radius-control)" }} />
                 </div>
-                <span style={{ width: 40, textAlign: "right", fontFamily: "var(--mono)", fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{num(count)}</span>
+                <span style={{ width: 40, textAlign: "right", fontSize: "var(--fs-xs)" }}>{num(count)}</span>
               </div>
             );
           })}
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)", marginTop: 4 }}>
-            <span>{num(total)} rated · {num(dist?.disliked || 0)} disliked</span>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4 }}>
+            <span>{num(total)} rated, {num(dist?.disliked || 0)} disliked</span>
           </div>
         </div>
       )}
@@ -412,7 +398,7 @@ function RunModeCard({ all, owners, owner, setOwner }: {
 
   const picker = (
     <select aria-label="Filter run stats by account" value={owner}
-            onChange={(e) => setOwner(e.target.value)} style={{ fontSize: 12 }}>
+            onChange={(e) => setOwner(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
       <option value="all">All accounts</option>
       {owners.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
     </select>
@@ -448,11 +434,11 @@ function RunModeCard({ all, owners, owner, setOwner }: {
         </span>
       </div>
       {failed ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>
           Failed to load this account's run stats.
         </p>
       ) : empty ? (
-        <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+        <p style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", margin: 0 }}>
           {loading ? "Loading…" : "Nothing recorded for this account yet."}
         </p>
       ) : (
@@ -465,37 +451,37 @@ function RunModeCard({ all, owners, owner, setOwner }: {
             <div>
               <div className="stat-label">Time on feet</div>
               <div style={bigNum}>{fmtDur(wall)}</div>
-              <div style={{ fontSize: 11, color: "var(--muted)" }}>{fmtDur(nativeMs)} of music covered</div>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{fmtDur(nativeMs)} of music covered</div>
             </div>
             <div>
               <div className="stat-label">Tempo-shifted</div>
               <div style={bigNum}>{shiftedPct}%</div>
-              <div style={{ fontSize: 11, color: "var(--muted)" }}>{fmtDur(unshifted)} at native speed</div>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{fmtDur(unshifted)} at native speed</div>
             </div>
             <div>
               <div className="stat-label">Avg cadence</div>
               <div style={bigNum}>
-                {avgCad != null ? Math.round(avgCad) : "—"}
-                <span style={{ fontSize: 12, color: "var(--muted)", marginLeft: 4 }}>BPM</span>
+                {avgCad != null ? Math.round(avgCad) : "–"}
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginLeft: 4 }}>BPM</span>
               </div>
             </div>
           </div>
           {bins.length > 0 && (
             <div>
-              <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", fontWeight: 600, marginBottom: 8 }}>
                 Time per cadence
               </div>
               {bins.map((b) => {
                 const pct = (b.ms / maxBin) * 100;
                 return (
                   <div className="det-row" key={b.bpm}>
-                    <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)", whiteSpace: "nowrap" }}>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--text)", whiteSpace: "nowrap" }}>
                       {b.bpm}–{b.bpm + 9}
                     </span>
                     <div className="det-bar-track">
-                      <div className="det-bar-fill" style={{ width: `${pct.toFixed(1)}%`, background: "linear-gradient(90deg,var(--accent),var(--accent-2))" }} />
+                      <div className="det-bar-fill" style={{ width: `${pct.toFixed(1)}%`, background: "var(--accent)" }} />
                     </div>
-                    <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", textAlign: "right" }}>
                       {fmtDur(b.ms)}
                     </span>
                   </div>

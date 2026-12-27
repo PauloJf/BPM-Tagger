@@ -11,6 +11,7 @@ import AddToPlaylistMenu from "../components/AddToPlaylistMenu";
 import { ArtistLinks } from "../components/ArtistLinks";
 import { QueueActions } from "../components/QueueActions";
 import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
+import { Icon } from "../ui";
 
 const PRESET_DEFAULTS = [
   { name: "Warmup", bpm: 120 }, { name: "Easy", bpm: 155 },
@@ -102,13 +103,7 @@ export default function Cadence() {
         title="Cadence"
         subtitle={
           readyQ.data
-            ? <>
-                <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{readyQ.data.count}</span>
-                {" "}track{readyQ.data.count === 1 ? "" : "s"} runnable at{" "}
-                <span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{target}</span> BPM
-                {" "}· within ±{readyQ.data.stretch_limit_pct.toFixed(1)}%
-                {readyQ.data.octave_fold ? " · octave folding on" : ""}
-              </>
+            ? `${readyQ.data.count.toLocaleString()} ${readyQ.data.count === 1 ? "track" : "tracks"} can be played at ${target} BPM, stretched up to ${readyQ.data.stretch_limit_pct.toFixed(1)}%${readyQ.data.octave_fold ? ", half and double time included" : ""}.`
             : "What your library can run, at any cadence."
         }
       />
@@ -120,9 +115,9 @@ export default function Cadence() {
               key={`${p.name}-${p.bpm}`}
               className={"filter-pill" + (p.bpm === target ? " active" : "")}
               onClick={() => setParams({ bpm: String(p.bpm) }, { replace: true })}
-              title={`${p.name} — ${p.bpm} BPM`}
+              title={`${p.name}, ${p.bpm} BPM`}
             >
-              {p.name} <span style={{ fontFamily: "var(--mono)", opacity: 0.75 }}>{p.bpm}</span>
+              {p.name} <span style={{ opacity: 0.75 }}>{p.bpm}</span>
             </button>
           ))}
         </div>
@@ -130,21 +125,18 @@ export default function Cadence() {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
-        <QueueActions tracks={queue} disabledTitle={noneReason} />
+        <Link className="btn btn-primary btn-sm" to={`/run?bpm=${target}`} state={{ start: canPlay }}><Icon name="lock" size={14} />Run at {target}</Link>
+        <QueueActions tracks={queue} disabledTitle={noneReason} quiet />
         {role === "admin" && canPlay && (
           <AddToPlaylistMenu
             paths={tracks.map((t) => t.path)}
             heading={`Save ${target} BPM tracks to…`}
             label="Add all to playlist…"
             title="Save this cadence view as a local playlist"
-            className="btn btn-soft btn-sm"
+            className="btn btn-ghost btn-sm"
             iconSize={13}
           />
         )}
-        <div style={{ flex: 1 }} />
-        {/* Playing from here is plain playback at native speed; running *to* the
-            cadence — tempo lock, auto-refill — is the Run page's job. */}
-        <Link className="btn btn-ghost btn-sm" to={`/run?bpm=${target}`}>Open in Run →</Link>
       </div>
 
       <div className="tracks-table">
@@ -152,32 +144,32 @@ export default function Cadence() {
           <div className="tracks-row-empty">
             {readyQ.isLoading ? "Loading…"
               : readyQ.isError ? "Couldn't load the cadence view."
-              : `Nothing runnable at ${target} BPM — try another preset, or raise the max stretch in Settings → Run.`}
+              : `No songs fit ${target} BPM. Try another preset, or raise the max stretch under Playback & Run in Settings.`}
           </div>
         ) : (
           tracks.map((t) => (
             <div key={t.path} className={"pl-track-row pl-track-row--cadence" + (showArt ? " pl-track-row--art" : "")}>
-              <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--muted)" }}>
-                {t.starred ? "★" : ""}
+              <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
+                {t.starred ? <Icon name="star" size={14} style={{ color: "var(--warn-fg)", fill: "currentColor" }} /> : ""}
               </span>
               {showArt && <Cover path={t.path} size={38} />}
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div style={{ fontSize: "var(--fs-sm)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <Link to={`/track?path=${encodeURIComponent(t.path)}`} style={{ color: "inherit", textDecoration: "none" }} title="Open the track page">
                     {t.title || basename(t.path)}
                   </Link>
                 </div>
-                <div style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <ArtistLinks artist={t.artist} linkStyle={{ color: "inherit", textDecoration: "none" }} />
                 </div>
               </div>
               {/* The run math, straight from the endpoint: what the track is,
                   what it folds to, and the rate that lands it on the target. */}
               <span
-                style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap", textAlign: "right" }}
-                title={`${Math.round(t.bpm)} BPM native → ${Math.round(t.run_bpm)} after octave folding, played at ${t.rate.toFixed(3)}× to hit ${target}`}
+                style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", whiteSpace: "nowrap", textAlign: "right" }}
+                title={`${Math.round(t.bpm)} BPM song counted as ${Math.round(t.run_bpm)}, played at ${t.rate.toFixed(3)} speed to hit ${target}`}
               >
-                {Math.round(t.bpm)} → {Math.round(t.run_bpm)} ×{t.rate.toFixed(2)}
+                {Math.round(t.bpm)} <span style={{ color: "var(--muted)" }}>{t.rate === 1 ? "as is" : `${t.rate > 1 ? "+" : "−"}${Math.abs((t.rate - 1) * 100).toFixed(1)}%`}</span>
               </span>
             </div>
           ))

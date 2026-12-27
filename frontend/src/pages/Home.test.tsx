@@ -81,33 +81,33 @@ beforeEach(() => {
 });
 
 describe("Home — start a run", () => {
-  it("shows one card per preset, each deep-linking Run at that cadence", () => {
+  const start = () => screen.getByRole("link", { name: /Start run at/ });
+
+  it("starts at the pace picked from the presets", () => {
     render(<Home />);
     const run = screen.getByRole("region", { name: "Start a run" });
-    const easy = within(run).getByRole("link", { name: /Easy/ });
-    expect(easy.getAttribute("href")).toBe("/run?bpm=155");
-    expect(easy.textContent).toContain("155");
-    expect(easy.textContent).toContain("214");
-    expect(within(run).getByRole("link", { name: /Steady/ }).getAttribute("href")).toBe("/run?bpm=165");
-    expect(within(run).getByRole("link", { name: /Tempo/ }).getAttribute("href")).toBe("/run?bpm=175");
+    expect(within(run).getByRole("button", { name: "Easy, 155 BPM, 214 tracks ready" })).toBeTruthy();
+    fireEvent.click(within(run).getByRole("button", { name: /^Steady/ }));
+    expect(start().getAttribute("href")).toBe("/run?bpm=165");
+    expect(start().textContent).toContain("165");
   });
 
-  it("offers a Custom card that opens Run without a target", () => {
+  it("starts at a pace between the presets", () => {
     render(<Home />);
-    expect(screen.getByRole("link", { name: /Custom/ }).getAttribute("href")).toBe("/run");
+    fireEvent.click(screen.getByRole("button", { name: /^Steady/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Minus 1 BPM" }));
+    expect(start().getAttribute("href")).toBe("/run?bpm=164");
   });
 
   it("keeps a preset with nothing runnable visible, reading 0 ready", () => {
     render(<Home />);
-    const tempo = screen.getByRole("link", { name: /Tempo/ });
-    expect(tempo.textContent).toContain("0");
-    expect(tempo.textContent).toContain("ready");
+    expect(screen.getByRole("button", { name: /^Tempo/ }).textContent).toContain("0 ready");
   });
 
-  it("renders no cards while readiness is still loading, so nothing jumps in later", () => {
+  it("renders no presets while readiness is still loading, so nothing jumps in later", () => {
     h.readiness = undefined;
     render(<Home />);
-    expect(screen.queryByRole("link", { name: /Easy/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Easy/ })).toBeNull();
     expect(screen.queryByText(/Couldn't load/)).toBeNull();
   });
 
@@ -265,7 +265,7 @@ describe("Home — recent runs", () => {
     h.runs = { items: [run(1), run(2, { avg_cadence: 164.4, target_bpm: 165, source_label: "Long Runs" }), run(3), run(4)], has_more: true };
     render(<Home />);
     const r = screen.getByRole("region", { name: "Recent runs" });
-    expect(within(r).getAllByRole("link", { name: /spm avg/ })).toHaveLength(3);
+    expect(within(r).getAllByText(/target 1/)).toHaveLength(3);
     expect(r.textContent).toContain("42m");
     expect(r.textContent).toContain("154");
     expect(r.textContent).toContain("164");
@@ -282,7 +282,7 @@ describe("Home — recent runs", () => {
   it("shows a dash when a run has no cadence yet", () => {
     h.runs = { items: [run(1, { avg_cadence: null })], has_more: false };
     render(<Home />);
-    expect(screen.getByRole("region", { name: "Recent runs" }).textContent).toContain("—");
+    expect(screen.getByRole("region", { name: "Recent runs" }).textContent).toContain("–");
   });
 
   it("links through to the journal on Stats", () => {
@@ -309,7 +309,7 @@ describe("Home — Subsonic now playing", () => {
     expect(card.textContent).toContain("2 users");
     const row = screen.getByTestId("subsonic-now-playing-row");
     expect(row.textContent).toContain("Stride");
-    expect(row.textContent).toContain("ana · Symfonium · 172 BPM");
+    expect(row.textContent).toContain("ana on Symfonium, 172 BPM");
     expect(card.textContent).toContain("1 more app connected");
     expect(within(card).getByRole("link", { name: "Details" }).getAttribute("href")).toBe("/settings#sec-subsonic");
   });

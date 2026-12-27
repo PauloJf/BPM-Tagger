@@ -52,7 +52,7 @@ describe("PlaylistStats — formatting helpers", () => {
     expect(fmtRuntime(11_520_000)).toBe("3 h 12 m");
     expect(fmtRuntime(720_000)).toBe("12 m");
     expect(fmtRuntime(3_600_000)).toBe("1 h 0 m");
-    expect(fmtRuntime(0)).toBe("—");
+    expect(fmtRuntime(0)).toBe("–");
   });
 
   it("renders staleness as a coarse age", () => {
@@ -73,8 +73,8 @@ describe("PlaylistStats — the strip", () => {
     expect(screen.getByText("3 h 12 m")).toBeTruthy();
     expect(screen.getByText(/across the 3 matched tracks/)).toBeTruthy();
     expect(screen.getByText("42")).toBeTruthy();
-    expect(screen.getByText(/1\. Alpha · 30/)).toBeTruthy();
-    expect(screen.getByText(/2\. Beta · 12/)).toBeTruthy();
+    expect(screen.getByText(/1\. Alpha, 30/)).toBeTruthy();
+    expect(screen.getByText(/2\. Beta, 12/)).toBeTruthy();
   });
 
   it("links each top track to its track page", () => {

@@ -1,4 +1,11 @@
+/* The design system, in the order it builds up. Tokens first: everything below
+   refers to them, and nothing below defines its own colours or sizes. */
+@import "./styles/tokens.css";
 @import "./styles/design-system.css";
+@import "./styles/shell.css";
+@import "./styles/player.css";
+@import "./styles/home.css";
+@import "./styles/login.css";
 
 @tailwind base;
 @tailwind components;

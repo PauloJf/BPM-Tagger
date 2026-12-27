@@ -36,21 +36,28 @@ def _hotp(secret_b32: str, counter: int) -> str:
     return str(code % (10 ** DIGITS)).zfill(DIGITS)
 
 
-def verify(secret_b32: str, code: str, now: Optional[float] = None,
-           drift: int = DRIFT_STEPS) -> bool:
-    """True if ``code`` matches the current TOTP step (±drift steps). Each
-    candidate is compared in constant time. Non-numeric / wrong-length input is
-    rejected up front."""
+def matching_step(secret_b32: str, code: str, now: Optional[float] = None,
+                  drift: int = DRIFT_STEPS) -> Optional[int]:
+    """The time step ``code`` belongs to (current ±drift), or None. The caller
+    remembers it to refuse the same code twice (RFC 6238 §5.2). Each candidate is
+    compared in constant time; anything but six ASCII digits is rejected up front
+    (``isdigit`` alone lets other scripts' digits through)."""
     if not secret_b32 or not code:
-        return False
+        return None
     code = code.strip().replace(" ", "")
-    if not code.isdigit() or len(code) != DIGITS:
-        return False
+    if not (code.isascii() and code.isdigit()) or len(code) != DIGITS:
+        return None
     step = int((time.time() if now is None else now) // PERIOD)
     for offset in range(-drift, drift + 1):
         if hmac.compare_digest(_hotp(secret_b32, step + offset), code):
-            return True
-    return False
+            return step + offset
+    return None
+
+
+def verify(secret_b32: str, code: str, now: Optional[float] = None,
+           drift: int = DRIFT_STEPS) -> bool:
+    """True if ``code`` matches the current TOTP step (±drift steps)."""
+    return matching_step(secret_b32, code, now, drift) is not None
 
 
 def provisioning_uri(secret_b32: str, account: str, issuer: str = "BPM Tagger") -> str:

@@ -5,6 +5,7 @@ import type { LyricsResponse } from "../lib/types";
 import { useAudioTime } from "../hooks/useAudioTime";
 import { useResizableDrawer } from "../hooks/useResizableDrawer";
 import { FontStepper, MaximizeButton, ResizeHandle, useDrawerFont } from "./DrawerControls";
+import { Icon } from "../ui";
 
 export interface LyricLine {
   t: number | null; // seconds, null for plain (untimed) lines
@@ -139,7 +140,7 @@ export function LyricsPanel({ path, audioRef, onClose }: {
         <span>
           Lyrics
           {parsed && (
-            <span className="chip chip--neutral" style={{ marginLeft: 8, fontSize: 9 }}>
+            <span className="chip chip--neutral" style={{ marginLeft: 8, fontSize: "var(--fs-2xs)" }}>
               {parsed.synced ? "synced" : "manual"}
             </span>
           )}
@@ -150,13 +151,13 @@ export function LyricsPanel({ path, audioRef, onClose }: {
           {parsed && !parsed.synced && (
             <>
               <button className="btn btn-bare btn-sm" onClick={() => step(-1)} disabled={activeIdx <= 0}
-                aria-label="Previous line" title="Previous line">▲</button>
+                aria-label="Previous line" title="Previous line"><Icon name="up" size={15} /></button>
               <button className="btn btn-bare btn-sm" onClick={() => step(1)}
                 disabled={activeIdx >= (parsed.lines.length - 1)}
-                aria-label="Next line" title="Next line">▼</button>
+                aria-label="Next line" title="Next line"><Icon name="down" size={15} /></button>
             </>
           )}
-          <button className="btn btn-bare btn-sm" onClick={onClose} aria-label="Close lyrics">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close lyrics"><Icon name="close" size={18} /></button>
         </span>
       </div>
       <div

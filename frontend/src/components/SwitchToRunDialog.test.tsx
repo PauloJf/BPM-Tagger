@@ -102,7 +102,7 @@ describe("SwitchToRunDialog — the count", () => {
 
   it("changes live when another preset is picked", () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: /Warmup · 120/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Warmup 120/ }));
     expect(screen.getByTestId("stretch-count").textContent).not.toContain("2 of 4 tracks can reach 155");
     expect(screen.getByTestId("stretch-count").textContent).toContain("120 BPM");
   });
@@ -149,7 +149,7 @@ describe("SwitchToRunDialog — Start with a rebuilt queue", () => {
 
   it("builds for the pace picked in the dialog and remembers it", async () => {
     open();
-    fireEvent.click(screen.getByRole("button", { name: /Tempo · 175/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Tempo 175/ }));
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(onStarted).toHaveBeenCalled());
     expect(h.requested).toEqual(["/api/run/queue?bpm=175"]);

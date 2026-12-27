@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { Sheet } from "../ui";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { lockFits, usePlayer, type TempoLock } from "../lib/player";
@@ -44,11 +44,6 @@ export default function SwitchToRunDialog({ onCancel, onStarted }: { onCancel: (
   const readinessQ = useRunReadiness();
   const { source, scope } = rememberedRunSource();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onCancel(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel, busy]);
 
   const lock: TempoLock = { target, octave, stretchLimitPct };
   const queued = player.orderedQueue;
@@ -74,7 +69,7 @@ export default function SwitchToRunDialog({ onCancel, onStarted }: { onCancel: (
         const now = player.current;
         const rest = resp.tracks.filter((t) => t.path !== now?.path);
         if (!rest.length) {
-          setErr(`No other tracks can reach ${target} BPM — raise Max stretch in Settings, pick another pace, or keep this queue.`);
+          setErr(`No other tracks can reach ${target} BPM. Raise Max stretch in Settings, pick another pace, or keep this queue.`);
           return;
         }
         const built = rest.map((t) => ({ path: t.path, title: t.title, artist: t.artist, bpm: t.bpm,
@@ -101,74 +96,66 @@ export default function SwitchToRunDialog({ onCancel, onStarted }: { onCancel: (
         key={value}
         style={{
           display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", cursor: "pointer",
-          border: "1px solid " + (on ? "var(--accent)" : "var(--border)"), borderRadius: 10,
+          border: "1px solid " + (on ? "var(--accent)" : "var(--border)"), borderRadius: "var(--radius-control)",
           background: on ? "var(--accent-soft, transparent)" : "transparent",
         }}
       >
         <input type="radio" name="switch-choice" checked={on} onChange={() => setChoice(value)} style={{ marginTop: 3 }} />
         <span style={{ minWidth: 0 }}>
-          <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>
-            {title}{recommended && <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 12 }}> · recommended</span>}
+          <span style={{ display: "block", fontWeight: 600, fontSize: "var(--fs-md)" }}>
+            {title}{recommended && <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: "var(--fs-xs)" }}> recommended</span>}
           </span>
-          <span style={{ display: "block", fontSize: 12.5, color: "var(--muted)", marginTop: 2 }}>{detail}</span>
+          <span style={{ display: "block", fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>{detail}</span>
         </span>
       </label>
     );
   };
 
-  return createPortal(
-    <div
-      role="dialog" aria-modal="true" aria-label="Start a run" data-testid="switch-to-run"
-      onClick={() => { if (!busy) onCancel(); }}
-      style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.55)", display: "grid", placeItems: "center", padding: 16 }}
-    >
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460, width: "100%", maxHeight: "90dvh", overflowY: "auto" }}>
-        <div style={{ fontWeight: 600, fontSize: 16 }}>Run to a pace?</div>
-        <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
-          Your queue was built without a pace, so some of it may not fit one.
-        </div>
-
-        <div role="group" aria-label="Pace" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 14 }}>
-          {!isPreset && (
-            <button type="button" className="btn btn-sm btn-primary" aria-pressed>{target} BPM</button>
-          )}
-          {presets.map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              className={"btn btn-sm" + (p.bpm === target ? " btn-primary" : "")}
-              aria-pressed={p.bpm === target}
-              onClick={() => setTarget(p.bpm)}
-            >
-              {p.name} · {p.bpm}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
-          {option("build", "Build a queue for this pace",
-            <>
-              The current song carries on; the rest is replaced with tracks that fit.
-              {ready != null && <> <b data-testid="ready-count">{ready}</b> ready{typeof source === "number" ? " in this playlist" : source === "mine" ? " in your playlists" : " in your library"}.</>}
-            </>, true)}
-          {option("stretch", "Keep this queue and stretch it",
-            <span data-testid="stretch-count">
-              {offPace === 0
-                ? <>All {queued.length} tracks can reach {target} BPM.</>
-                : <><b>{fitting}</b> of {queued.length} tracks can reach {target} BPM. The other {offPace} play stretched as far as ±{stretchLimitPct}% allows, marked ⚠.</>}
-            </span>)}
-        </div>
-
-        {err && <div role="alert" style={{ marginTop: 10, fontSize: 12.5, color: "var(--warn-fg)" }}>{err}</div>}
-
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
-          <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={start} disabled={busy}>
-            {busy ? "Building…" : "Start"}
-          </button>
-        </div>
+  return (
+    <Sheet title="Run to a pace?" onClose={() => { if (!busy) onCancel(); }} testId="switch-to-run">
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 4 }}>
+        Your queue was built without a pace, so some of it may not fit one.
       </div>
-    </div>,
-    document.body,
+
+      <div role="group" aria-label="Pace" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 14 }}>
+        {!isPreset && (
+          <button type="button" className="btn btn-sm btn-primary" aria-pressed>{target} BPM</button>
+        )}
+        {presets.map((p) => (
+          <button
+            key={p.name}
+            type="button"
+            className={"btn btn-sm" + (p.bpm === target ? " btn-primary" : "")}
+            aria-pressed={p.bpm === target}
+            onClick={() => setTarget(p.bpm)}
+          >
+            {p.name} <b>{p.bpm}</b>
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+        {option("build", "Build a queue for this pace",
+          <>
+            The current song carries on; the rest is replaced with tracks that fit.
+            {ready != null && <> <b data-testid="ready-count">{ready}</b> ready{typeof source === "number" ? " in this playlist" : source === "mine" ? " in your playlists" : " in your library"}.</>}
+          </>, true)}
+        {option("stretch", "Keep this queue and stretch it",
+          <span data-testid="stretch-count">
+            {offPace === 0
+              ? <>All {queued.length} tracks can reach {target} BPM.</>
+              : <><b>{fitting}</b> of {queued.length} tracks can reach {target} BPM. The other {offPace} play stretched as far as ±{stretchLimitPct}% allows and are marked.</>}
+          </span>)}
+      </div>
+
+      {err && <div role="alert" style={{ marginTop: 10, fontSize: "var(--fs-xs)", color: "var(--warn-fg)" }}>{err}</div>}
+
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
+        <button type="button" className="btn btn-primary" onClick={start} disabled={busy}>
+          {busy ? "Building…" : "Start"}
+        </button>
+      </div>
+    </Sheet>
   );
 }

@@ -13,7 +13,7 @@ from flask import Blueprint, current_app, jsonify, request, session
 
 from ...config import __version__, save_settings
 from ..auth import (_check_csrf, _csrf_token, admin_username, is_admin_username,
-                    login_required, password_stamp, verify_player,
+                    login_required, password_stamp, sign_out, verify_player,
                     verify_run_password, verify_ui_password)
 from ..state import state
 
@@ -39,7 +39,12 @@ def api_login():
     # Does this attempt name the admin account (optional UI_USERNAME)? When it
     # does, the username is just an identifier for the same admin credential —
     # resolution and lockout keying both treat it like the blank-username form.
-    admin_named = is_admin_username(username)
+    # With no UI_USERNAME the account is called "admin" everywhere else (Subsonic,
+    # the 2FA QR code, so also a password manager's saved login): take that too,
+    # unless a named account already goes by it.
+    admin_named = is_admin_username(username) or (
+        username.lower() == "admin" and not admin_username()
+        and st.db.get_player_by_username("admin") is None)
     # The account this attempt targets: a named player by username, or the shared
     # key for an admin/blank-username attempt (admin or the RUN_PASSWORD guest).
     # Keyed lowercase to match the case-insensitive username matching in
@@ -48,7 +53,8 @@ def api_login():
     now = time.time()
     with st.login_lock:
         if st.login_locked(ip, account_key, now):
-            return jsonify(ok=False, error="locked_out"), 429
+            retry = st.login_retry_after(ip, account_key, now)
+            return jsonify(ok=False, error="locked_out", retry_after=retry), 429, {"Retry-After": str(retry)}
         # Resolution order (Phase 5, + the optional admin username):
         #  * username matches UI_USERNAME → the admin credential (so a password
         #    manager has a user field to store; UI_USERNAME unset = never matches).
@@ -62,7 +68,7 @@ def api_login():
         # Set when the admin password is right but the TOTP code was wrong/absent,
         # so the failure below can be reported as a code problem (not a password
         # one) — the password's validity is already implied by that point anyway.
-        bad_code = False
+        bad_code = ""
         if isinstance(password, str) and password:
             if username and not admin_named:
                 player = verify_player(username, password)
@@ -78,11 +84,10 @@ def api_login():
                         # First step done — ask for the code and resubmit. This is
                         # not a failed attempt, so it doesn't feed the lockout.
                         return jsonify(ok=False, error="totp_required"), 401
-                    if _consume_second_factor(st, code):
+                    bad_code = _consume_second_factor(st, code)
+                    if not bad_code:
                         role = "admin"
                         stamp = current_app.config.get("PW_STAMP")
-                    else:
-                        bad_code = True
                 else:
                     role = "admin"
                     stamp = current_app.config.get("PW_STAMP")
@@ -93,6 +98,7 @@ def api_login():
                 stamp = current_app.config.get("RUN_PW_STAMP")
         if role:
             st.login_succeeded(ip, account_key)
+            session.clear()   # nothing from before the sign-in carries over
             session["ok"] = True
             session["role"] = role
             session["pw"] = stamp
@@ -105,22 +111,29 @@ def api_login():
             # window (see _RoleSessionInterface).
             session.permanent = True
             return jsonify(ok=True, role=role, csrf_token=_csrf_token())
+        # The right code, sent a second time: not a guess, so it isn't counted.
+        if bad_code == "totp_used":
+            return jsonify(ok=False, error=bad_code), 401
         # A wrong code is a real failed attempt — count it so code guessing is
         # rate-limited by the same lockout as password guessing.
         st.login_failed(ip, account_key, now)
         if bad_code:
-            return jsonify(ok=False, error="totp_invalid"), 401
+            return jsonify(ok=False, error=bad_code), 401
     return jsonify(ok=False, error="invalid_password"), 401
 
 
-def _consume_second_factor(st, code: str) -> bool:
-    """True if ``code`` is the current admin TOTP, or an unused recovery code —
-    which it then consumes (removed from the stored hashes and persisted). Called
-    while holding ``login_lock``."""
-    from ..totp import normalize_recovery_code
-    from ..totp import verify as totp_verify
-    if totp_verify(st.config.get("totp_secret", ""), code):
-        return True
+def _consume_second_factor(st, code: str) -> str:
+    """"" if ``code`` is the current admin TOTP or an unused recovery code, and
+    uses it up (a TOTP step works once; a recovery code is removed and the change
+    persisted). Otherwise the error to report: ``totp_used`` for a code that was
+    already used, else ``totp_invalid``. Called while holding ``login_lock``."""
+    from ..totp import matching_step, normalize_recovery_code
+    step = matching_step(st.config.get("totp_secret", ""), code)
+    if step is not None:
+        if step <= st.totp_last_step:
+            return "totp_used"
+        st.totp_last_step = step
+        return ""
     from werkzeug.security import check_password_hash
     hashes = list(st.config.get("totp_recovery_hashes") or [])
     candidate = normalize_recovery_code(code)
@@ -133,14 +146,14 @@ def _consume_second_factor(st, code: str) -> bool:
             hashes.remove(h)
             st.config["totp_recovery_hashes"] = hashes
             save_settings(st.settings_path, {"totp_recovery_hashes": hashes})
-            return True
-    return False
+            return ""
+    return "totp_invalid"
 
 
 @api_auth_bp.route("/api/logout", methods=["POST"])
 def api_logout():
     _check_csrf()
-    session.clear()
+    sign_out(session)
     return jsonify(ok=True)
 
 

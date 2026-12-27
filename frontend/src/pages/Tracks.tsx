@@ -17,7 +17,9 @@ import { ArtToggle, Cover, useArtwork } from "../components/Artwork";
 import { useTitle } from "../hooks/useTitle";
 import LoadError from "../components/LoadError";
 import PageHeader from "../components/PageHeader";
+import { Icon } from "../ui";
 import OrphanAssign from "../components/OrphanAssign";
+import Pagination from "../components/Pagination";
 import BulkBar from "../components/BulkBar";
 import SmartSave from "../components/SmartSave";
 import { usePlayer, type PlayerTrack } from "../lib/player";
@@ -27,49 +29,27 @@ const STEPS = ["deeprhythm", "essentia", "librosa"];
 function ScanBanner({ p }: { p: Progress }) {
   const pct = p.total > 0 ? Math.round((p.completed / p.total) * 100) : 0;
   const activeIdx = STEPS.indexOf(p.current_step);
-  const cumText = p.cumulative_completed > p.completed ? ` · ${p.cumulative_completed} total` : "";
   return (
-    <div style={{ background: "var(--surface-2)", border: "1px solid var(--accent-border)", borderRadius: 14, padding: "14px 18px", marginBottom: 22, position: "relative", overflow: "hidden" }}>
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(600px circle at 20% 0%, var(--accent-glow), transparent 60%)" }} />
-      <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 14, marginBottom: 10, flexWrap: "wrap" }}>
-        <span className="scan-dot pulsing" style={{ background: "var(--accent)", boxShadow: "0 0 0 4px var(--accent-glow)" }} />
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--accent-2)", letterSpacing: "0.02em" }}>ANALYZING</span>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--muted)" }}>
-          batch · {p.completed} / {p.total} · {pct}%{cumText}
-        </span>
-        <div style={{ flex: 1 }} />
-        <div style={{ display: "flex", gap: 6 }}>
+    <section className="scan-banner" aria-label="Scan in progress">
+      <div className="scan-banner-head">
+        <b>Detecting BPM</b>
+        <span>{p.completed.toLocaleString()} of {p.total.toLocaleString()}, {pct}%</span>
+        <span className="scan-steps">
           {STEPS.map((s, i) => (
-            <span key={s} className={"scan-step" + (i < activeIdx ? " done" : i === activeIdx ? " active" : "")}>
-              {s}
-            </span>
+            <span key={s} className={"scan-step" + (i < activeIdx ? " done" : i === activeIdx ? " active" : "")}>{s}</span>
           ))}
-        </div>
-      </div>
-      <div style={{ position: "relative", display: "flex", alignItems: "baseline", gap: 6, marginBottom: 12 }}>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 13, color: "var(--text)" }}>
-          {p.current_file ? basename(p.current_file) : "…"}
         </span>
       </div>
-      <div style={{ position: "relative", height: 3, background: "var(--border)", borderRadius: 2, overflow: "hidden", marginBottom: 10 }}>
-        <div style={{ height: "100%", width: `${pct}%`, background: "linear-gradient(90deg, var(--accent), var(--accent-2))", transition: "width 0.6s ease", boxShadow: "0 0 8px var(--accent-glow)" }} />
+      <div className="progress"><span style={{ width: `${pct}%` }} /></div>
+      <div className="scan-banner-file">
+        {p.current_file ? basename(p.current_file) : "Starting"}
+        {p.last_file && p.last_bpm != null ? `. Before that, ${basename(p.last_file)}: ${p.last_bpm.toFixed(1)} BPM` : ""}
       </div>
-      <div style={{ fontSize: 11, color: "var(--muted)", display: "flex", justifyContent: "space-between" }}>
-        <span>
-          Last · <span style={{ color: "var(--text)", fontFamily: "var(--mono)" }}>{p.last_file ? basename(p.last_file) : ""}</span>
-        </span>
-        <span style={{ fontFamily: "var(--mono)", color: "var(--accent-2)" }}>{p.last_bpm != null ? `${p.last_bpm.toFixed(1)} BPM` : ""}</span>
-      </div>
-    </div>
+    </section>
   );
 }
 
-const SearchIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-    <circle cx="11" cy="11" r="6" />
-    <path d="M16 16 L21 21" />
-  </svg>
-);
+const SortMark = ({ dir }: { dir: "up" | "down" }) => <Icon name={dir} size={12} style={{ marginLeft: 3, verticalAlign: "-1px" }} />;
 
 export default function Tracks() {
   useTitle("Library");
@@ -449,11 +429,11 @@ export default function Tracks() {
     { key: "review", label: "Review", count: data?.review_count },
   ].filter(visible);
   const ratingPills: Pill[] = [
-    { key: "rated1", label: "★1+" },
-    { key: "rated2", label: "★2+" },
-    { key: "rated3", label: "★3+" },
-    { key: "rated4", label: "★4+" },
-    { key: "rated5", label: "★5" },
+    { key: "rated1", label: "Any rating" },
+    { key: "rated2", label: "2 stars and up" },
+    { key: "rated3", label: "3 stars and up" },
+    { key: "rated4", label: "4 stars and up" },
+    { key: "rated5", label: "5 stars" },
     { key: "disliked", label: "Disliked", count: data?.disliked_count },
   ];
   const healthPills: Pill[] = [
@@ -503,25 +483,15 @@ export default function Tracks() {
     );
   }
 
-  const pages = data?.pages ?? 1;
-  const pageNums: (number | "…")[] = [];
-  for (let p = 1; p <= pages; p++) {
-    if (p <= 3 || p > pages - 3 || (p >= page - 2 && p <= page + 2)) pageNums.push(p);
-    else if (p === 4 || p === pages - 3) pageNums.push("…");
-  }
-
   return (
     <>
       {prog?.is_scanning && <ScanBanner p={prog} />}
 
       <PageHeader
         title="Library"
-        subtitle={<><span style={{ fontFamily: "var(--mono)", color: "var(--text)" }}>{data?.total ?? 0}</span> tracks</>}
+        subtitle={`${(data?.total ?? 0).toLocaleString()} tracks`}
         tabs={hasOwnLibrary
-          ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <LibraryTabs />
-              <LibraryScopeSwitch value={library} onChange={setLibrary} />
-            </div>
+          ? <><LibraryTabs /><LibraryScopeSwitch value={library} onChange={setLibrary} /></>
           : <LibraryTabs />}
         actions={
           <QueueActions
@@ -554,7 +524,7 @@ export default function Tracks() {
           >
             {filters.length > 1 ? `${filters.length} filters` : hiddenActive ? hiddenActive.label : "More filters"}
             {hiddenActive?.count != null && <span className="pill-count">{hiddenActive.count}</span>}
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+            <Icon name="chevron" size={14} style={{ transform: "rotate(90deg)" }} />
           </button>
           {moreOpen && (
             <div className="filter-more-panel" role="group" aria-label="More filters">
@@ -581,7 +551,7 @@ export default function Tracks() {
         <div className="lib-search-row">
           <div className="search-wrap">
             <span className="search-icon">
-              <SearchIcon />
+              <Icon name="search" size={16} />
             </span>
             <input
               type="text"
@@ -613,7 +583,7 @@ export default function Tracks() {
             onClick={() => setFiltersOpen((o) => !o)}
             title="Show display options"
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 5 }}><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+            <Icon name="settings" size={16} />
             Options
           </button>
         </div>
@@ -633,13 +603,13 @@ export default function Tracks() {
           {isAdmin && accounts.length > 0 && (
             <select aria-label="Whose stars and plays" value={account} onChange={(e) => setParam("account", e.target.value)}
               title="Starred, Unrated, Disliked, the star filters and the listening filters read this account's marks and plays"
-              style={{ fontSize: 12, maxWidth: 200 }}>
+              style={{ fontSize: "var(--fs-xs)", maxWidth: 200 }}>
               <option value="">My stars and plays</option>
               {accounts.map((a) => <option key={a.id} value={`player:${a.id}`}>{a.username}'s stars and plays</option>)}
             </select>
           )}
           {filters.includes("stale") && (
-            <select aria-label="Not played for" value={staleDays || "180"} onChange={(e) => setParam("stale_days", e.target.value === "180" ? "" : e.target.value)} style={{ fontSize: 12 }}>
+            <select aria-label="Not played for" value={staleDays || "180"} onChange={(e) => setParam("stale_days", e.target.value === "180" ? "" : e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
               <option value="90">Not played in 3 months</option>
               <option value="180">Not played in 6 months</option>
               <option value="365">Not played in a year</option>
@@ -649,24 +619,24 @@ export default function Tracks() {
             <SmartSave params={params} onSaved={() => void qc.invalidateQueries({ queryKey: ["playlists"] })} />
           )}
           {(facetsQ.data?.genres.length ?? 0) > 0 && (
-            <select aria-label="Genre" value={genre} onChange={(e) => setFacet("genre", e.target.value)} style={{ fontSize: 12, maxWidth: 180 }}>
+            <select aria-label="Genre" value={genre} onChange={(e) => setFacet("genre", e.target.value)} style={{ fontSize: "var(--fs-xs)", maxWidth: 180 }}>
               <option value="">All genres</option>
               {facetsQ.data!.genres.map((g) => <option key={g.name} value={g.name}>{g.name} ({g.count})</option>)}
             </select>
           )}
           {(facetsQ.data?.decades.length ?? 0) > 0 && (
-            <select aria-label="Decade" value={decade} onChange={(e) => setFacet("decade", e.target.value)} style={{ fontSize: 12 }}>
+            <select aria-label="Decade" value={decade} onChange={(e) => setFacet("decade", e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
               <option value="">All years</option>
               {facetsQ.data!.decades.map((d) => <option key={d.decade} value={String(d.decade)}>{d.decade}s ({d.count})</option>)}
             </select>
           )}
           {folderOptions.length > 1 && (
-            <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: 12 }}>
+            <select aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
               <option value="">All folders</option>
               {folderOptions.map((f) => <option key={f.id} value={String(f.id)}>{f.name}</option>)}
             </select>
           )}
-          <select value={perPage} onChange={(e) => setPerPage(e.target.value)} style={{ fontSize: 12 }}>
+          <select value={perPage} onChange={(e) => setPerPage(e.target.value)} style={{ fontSize: "var(--fs-xs)" }}>
             <option value="10">10/page</option>
             <option value="50">50/page</option>
             <option value="100">100/page</option>
@@ -680,7 +650,7 @@ export default function Tracks() {
           {filters.map((f) => (
             <button key={f} type="button" className="filter-pill active" title="Remove this filter"
               onClick={() => setFilter(filters.filter((x) => x !== f).join(","))}>
-              {pillLabel(f)} <span aria-hidden>×</span>
+              {pillLabel(f)} <Icon name="close" size={12} />
             </button>
           ))}
         </div>
@@ -727,30 +697,30 @@ export default function Tracks() {
             </span>
           ) : <span>Track</span>}
           <span style={{ textAlign: "right" }}>BPM</span>
-          <span>Conf.</span>
+          <span>Confidence</span>
           <button
             type="button"
             className="tracks-sort-btn"
             aria-label="Sort by plays"
             aria-pressed={sort === "plays" || sort === "plays_asc"}
-            title={sort === "plays" ? "Most played first — click for least played"
-              : sort === "plays_asc" ? "Least played first — click to clear the sort"
+            title={sort === "plays" ? "Most played first. Click for least played"
+              : sort === "plays_asc" ? "Least played first. Click to clear the sort"
               : "Sort by play count (most played first)"}
             onClick={toggleSort}
           >
-            Plays{sort === "plays" ? " ↓" : sort === "plays_asc" ? " ↑" : ""}
+            Plays{sort === "plays" ? <SortMark dir="down" /> : sort === "plays_asc" ? <SortMark dir="up" /> : null}
           </button>
           <button
             type="button"
             className="tracks-sort-btn col-rating"
             aria-label="Sort by rating"
             aria-pressed={sort === "rating" || sort === "rating_asc"}
-            title={sort === "rating" ? "Highest rated first — click for lowest first"
-              : sort === "rating_asc" ? "Lowest rated first — click to clear the sort"
+            title={sort === "rating" ? "Highest rated first. Click for lowest first"
+              : sort === "rating_asc" ? "Lowest rated first. Click to clear the sort"
               : "Sort by rating (highest first)"}
             onClick={toggleRatingSort}
           >
-            Rating{sort === "rating" ? " ↓" : sort === "rating_asc" ? " ↑" : ""}
+            Rating{sort === "rating" ? <SortMark dir="down" /> : sort === "rating_asc" ? <SortMark dir="up" /> : null}
           </button>
           <span>Status</span>
           <span />
@@ -791,7 +761,7 @@ export default function Tracks() {
                         player.play(meta);
                       }}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
+                      <Icon name="play" size={14} />
                     </button>
                     {showArt && (
                       <span className="row-cover">
@@ -799,20 +769,20 @@ export default function Tracks() {
                       </span>
                     )}
                     <div style={{ minWidth: 0 }}>
-                      <div className="track-main" style={{ fontSize: 13, color: "var(--text)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <div className="track-main">
                         {title}
                       </div>
                       {subtitle && (
-                        <div className="track-sub" style={{ fontSize: 11, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 3 }}>
+                        <div className="track-sub">
                           {subtitle}
                         </div>
                       )}
                       {/* The folder only earns a line when there's no artist/album
                           to show instead (untagged files). */}
                       {folder && !subtitle && (
-                        <div className="track-folder" style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
+                        <div className="track-folder">
                           <FolderIcon />
-                          <span style={{ fontFamily: "var(--mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {folder}
                           </span>
                         </div>
@@ -820,15 +790,15 @@ export default function Tracks() {
                     </div>
                   </div>
                   <div className="col-bpm" style={{ textAlign: "right" }}>
-                    <span style={{ fontFamily: "var(--mono)", fontSize: 16, fontWeight: 600, color: t.bpm ? "var(--text)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
-                      {t.bpm ? t.bpm.toFixed(1) : "—"}
+                    <span className="bpm-figure" title={flagged ? "This BPM needs a check" : undefined}>
+                      {t.bpm ? t.bpm.toFixed(1) : "–"}
                     </span>
                   </div>
                   <div className="col-conf">
                     <ConfBar value={t.bpm_confidence} />
                   </div>
                   {/* Same order as the header: Plays, then Rating. */}
-                  <div className="col-plays" style={{ textAlign: "right", fontFamily: "var(--mono)", fontSize: 13, color: t.play_count ? "var(--text)" : "var(--muted)", fontVariantNumeric: "tabular-nums" }}>
+                  <div className="col-plays" style={{ textAlign: "right", fontSize: "var(--fs-sm)", color: t.play_count ? "var(--text)" : "var(--muted)" }}>
                     {t.play_count ? t.play_count : "–"}
                   </div>
                   <div
@@ -857,7 +827,7 @@ export default function Tracks() {
                         player.playNext(meta);
                       }}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 13,12 5,20" /><rect x="14" y="4" width="2.5" height="16" rx="1" /></svg>
+                      <Icon name="next" size={14} />
                     </button>
                     <AddToPlaylistMenu path={t.file_path} className="row-play row-extra-btn" title="Add to playlist" />
                     {hasOwnLibrary && (
@@ -871,7 +841,7 @@ export default function Tracks() {
                           void toggleInLibrary(t.file_path, !!t.in_library);
                         }}
                       >
-                        {t.in_library ? "−" : "+"}
+                        <Icon name={t.in_library ? "close" : "plus"} size={14} />
                       </button>
                     )}
                   </div>
@@ -885,30 +855,11 @@ export default function Tracks() {
       {/* flexWrap: on phones the count + a many-page pagination can't share one
           line — without wrapping this row forced the whole page to scroll
           sideways (the only page-wide H-overflow in the mobile sweep). */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 14, fontSize: 12, color: "var(--muted)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 14, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         <span>
-          Showing <span style={{ color: "var(--text)", fontFamily: "var(--mono)" }}>{tracks.length}</span> of{" "}
-          <span style={{ fontFamily: "var(--mono)" }}>{data?.total ?? 0}</span> total
+          Showing {tracks.length} of {(data?.total ?? 0).toLocaleString()}
         </span>
-        {pages > 1 && (
-          <div className="pagination" style={{ marginTop: 0 }}>
-            {page > 1 && <button type="button" onClick={() => setPage(page - 1)}>← Prev</button>}
-            {pageNums.map((p, i) =>
-              p === "…" ? (
-                <span key={`e${i}`}>…</span>
-              ) : p === page ? (
-                <span key={p} className="current" aria-current="page">
-                  {p}
-                </span>
-              ) : (
-                <button type="button" key={p} onClick={() => setPage(p)} aria-label={`Page ${p}`}>
-                  {p}
-                </button>
-              ),
-            )}
-            {page < pages && <button type="button" onClick={() => setPage(page + 1)}>Next →</button>}
-          </div>
-        )}
+        <Pagination page={page} pages={data?.pages ?? 1} onPage={setPage} />
       </div>
     </>
   );

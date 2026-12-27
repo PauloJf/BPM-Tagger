@@ -10,13 +10,14 @@ import { usePlaybackSurface } from "../hooks/usePlaybackSurface";
 import { useTitle } from "../hooks/useTitle";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { ArtistLinks } from "../components/ArtistLinks";
-import { ctlButtonStyle, GlowLayer, LyricsDrawer, QueueCard, TransportButtons, WaveformStrip } from "../components/PlayerShell";
+import { GlowLayer, LyricsDrawer, QueueCard, TransportButtons, WaveformStrip } from "../components/PlayerShell";
 import { BpmDisplay } from "../components/BpmDisplay";
 import PlayerCover from "../components/PlayerCover";
 import QueueList from "../components/QueueList";
 import PageHeader from "../components/PageHeader";
 import type { ModeSwitchSlot } from "../components/ModeSwitch";
 import { RatingStars, DislikeButton } from "../components/RatingStars";
+import { Icon, Segmented } from "../ui";
 
 const SOURCE_KEY = "bpm.listen.source";   // "library" | "mine" | "pl:<id>"
 
@@ -30,19 +31,10 @@ const SOURCE_KEY = "bpm.listen.source";   // "library" | "mine" | "pl:<id>"
  * its first way to play music without a tempo lock — gated by the admin's
  * player_listen_mode setting (see App.tsx's PlayerLayout).
  *
- * Desktop (≥900px) uses Run's two-column shell (.run-desktop-body): the player
- * owns the left column — a height-aware cover with the title centered in the
- * leftover space, transport and mode row at the bottom — and the queue lives
- * permanently in a full-height panel on the right, ending level with the
- * transport. The source picker rides in the queue panel (as on mobile's Queue
- * tab), so switching sources never covers the artwork; pre-playback it shows
- * inline with the empty state instead.
- *
- * Mobile (<900px) reuses Run's one-screen machinery (.run-mobile-fill): the
- * cover absorbs the leftover height, the transport pins low, and a bottom
- * Playing/Queue switcher — bottom rather than Run's top tabs, both for thumb
- * reach and so the two players read differently at a glance — swaps the cover
- * for the queue (where the source picker lives mid-playback, as on Run).
+ * Same shell as Run: on desktop the player on the left and the queue in a full
+ * height column on the right, on a phone one screen that never scrolls, with a
+ * Playing / Queue switch. The source picker rides in the queue, so switching
+ * never covers the artwork; before anything plays it stands on its own.
  */
 export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}) {
   useTitle("Listen");
@@ -126,7 +118,7 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
         `/api/listen/queue?playlist=${src}${shuffle ? "&order=weighted" : ""}`);
       if (!resp.tracks.length) {
         setStartErr(selectedPlaylist
-          ? `No playable tracks in “${selectedPlaylist.name}” — none of its entries matched a local file.`
+          ? `No playable tracks in “${selectedPlaylist.name}”. None of its entries matched a file in your library.`
           : library
           ? "No playable tracks in your library yet."
           : "No playable tracks in your playlists yet.");
@@ -175,297 +167,215 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
     if (next) player.next();
   }
 
-  const ctlBtn = ctlButtonStyle(52);
-  const smallCtl = (active: boolean): React.CSSProperties => ({
-    ...ctlBtn, width: 40, height: 40,
-    color: active ? "var(--accent-2)" : "var(--muted)",
-    borderColor: active ? "var(--accent-border)" : "var(--border)",
-    background: active ? "var(--accent-soft)" : "var(--surface)",
-  });
-
-  // Ambient glow tinted from the cover, exactly as on Run.
   const glowLayer = <GlowLayer glow={glow} />;
 
   // One status note at a time, highest priority first (matches Run's ordering).
-  const statusNote: { color: string; body: React.ReactNode } | null =
+  const statusNote: { tone: "warn" | "err"; body: React.ReactNode } | null =
     !player.online
-      ? { color: "var(--warn-fg)", body: <><span className="conn-dot conn-dot--off" /> Offline — waiting for connection…</> }
+      ? { tone: "warn", body: <><span className="conn-dot conn-dot--off" /> Offline, waiting for a connection…</> }
       : player.error
-      ? { color: "var(--err-fg)", body: player.error }
+      ? { tone: "err", body: player.error }
       : player.buffering
-      ? { color: "var(--warn-fg)", body: <>Buffering{player.bufferedPct > 0 ? ` · ${player.bufferedPct}%` : "…"}</> }
+      ? { tone: "warn", body: <><Icon name="spinner" size={13} className="spin" />Buffering{player.bufferedPct > 0 ? `, ${player.bufferedPct}%` : "…"}</> }
       : startErr
-      ? { color: "var(--err-fg)", body: startErr }
+      ? { tone: "err", body: startErr }
       : null;
+  const statusPill = statusNote && <div className="status-note" role="status" data-tone={statusNote.tone}>{statusNote.body}</div>;
 
   // Source picker + Play/Shuffle. "Whole library" for full-access sessions only
   // (admin + the shared Guest); "All my music" pools a scoped player's
-  // playlists once it has two or more — the same access rules as Run's picker.
+  // playlists once it has two or more: the same access rules as Run's picker.
   const hasSources = fullAccess || playlists.length > 0;
   const sourcePicker = hasSources && (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-      <select
-        value={source}
-        onChange={(e) => setSource(e.target.value)}
-        aria-label="Source to play"
-        style={{ fontSize: 13, padding: "7px 10px", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", maxWidth: 240 }}
-      >
-        {fullAccess && <option value="library">Whole library</option>}
-        {!fullAccess && playlists.length > 1 && <option value="mine">All my music</option>}
-        {playlists.map((p) => (
-          <option key={p.id} value={`pl:${p.id}`}>{p.name} ({p.total})</option>
-        ))}
-      </select>
-      <button className="btn btn-primary" style={{ minHeight: 36 }} disabled={starting || !source} onClick={() => startPlayback(false)}>
-        {starting ? "Loading…" : "Play"}
-      </button>
-      <button
-        className="btn btn-ghost" style={{ minHeight: 36 }} disabled={starting || !source}
-        onClick={() => startPlayback(true)}
-        title="Play this source in random order"
-      >
-        Shuffle
-      </button>
+    <div className="run-source run-source--play">
+      <label>
+        <span>Songs from</span>
+        <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source to play">
+          {fullAccess && <option value="library">Whole library</option>}
+          {!fullAccess && playlists.length > 1 && <option value="mine">All my music</option>}
+          {playlists.map((p) => (
+            <option key={p.id} value={`pl:${p.id}`}>{p.name} ({p.total})</option>
+          ))}
+        </select>
+      </label>
+      <div className="run-source-actions">
+        <button type="button" className="btn btn-primary" disabled={starting || !source} onClick={() => startPlayback(false)}>
+          <Icon name="play" size={15} /><span>{starting ? "Loading…" : "Play"}</span>
+        </button>
+        <button type="button" className="btn btn-ghost" disabled={starting || !source}
+                onClick={() => startPlayback(true)} title="Play this source in random order">
+          <Icon name="shuffle" size={15} /><span>Shuffle</span>
+        </button>
+      </div>
     </div>
   );
 
+  // A lock left on from Run keeps stretching songs here, so say so.
   const tempoLockChip = tempoLock && (
-    <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
-      {playerMode && listenMode === "only" ? (
-        <span style={{ fontSize: 12, color: "var(--warn-fg)" }}>
-          ⚠ Tempo locked to {tempoLock.target} BPM — tracks play stretched
-        </span>
-      ) : (
-        <Link to="/run" style={{ fontSize: 12, color: "var(--warn-fg)", textDecoration: "none" }} title="Open Run mode">
-          ⚠ Tempo locked to {tempoLock.target} BPM — open Run to manage the lock
-        </Link>
-      )}
-    </div>
+    playerMode && listenMode === "only" ? (
+      <span className="lock-note"><Icon name="lock" size={13} />Tempo locked to {tempoLock.target} BPM</span>
+    ) : (
+      <Link to="/run" className="lock-note" title="Songs are being stretched to this pace. Free the tempo on Run.">
+        <Icon name="lock" size={13} />Tempo locked to {tempoLock.target} BPM
+      </Link>
+    )
   );
 
   const titleBlock = current && (
-    <div style={{ textAlign: "center" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, minWidth: 0 }}>
-        {playerMode || isPreview ? (
-          <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-0.015em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{current.title}</span>
-        ) : (
-          <Link
-            to={`/track?path=${encodeURIComponent(current.path)}`}
-            title="Open the track page"
-            style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-0.015em", color: "inherit", textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-          >
-            {current.title}
-          </Link>
-        )}
-        {bpm != null && (
-          <span style={{ flexShrink: 0 }} title={`${Math.round(bpm)} BPM — the dot pulses on the beat`}>
-            <BpmDisplay bpm={bpm} sizePx={15} dotPx={8} pulsing={playing && !tempoLock} beatMs={Math.round(60000 / bpm)} />
-          </span>
-        )}
-      </div>
+    <div className="now-title">
+      {playerMode || isPreview ? (
+        <span className="now-song">{current.title}</span>
+      ) : (
+        <Link className="now-song" to={`/track?path=${encodeURIComponent(current.path)}`} title="Open the track page">
+          {current.title}
+        </Link>
+      )}
       {current.artist && (
-        playerMode || isPreview ? (
-          <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{current.artist}</div>
-        ) : (
-          <div style={{ marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            <ArtistLinks
-              artist={current.artist}
-              style={{ fontSize: 13, color: "var(--muted)" }}
-              linkStyle={{ color: "inherit", textDecoration: "none" }}
-              title={`View ${current.artist}`}
-            />
-          </div>
+        playerMode || isPreview ? <span className="now-artist">{current.artist}</span> : (
+          <span className="now-artist">
+            <ArtistLinks artist={current.artist} linkStyle={{ color: "inherit", textDecoration: "none" }} title={`View ${current.artist}`} />
+          </span>
         )
       )}
+      {(bpm != null || tempoLockChip) && (
+        <span className="now-tempo">
+          {bpm != null && (
+            <span title={`${Math.round(bpm)} BPM. The dot follows the beat.`}>
+              <BpmDisplay bpm={bpm} sizePx={20} dotPx={8} pulsing={playing && !tempoLock} beatMs={Math.round(60000 / bpm)} />
+            </span>
+          )}
+          {tempoLockChip}
+        </span>
+      )}
       {isPreview && (
-        <div data-testid="preview-note" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-          <span style={{ fontFamily: "var(--mono)", fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--accent-2)", border: "1px solid var(--accent-border)", borderRadius: 999, padding: "2px 8px" }}>
-            Preview
-          </span>
+        <span data-testid="preview-note" className="now-tempo">
+          <span className="chip chip--accent">Preview</span>
           {queueTrack && player.previewing && (
-            <button
-              className="btn btn-bare btn-sm"
-              onClick={player.endPreview}
-              title="Stop the preview and go back to the queue"
-              style={{ fontSize: 12, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-            >
+            <button type="button" className="btn btn-bare btn-sm" onClick={player.endPreview} title="Stop the preview and go back to the queue">
               Back to {queueTrack.title}
             </button>
           )}
-        </div>
+        </span>
       )}
-      {tempoLockChip}
     </div>
   );
 
-  // Waveform seek + times + main buttons. Rendered in both mobile views (pause/
-  // skip stays reachable while browsing the queue), pinned above the bottom tabs.
+  // Rendered in both phone views, so pause and skip stay reachable in the queue.
   const transportBlock = current && (
-    <div style={{ marginTop: mobile ? 8 : 14 }}>
-      <div style={{ position: "relative", height: 0 }}>
-        {statusNote && (
-          <div style={{ position: "absolute", bottom: 6, left: 0, right: 0, display: "flex", justifyContent: "center", zIndex: 5, pointerEvents: "none" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: statusNote.color, padding: "5px 12px", borderRadius: 12, background: "var(--surface)", border: "1px solid var(--border)" }}>
-              {statusNote.body}
-            </span>
-          </div>
-        )}
-      </div>
+    <div className="run-transport">
+      <div className="status-float">{statusPill}</div>
       <WaveformStrip canvasRef={canvasRef} time={time} dur={dur} />
-      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 18, marginTop: 10 }}>
-        {!isGuest && !isPreview && (
-          <RatingStars value={currentRating} onChange={setRating} compact label={current?.title} />
-        )}
+      <div className="transport">
+        <div className="transport-side">
+          {!isGuest && !isPreview && (
+            <DislikeButton on={currentDisliked} onToggle={toggleDislike} size={20} />
+          )}
+        </div>
         <TransportButtons
           playing={playing} onPrev={player.prev} onToggle={player.toggle} onNext={player.next}
-          sideSize={52} playSize={mobile ? 64 : 72} iconSize={26}
+          sideSize={54} playSize={mobile ? 68 : 72} iconSize={28}
         />
-        {!isGuest && !isPreview && <DislikeButton on={currentDisliked} onToggle={toggleDislike} size={16} />}
+        <div className="transport-side">
+          {!isGuest && !isPreview && (
+            <RatingStars value={currentRating} onChange={setRating} compact label={current?.title} size={18} />
+          )}
+        </div>
       </div>
     </div>
   );
 
-  // Shuffle / repeat / radio / lyrics (+ volume on desktop — phones have
-  // hardware volume and the mobile column can't spare the row).
+  // Shuffle / repeat / radio / lyrics, plus volume on desktop (phones have
+  // hardware volume and the one-screen column can't spare the row).
   const modeRow = current && (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12, marginTop: mobile ? 10 : 14, flexWrap: "wrap" }}>
-      <button
-        style={smallCtl(player.shuffle)}
-        onClick={player.toggleShuffle}
-        aria-pressed={player.shuffle}
-        aria-label="Shuffle"
-        title={player.shuffle ? "Shuffle: on" : "Shuffle: off"}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-        </svg>
+    <div className="play-modes">
+      <button type="button" className={"icon-btn" + (player.shuffle ? " active" : "")} onClick={player.toggleShuffle}
+              aria-pressed={player.shuffle} aria-label="Shuffle" title={player.shuffle ? "Shuffle is on" : "Shuffle"}>
+        <Icon name="shuffle" />
+      </button>
+      <button type="button" className={"icon-btn" + (player.repeat !== "off" ? " active" : "")} onClick={player.cycleRepeat}
+              aria-label={`Repeat: ${player.repeat}`} title={player.repeat === "one" ? "Repeating this song" : player.repeat === "all" ? "Repeating the queue" : "Repeat"}>
+        <Icon name="repeat" />
+        {player.repeat === "one" && <span className="icon-btn-count">1</span>}
       </button>
       <button
-        style={smallCtl(player.repeat !== "off")}
-        onClick={player.cycleRepeat}
-        aria-label={`Repeat: ${player.repeat}`}
-        title={`Repeat: ${player.repeat}`}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 1l4 4-4 4" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><path d="M7 23l-4-4 4-4" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
-        </svg>
-        {player.repeat === "one" && <span style={{ fontFamily: "var(--mono)", fontSize: 9, marginLeft: 1 }}>1</span>}
-      </button>
-      <button
-        data-testid="radio-toggle"
-        style={{ ...smallCtl(radio), width: "auto", padding: "0 14px", gap: 6, opacity: !radioReady && !radio ? 0.55 : 1 }}
-        onClick={() => setRadio(!radio)}
-        aria-pressed={radio}
-        aria-label={radioMode === "similar" ? "Radio — keep playing similar tracks" : "Radio — keep playing from this source"}
+        type="button" data-testid="radio-toggle"
+        className={"icon-btn icon-btn--text" + (radio ? " active" : "")} data-inert={(!radioReady && !radio) || undefined}
+        onClick={() => setRadio(!radio)} aria-pressed={radio}
+        aria-label={radioMode === "similar" ? "Radio: keep playing similar tracks" : "Radio: keep playing from this source"}
         title={radioMode === "similar"
-          ? (radio ? "Radio on — the queue refills with similar tracks from your library" : "Radio — keep the queue refilling with similar tracks from your library")
+          ? "Radio adds similar tracks from your library when the queue runs low"
           : listenSource == null
-            ? "Radio — start a source from the picker first, then this keeps it playing past the end"
-            : radio ? "Radio on — the queue refills from this source as it runs out" : "Radio — keep the queue refilling from this source"}
+            ? "Start a source from the picker first, then radio keeps it going"
+            : "Radio adds more from this source when the queue runs low"}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="2" />
-          <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14" />
-        </svg>
-        <span style={{ fontSize: 12, fontWeight: 600 }}>Radio</span>
+        <Icon name="radio" />Radio
       </button>
-      {/* Lyrics sits before the Source | Similar pill: on a phone the pill wraps to
+      {/* Lyrics sits before the Source | Similar switch: on a phone the switch wraps to
           its own row, and the button should stay up with the rest of the controls. */}
       {!playerMode && !isPreview && (
-        <button
-          style={smallCtl(lyricsOpen)}
-          onClick={() => setLyricsOpen((o) => !o)}
-          aria-label="Show lyrics"
-          aria-expanded={lyricsOpen}
-          title="Lyrics"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
-          </svg>
+        <button type="button" className={"icon-btn" + (lyricsOpen ? " active" : "")} onClick={() => setLyricsOpen((o) => !o)}
+                aria-label="Show lyrics" aria-expanded={lyricsOpen} title="Lyrics">
+          <Icon name="lyrics" />
         </button>
       )}
       {radio && (
-        <span data-testid="radio-mode" role="radiogroup" aria-label="Radio refills from"
-              style={{ display: "inline-flex", border: "1px solid var(--accent-border)", borderRadius: 999, overflow: "hidden" }}>
-          {([["source", "Source", "Refill from the playlist or source you started"],
-             ["similar", "Similar", "Refill with tracks like the one playing: same artist first, then a similar tempo — from your library, any queue"]] as const)
-            .map(([mode, label, hint]) => (
-              <button key={mode} role="radio" aria-checked={radioMode === mode} title={hint}
-                      onClick={() => setRadioMode(mode)}
-                      style={{ border: 0, padding: "4px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer",
-                               background: radioMode === mode ? "var(--accent-soft)" : "transparent",
-                               color: radioMode === mode ? "var(--accent-2)" : "var(--muted)" }}>
-                {label}
-              </button>
-            ))}
-        </span>
+        <Segmented
+          label="Radio refills from" kind="radio" testId="radio-mode" value={radioMode} onChange={setRadioMode}
+          options={[
+            { value: "source", label: "Source", hint: "Add more from the playlist or source you started" },
+            { value: "similar", label: "Similar", hint: "Add songs like the one playing: same artist first, then a similar tempo" },
+          ]}
+        />
       )}
       {!mobile && (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }} title={`Volume ${Math.round(player.volume * 100)}%`}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style={{ color: "var(--muted)", flexShrink: 0 }}>
-            <path d="M3 9v6h4l5 5V4L7 9H3z" />{player.volume > 0.05 && <path d="M16 8a5 5 0 0 1 0 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
-          </svg>
+        <span className="volume" title={`Volume ${Math.round(player.volume * 100)}%`}>
+          <Icon name={player.volume > 0.02 ? "volume" : "mute"} size={16} />
           <input type="range" min={0} max={1} step={0.01} value={player.volume}
-                 onChange={(e) => player.setVolume(+e.target.value)} aria-label="Volume" style={{ width: 90 }} />
+                 onChange={(e) => player.setVolume(+e.target.value)} aria-label="Volume" />
         </span>
       )}
     </div>
   );
 
   const emptyState = !current && (
-    <div style={{ textAlign: "center", padding: "24px 0 10px", color: "var(--muted)" }}>
-      <div style={{ fontSize: 40, marginBottom: 10 }} aria-hidden>♪</div>
-      {hasSources ? (
-        <p style={{ fontSize: 13, margin: 0 }}>Pick a source above and hit Play.</p>
-      ) : playlistsQ.isLoading ? (
-        <p style={{ fontSize: 13, margin: 0 }}>Loading playlists…</p>
-      ) : (
-        <p style={{ fontSize: 13, margin: 0 }}>No playlists have been shared with this account yet.</p>
-      )}
-      {!playerMode && (
-        <p style={{ fontSize: 12, margin: "8px 0 0" }}>
-          You can also start playback from any album, artist, playlist or track page — it shows up here.
-        </p>
-      )}
-      {statusNote && (
-        <div style={{ marginTop: 12, fontSize: 12, color: statusNote.color }}>{statusNote.body}</div>
-      )}
+    <div className="listen-empty">
+      <p>
+        {hasSources ? "Songs play at their own speed here, in order or shuffled."
+          : playlistsQ.isLoading ? "Loading playlists…"
+          : "No playlists have been shared with this account yet."}
+      </p>
+      {!playerMode && <p>Anything you play from an album, artist, playlist or track page shows up here too.</p>}
+      {statusPill}
     </div>
   );
 
-  // The queue card. Both hosts feed it a bounded box and the list scrolls
-  // internally: "fill" (mobile Queue tab) shrinks to the fixed column's
-  // leftover height; "column" (desktop) absolutely fills the side column —
-  // like Run's, so the queue never drives the row height and its bottom always
-  // lines up with the transport. The source picker lives in the panel in both,
-  // reachable mid-playback without covering the artwork.
+  // The queue card. "column" (desktop) fills the side column and "fill" (phone)
+  // takes what the fixed column has left; the list scrolls inside either way. The
+  // source picker lives in it, so switching never covers the artwork.
   const queuePanel = (variant: "fill" | "column") => (
     <QueueCard
       column={variant === "column"}
-      bottomGap={10}
+      bottomGap={12}
       header={
-        <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
-          <span style={{ fontWeight: 600, fontSize: 13 }}>Queue · {player.orderedQueue.length}</span>
+        <div className="queue-head">
+          <h2>Queue <span className="count">{player.orderedQueue.length}</span></h2>
+          <span className="queue-head-actions">
+            <button type="button" className="btn btn-bare btn-sm" onClick={player.stop} title="Stop and clear the queue">Clear</button>
+          </span>
           {radio && radioReady && (
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>
-              {tempoLock ? "radio tops up with tracks that fit the pace"
-                : radioMode === "similar" ? "radio adds similar tracks" : "radio keeps this topped up"}
+            <span className="queue-head-note">
+              {tempoLock ? "Radio adds songs that fit the pace"
+                : radioMode === "similar" ? "Radio adds similar songs" : "Radio keeps this going"}
             </span>
           )}
-          <button className="btn btn-bare btn-sm" style={{ marginLeft: "auto" }} onClick={player.stop} title="Stop and clear the queue">Clear</button>
         </div>
       }
       between={(sourcePicker || offline.tracks > 0) && (
         <>
-          {sourcePicker && (
-            <div data-testid="queue-source" style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-              {sourcePicker}
-            </div>
-          )}
+          {sourcePicker && <div data-testid="queue-source" className="queue-between">{sourcePicker}</div>}
           {offline.tracks > 0 && (
-            <div data-testid="offline-note" style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0, fontSize: 11, color: "var(--muted)" }}>
-              {offline.tracks} track{offline.tracks === 1 ? "" : "s"} saved offline · {fmtBytes(offline.bytes)}
+            <div data-testid="offline-note" className="queue-between queue-between--note">
+              {offline.tracks} {offline.tracks === 1 ? "song" : "songs"} saved on this device, {fmtBytes(offline.bytes)}
             </div>
           )}
         </>
@@ -480,37 +390,17 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
   );
 
   if (!mobile) {
-    // Desktop cover: height-aware, like Run's — the viewport height minus the
-    // column's fixed chrome (page header + title + transport + mode row), so it
-    // grows into tall screens instead of idling at 300px and shrinks on short
-    // ones instead of pushing the transport under the fold. Width is separately
-    // capped to the column by PlayerCover (min(coverSize, 100%)). Listen's
-    // column has far less chrome than Run's cockpit (no target block/presets),
-    // hence the smaller subtraction and the higher cap.
-    const desktopCoverSize = "clamp(160px, calc(100dvh - 470px - var(--run-topbar, 0px)), 460px)";
     return (
       <div className="run-desktop">
         {glowLayer}
-        <PageHeader
-          title="Listen"
-          subtitle="Regular player — your music at native tempo, no cadence lock."
-          tabs={modeSwitch?.(false)}
-        />
-        {!current && (
-          // Pre-playback there's no queue worth a column — keep the picker and
-          // empty state as a compact centered block until something starts.
-          <div style={{ maxWidth: 640, margin: "0 auto" }}>
-            <div style={{ marginBottom: 18 }}>{sourcePicker}</div>
-            {emptyState}
-          </div>
-        )}
-        {current && (
+        <PageHeader title="Listen" tabs={modeSwitch?.(false)} />
+        {!current ? (
+          <div className="listen-start">{sourcePicker}{emptyState}</div>
+        ) : (
           <div className="run-desktop-body">
             <div className="run-player-col">
               <div className="listen-cockpit">
-                <div style={{ marginBottom: 18 }}>
-                  <PlayerCover path={queueTrack?.path ?? current.path} coverSize={desktopCoverSize} />
-                </div>
+                <div className="now-cover"><PlayerCover path={queueTrack?.path ?? current.path} coverSize="100%" /></div>
                 {titleBlock}
               </div>
               {transportBlock}
@@ -524,50 +414,32 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
     );
   }
 
-  // Mobile: one screen, no page scroll — Run's fill machinery with a bottom
-  // Playing/Queue switcher. Tabs only exist once something is loaded; before
-  // that the body is just the picker + empty state.
-  const tabs = current && (
-    <div data-testid="listen-tabs" className="segmented" style={{ display: "flex", marginTop: 10, width: "100%", flexShrink: 0 }}>
-      {(["playing", "queue"] as const).map((v) => (
-        <button
-          key={v}
-          className={"segmented-btn " + (view === v ? "active" : "")}
-          style={{ flex: 1, minHeight: 34 }}
-          onClick={() => setView(v)}
-          aria-pressed={view === v}
-        >
-          {v === "playing" ? "Playing" : `Queue · ${player.orderedQueue.length}`}
-        </button>
-      ))}
-    </div>
-  );
-
+  // Phones: one screen, no page scroll, like Run.
   return (
     <div className={"run-mobile-fill listen-fill" + (view === "queue" && current ? " run-queue-open" : "")}>
       {glowLayer}
       <h1 className="sr-only">Listen</h1>
       <div className="run-mobile-body">
         {modeSwitch?.(true)}
-        {!current && (
-          <>
-            {sourcePicker}
-            {emptyState}
-          </>
-        )}
+        {!current && <>{sourcePicker}{emptyState}</>}
         {current && view === "playing" && (
           <>
             <div className="run-cover-slot" data-testid="cover-slot">
               <PlayerCover path={queueTrack?.path ?? current.path} fillHeight />
             </div>
-            <div style={{ marginTop: 10 }}>{titleBlock}</div>
+            {titleBlock}
             {modeRow}
           </>
         )}
         {current && view === "queue" && queuePanel("fill")}
+        {current && (
+          <Segmented
+            label="Show" fill testId="listen-tabs" value={view} onChange={setView}
+            options={[{ value: "playing", label: "Playing" }, { value: "queue", label: `Queue (${player.orderedQueue.length})` }]}
+          />
+        )}
       </div>
       {transportBlock}
-      {tabs}
       {lyricsDrawer}
     </div>
   );

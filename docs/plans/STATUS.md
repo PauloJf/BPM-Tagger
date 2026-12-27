@@ -2,7 +2,7 @@
 
 One page tracking every plan in `docs/plans/`: what shipped, what's open, and loose
 follow-ups that never got their own plan doc. **Update this file whenever a plan phase
-ships or a new plan lands.** Last updated: 2026-11-04 (Music Grabber link, members, sidebar and Settings regrouping).
+ships or a new plan lands.** Last updated: 2026-12-27 (design system).
 
 ## Overview
 
@@ -21,6 +21,7 @@ ships or a new plan lands.** Last updated: 2026-11-04 (Music Grabber link, membe
 | Music Grabber link (request missing tracks) | Music Grabber's `docs/plans/integration-and-suggestions.md`, step 4 | ✅ Released in v2.20.0 |
 | Members + whole-library players | — | ✅ Released in v2.20.0 |
 | UI revamp — information architecture + Home | [ui-revamp.md](ui-revamp.md) | 🔶 Steps 1–4, plus a Library tempo strip and the Artists and Albums views, built on `feature/ui-revamp-nav` (PR #22, beta `v2.22.0-beta.N`); step 5 (Settings grouping) superseded by the Settings tabs released in v2.20.0 |
+| Design system and redesign (petrol and hi-vis, tempo ruler, strobe, shared primitives) | [DESIGN-SYSTEM.md](../../DESIGN-SYSTEM.md) | ✅ Built (2026-12-27), unreleased. Open: `TrackDetail` and Settings still carry many inline layout styles; move them into classes as those pages change |
 | One Player for Run and Listen (UI revamp step 6) | [run-listen-merge.md](run-listen-merge.md) | ✅ Built (2026-10-28) on `feature/ui-revamp-nav` (PR #22), unreleased: shared shell, Run | Listen switch, Listen → Run dialog, radio and offline loose ends; README screenshots still to re-shoot |
 | ListenBrainz scrobbling + history export | — | ✅ Built on `feature/ui-revamp-nav` (PR #22), unreleased |
 | Song pool, user libraries, duplicates, standalone mode, per-account connections and preferences; accounts/2FA later | [users-and-libraries.md](users-and-libraries.md) | 🔶 Proposal rev. 2 (2026-12-09): folders feed one pool, per-account libraries, logical + physical dedup. Steps 1 (explicit standalone mode), 2 (identity groundwork), 3 (multiple folders), 4 (logical dedup with fingerprints), 5 (per-account libraries), 6 (member playlists), 7 (Duplicates workbench), 8 (per-account ListenBrainz and Navidrome links), 9 (Music Grabber requests per account), 10 (ingest API, BPM Tagger side) and 11 (per-account preferences) built on `feature/standalone-mode`, unreleased |
