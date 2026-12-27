@@ -103,3 +103,31 @@ def test_the_cookie_stamp_of_a_plaintext_password_is_keyed():
 def test_bad_settings_input_is_not_a_server_error(app, path, body, status):
     c, _ = _login(app, password="s3cret")
     assert c.post(path, json=body, headers=_csrf(c)).status_code == status
+
+
+def test_a_lockout_says_how_long_it_lasts(app):
+    for _ in range(20):
+        r = _login(app, password="wrong")[1]
+        if r.status_code == 429:
+            break
+    wait = r.get_json()["retry_after"]
+    assert r.status_code == 429
+    assert wait > 0
+    assert r.headers["Retry-After"] == str(wait)
+
+
+def test_admin_is_a_name_for_the_admin_until_someone_else_has_it(app):
+    st = app.extensions["state"]
+    assert _login(app, username="Admin", password="s3cret")[1].get_json()["role"] == "admin"
+    st.db.add_player("admin", generate_password_hash("theirs-now"))
+    assert _login(app, username="admin", password="s3cret")[1].status_code == 401
+    assert _login(app, username="admin", password="theirs-now")[1].get_json()["role"] == "player"
+    # Leaving it blank is always the admin.
+    assert _login(app, password="s3cret")[1].get_json()["role"] == "admin"
+
+
+def test_admin_stops_being_a_name_once_another_is_set(app):
+    app.extensions["state"].config["ui_username"] = "runner"
+    app.config["UI_USERNAME"] = "runner"
+    assert _login(app, username="admin", password="s3cret")[1].status_code == 401
+    assert _login(app, username="runner", password="s3cret")[1].status_code == 200

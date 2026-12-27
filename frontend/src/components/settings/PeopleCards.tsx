@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { QrCode } from "../../ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import PlayerUsers from "../PlayerUsers";
@@ -64,17 +65,19 @@ export function AdminSignInCard() {
         <form onSubmit={saveAdminUsername}>
           <div className="settings-fields" style={{ marginBottom: 18 }}>
             <div className="field-row">
-              {fieldLabel("Username", "Optional. Set one so a password manager has a user field to save. Signing in with a blank username keeps working either way, so this can't lock you out.")}
-              <input type="text" autoComplete="username" value={adminUser} placeholder="(none — password only)"
+              {fieldLabel("Username", "Until you set one, the admin signs in as admin or with the username left blank. Blank keeps working either way, so this can't lock you out.")}
+              <input type="text" autoComplete="username" value={adminUser} placeholder="admin"
                      onChange={(e) => setAdminUser(e.target.value)} style={{ maxWidth: 340, width: "100%" }} />
             </div>
-            {adminUserErr && <div style={{ color: "var(--err-fg)", fontSize: 12 }}>{adminUserErr}</div>}
+            {adminUserErr && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)" }}>{adminUserErr}</div>}
             <div>
               <SaveButton state={adminUserSaved} label={adminUser.trim() ? "Save username" : "Clear username"} />
             </div>
           </div>
         </form>
         <form onSubmit={changePassword}>
+          {/* Tells a password manager which saved login this new password belongs to. */}
+          <input type="text" name="username" autoComplete="username" value={adminUser} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
           <div className="settings-fields">
             <div className="field-row">
               {fieldLabel("Current password")}
@@ -88,9 +91,9 @@ export function AdminSignInCard() {
               {fieldLabel("Confirm new password")}
               <input type="password" required autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} style={{ maxWidth: 340, width: "100%" }} />
             </div>
-            {pwErr && <div style={{ color: "var(--err-fg)", fontSize: 12 }}>{pwErr}</div>}
+            {pwErr && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)" }}>{pwErr}</div>}
             <div>
-              <SaveButton state={pwSaved} label="Update Password" />
+              <SaveButton state={pwSaved} label="Update password" />
             </div>
           </div>
         </form>
@@ -108,6 +111,13 @@ export function TwoFactorCard() {
   const [totpBusy, setTotpBusy] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [totpDisablePw, setTotpDisablePw] = useState("");
+  const [keyCopied, setKeyCopied] = useState(false);
+
+  async function copyKey(secret: string) {
+    // The clipboard needs https or localhost; on plain http the key is there to select.
+    try { await navigator.clipboard.writeText(secret); setKeyCopied(true); window.setTimeout(() => setKeyCopied(false), 2000); }
+    catch { /* nothing copied, so the button keeps its label */ }
+  }
 
   async function startTotpSetup() {
     setTotpErr("");
@@ -168,30 +178,30 @@ export function TwoFactorCard() {
             <div className="settings-card-header">
               <h2>Two-factor authentication</h2>
               <p>
-                Require a 6-digit code from an authenticator app (Google Authenticator, Authy, 1Password…)
+                Require a 6-digit code from an authenticator app (Bitwarden, 1Password, Google Authenticator and others)
                 on top of the admin password. Applies to the <strong>admin</strong> login only.
               </p>
             </div>
-            <div style={{ fontSize: 12, fontFamily: "var(--mono)", color: enabled ? "var(--ok-fg)" : "var(--muted)", marginBottom: 12 }}>
-              {enabled ? "● Two-factor is enabled" : "○ Two-factor is off"}
+            <div style={{ fontSize: "var(--fs-xs)", color: enabled ? "var(--ok-fg)" : "var(--muted)", marginBottom: 12 }}>
+              {enabled ? "Two-factor is on" : "Two-factor is off"}
               {enabled && remaining !== null && (
                 <span style={{ color: remaining <= 2 ? "var(--err-fg)" : "var(--muted)" }}>
-                  {"  ·  "}{remaining} recovery code{remaining === 1 ? "" : "s"} left
+                  {", "}{remaining} recovery code{remaining === 1 ? "" : "s"} left
                 </span>
               )}
             </div>
 
             {/* One-time recovery codes, shown once right after enabling. */}
             {recoveryCodes && (
-              <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 12, marginBottom: 12, background: "var(--surface)" }}>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Save your recovery codes</div>
-                <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 8px", lineHeight: 1.5 }}>
+              <div style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-control)", padding: 12, marginBottom: 12, background: "var(--surface)" }}>
+                <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, marginBottom: 6 }}>Save your recovery codes</div>
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "0 0 8px", lineHeight: 1.5 }}>
                   Each works once if you lose your authenticator. This is the <strong>only</strong> time they're shown.
                 </p>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontFamily: "var(--mono)", fontSize: 13 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontSize: "var(--fs-sm)" }}>
                   {recoveryCodes.map((c) => <span key={c}>{c}</span>)}
                 </div>
-                <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => setRecoveryCodes(null)}>
+                <button type="button" className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => setRecoveryCodes(null)}>
                   I've saved them
                 </button>
               </div>
@@ -199,33 +209,39 @@ export function TwoFactorCard() {
 
             {!enabled && !totpSetup && (
               <button type="button" className="btn btn-primary" disabled={totpBusy} onClick={startTotpSetup}>
-                {totpBusy ? "Starting…" : "Enable two-factor"}
+                {totpBusy ? "Starting…" : "Set up two-factor"}
               </button>
             )}
 
             {!enabled && totpSetup && (
               <form onSubmit={confirmTotp}>
-                <p style={{ fontSize: 13, margin: "0 0 8px", lineHeight: 1.5 }}>
-                  Scan this in your authenticator app, or enter the key by hand, then type the current code to confirm.
-                </p>
-                <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>Secret key</div>
-                <div style={{ fontFamily: "var(--mono)", fontSize: 15, letterSpacing: 1, wordBreak: "break-all", padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6, marginBottom: 4 }}>
-                  {totpSetup.secret}
+                <div className="enrol">
+                  <QrCode text={totpSetup.uri} label="Two-factor setup code to scan" />
+                  <div>
+                    <p>Scan this with your authenticator app, then type the code it shows.</p>
+                    <p className="field-row-hint">
+                      In Bitwarden, edit this site's login and scan the code or paste the key into the
+                      authenticator key field. It can then fill the code when you sign in.
+                    </p>
+                    <div className="enrol-key">
+                      <code>{totpSetup.secret}</code>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyKey(totpSetup.secret)}>{keyCopied ? "Copied" : "Copy key"}</button>
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: 11, color: "var(--muted)", wordBreak: "break-all", marginBottom: 12 }}>{totpSetup.uri}</div>
                 <div className="settings-fields">
                   <div className="field-row">
                     {fieldLabel("Code from app")}
                     <input type="text" inputMode="numeric" autoComplete="one-time-code" value={totpCode}
                            onChange={(e) => setTotpCode(e.target.value.replace(/[^0-9]/g, ""))}
-                           maxLength={6} placeholder="123456" style={{ maxWidth: 160, width: "100%", fontFamily: "var(--mono)" }} />
+                           maxLength={6} placeholder="123456" style={{ maxWidth: 160, width: "100%" }} />
                   </div>
-                  {totpErr && <div style={{ color: "var(--err-fg)", fontSize: 12 }}>{totpErr}</div>}
+                  {totpErr && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)" }}>{totpErr}</div>}
                   <div style={{ display: "flex", gap: 8 }}>
                     <button type="submit" className="btn btn-primary" disabled={totpBusy || totpCode.length !== 6}>
-                      {totpBusy ? "Verifying…" : "Confirm & enable"}
+                      {totpBusy ? "Verifying…" : "Turn on"}
                     </button>
-                    <button type="button" className="btn" disabled={totpBusy} onClick={() => { setTotpSetup(null); setTotpErr(""); }}>
+                    <button type="button" className="btn btn-ghost" disabled={totpBusy} onClick={() => { setTotpSetup(null); setTotpErr(""); }}>
                       Cancel
                     </button>
                   </div>
@@ -237,14 +253,14 @@ export function TwoFactorCard() {
               <form onSubmit={disableTotp} style={{ marginTop: 4 }}>
                 <div className="settings-fields">
                   <div className="field-row">
-                    {fieldLabel("Confirm password to disable")}
+                    {fieldLabel("Password, to turn it off")}
                     <input type="password" required autoComplete="current-password" value={totpDisablePw}
                            onChange={(e) => setTotpDisablePw(e.target.value)} style={{ maxWidth: 340, width: "100%" }} />
                   </div>
-                  {totpErr && <div style={{ color: "var(--err-fg)", fontSize: 12 }}>{totpErr}</div>}
+                  {totpErr && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)" }}>{totpErr}</div>}
                   <div>
-                    <button type="submit" className="btn" disabled={totpBusy}>
-                      {totpBusy ? "Disabling…" : "Disable two-factor"}
+                    <button type="submit" className="btn btn-ghost" disabled={totpBusy}>
+                      {totpBusy ? "Turning off…" : "Turn off two-factor"}
                     </button>
                   </div>
                 </div>
@@ -284,9 +300,9 @@ export function LoginProtectionCard() {
           return typeof v === "number" ? v : d;
         };
         const rows: [string, string][] = [
-          ["Per IP", `${n("ui_max_login_attempts", 5)} attempts / 60s → ${n("ui_lockout_seconds", 300)}s lockout`],
-          ["Per account", `${n("ui_account_max_login_attempts", 15)} attempts / 60s → ${n("ui_lockout_seconds", 300)}s lockout`],
-          ["Global", `${n("ui_global_max_login_attempts", 50)} attempts / 60s → ${n("ui_global_lockout_seconds", 60)}s cooldown`],
+          ["Per IP", `${n("ui_max_login_attempts", 5)} attempts a minute, then a ${n("ui_lockout_seconds", 300)}s lockout`],
+          ["Per account", `${n("ui_account_max_login_attempts", 15)} attempts a minute, then a ${n("ui_lockout_seconds", 300)}s lockout`],
+          ["Global", `${n("ui_global_max_login_attempts", 50)} attempts a minute, then a ${n("ui_global_lockout_seconds", 60)}s cooldown`],
         ];
         return (
           <div id="sec-login-protection" className="settings-card card">
@@ -294,7 +310,7 @@ export function LoginProtectionCard() {
               <h2>Login protection</h2>
               <p>
                 Failed logins are throttled at three levels to slow brute-force attacks. These are
-                security defaults — tune them with the <code>UI_*_LOGIN_ATTEMPTS</code> environment
+                security defaults. Tune them with the <code>UI_*_LOGIN_ATTEMPTS</code> environment
                 variables (see the README); they're shown here read-only.
               </p>
             </div>
@@ -302,19 +318,19 @@ export function LoginProtectionCard() {
               {rows.map(([label, val]) => (
                 <div key={label} className="field-row">
                   {fieldLabel(label)}
-                  <span style={{ fontFamily: "var(--mono)", fontSize: 13, color: "var(--muted)" }}>{val}</span>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{val}</span>
                 </div>
               ))}
               <div style={{ marginTop: 4 }}>
-                <button type="button" className="btn" disabled={resetBusy} onClick={resetLockouts}>
+                <button type="button" className="btn btn-ghost" disabled={resetBusy} onClick={resetLockouts}>
                   {resetBusy ? "Clearing…" : "Reset login lockouts"}
                 </button>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6, lineHeight: 1.5 }}>
-                  Clears active lockouts and attempt counters now — e.g. if someone tripped the limit and you're
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 6, lineHeight: 1.5 }}>
+                  Clears active lockouts and attempt counters now, for example if someone tripped the limit and you're
                   still signed in. Changes no threshold.
                 </div>
                 {resetMsg && (
-                  <div style={{ fontSize: 12, marginTop: 6, color: resetMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>
+                  <div style={{ fontSize: "var(--fs-xs)", marginTop: 6, color: resetMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>
                     {resetMsg.text}
                   </div>
                 )}
@@ -416,9 +432,9 @@ export function PeopleCard() {
               </p>
             </div>
             {runEnabled ? (
-              <div style={{ border: "1px solid var(--warn-fg)", borderRadius: 10, padding: 12, marginBottom: 16 }}>
-                <h3 style={{ fontSize: 14, margin: "0 0 4px" }}>Shared guest login <span className="badge" style={{ fontSize: 10, padding: "1px 7px", color: "var(--warn-fg)" }}>retiring</span></h3>
-                <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 12px", lineHeight: 1.5 }}>
+              <div style={{ border: "1px solid var(--warn-fg)", borderRadius: "var(--radius-control)", padding: 12, marginBottom: 16 }}>
+                <h3 style={{ fontSize: "var(--fs-md)", margin: "0 0 4px" }}>Shared guest login <span className="badge" style={{ fontSize: "var(--fs-2xs)", padding: "1px 7px", color: "var(--warn-fg)" }}>retiring</span></h3>
+                <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "0 0 12px", lineHeight: 1.5 }}>
                   One password with no name, shared by everyone who uses it: their ratings and runs all land
                   in one “guest” bucket. It will be removed in a future release. Convert it to a named player
                   with the whole library: people then sign in with that username and the <strong>same
@@ -426,9 +442,9 @@ export function PeopleCard() {
                 </p>
                 <form onSubmit={convertGuest} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <input type="text" value={convertName} onChange={(e) => setConvertName(e.target.value)}
-                    aria-label="Username for the converted guest" style={{ maxWidth: 200, fontSize: 13 }} />
+                    aria-label="Username for the converted guest" style={{ maxWidth: 200, fontSize: "var(--fs-sm)" }} />
                   <button type="submit" className="btn btn-primary btn-sm">Convert to a named player</button>
-                  {convertMsg && <span role="status" style={{ fontSize: 12, color: convertMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{convertMsg.text}</span>}
+                  {convertMsg && <span role="status" style={{ fontSize: "var(--fs-xs)", color: convertMsg.ok ? "var(--ok-fg)" : "var(--err-fg)" }}>{convertMsg.text}</span>}
                 </form>
                 <form onSubmit={setRunPassword} style={{ marginTop: 14, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
                   <div className="settings-fields">
@@ -440,7 +456,7 @@ export function PeopleCard() {
                       {fieldLabel("Confirm password")}
                       <input type="password" required autoComplete="new-password" value={runPw.confirm} onChange={(e) => setRunPw({ ...runPw, confirm: e.target.value })} style={{ maxWidth: 340, width: "100%" }} />
                     </div>
-                    {runPwErr && <div style={{ color: "var(--err-fg)", fontSize: 12 }}>{runPwErr}</div>}
+                    {runPwErr && <div style={{ color: "var(--err-fg)", fontSize: "var(--fs-xs)" }}>{runPwErr}</div>}
                     <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                       <SaveButton state={runPwSaved} label="Change guest password" ghost />
                       <button type="button" className="btn btn-sm btn-ghost" onClick={disableRunPassword}>
@@ -454,7 +470,7 @@ export function PeopleCard() {
             <form onSubmit={saveRunSession}>
               <div className="settings-fields">
                 <div className="field-row">
-                  {fieldLabel("Players stay signed in for", "days — the run kiosk rarely re-asks (sliding; each use extends it)")}
+                  {fieldLabel("Players stay signed in for", "Days without use before the player has to sign in again")}
                   <input
                     type="number" min={1} max={365} value={runSessionDays}
                     onChange={(e) => setRunSessionDays(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
@@ -471,9 +487,9 @@ export function PeopleCard() {
                 a Player user can override it on its own row below. The backend
                 gates /api/listen/queue on the same resolved value. */}
             <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 16 }}>
-              <h3 style={{ fontSize: 14, margin: "0 0 4px" }}>Music player (Listen)</h3>
-              <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 12px", lineHeight: 1.5 }}>
-                Give player logins a regular music player next to the tempo-locked Run page — their
+              <h3 style={{ fontSize: "var(--fs-md)", margin: "0 0 4px" }}>Music player (Listen)</h3>
+              <p style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", margin: "0 0 12px", lineHeight: 1.5 }}>
+                Give player logins a regular music player next to the tempo-locked Run page. Their
                 playlists, played at native speed. Your own login always has the Listen page. This is
                 the default for every player login; each Player user below can override it.
               </p>
@@ -488,16 +504,16 @@ export function PeopleCard() {
                       saveSection("/api/settings/listen-mode", { player_listen_mode: v }, setListenModeSaved);
                     }}
                     aria-label="Kiosk listen mode"
-                    style={{ fontSize: 13, padding: "6px 10px", borderRadius: 10, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", maxWidth: 340 }}
+                    style={{ fontSize: "var(--fs-sm)", padding: "6px 10px", borderRadius: "var(--radius-control)", background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", maxWidth: 340 }}
                   >
                     <option value="off">Run only (no music player)</option>
-                    <option value="on">Run + Listen — lands on Run</option>
-                    <option value="default">Run + Listen — lands on Listen</option>
+                    <option value="on">Run and Listen, opens on Run</option>
+                    <option value="default">Run and Listen, opens on Listen</option>
                     <option value="only">Listen only (pure jukebox, no Run)</option>
                   </select>
                 </div>
-                <div style={{ minHeight: 16, fontSize: 12, color: listenModeSaved === "err" ? "var(--err-fg)" : "var(--ok-fg)" }}>
-                  {listenModeSaved === "saving" ? "Saving…" : listenModeSaved === "ok" ? "Saved — applies on the kiosk's next page load." : listenModeSaved === "err" ? "Could not save." : ""}
+                <div style={{ minHeight: 16, fontSize: "var(--fs-xs)", color: listenModeSaved === "err" ? "var(--err-fg)" : "var(--ok-fg)" }}>
+                  {listenModeSaved === "saving" ? "Saving…" : listenModeSaved === "ok" ? "Saved. Applies on the kiosk's next page load." : listenModeSaved === "err" ? "Could not save." : ""}
                 </div>
               </div>
             </div>

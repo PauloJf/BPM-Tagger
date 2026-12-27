@@ -6,6 +6,7 @@ through the ``state()`` accessor. This is the only behavioural-risk change of
 the M0 refactor, so it is kept faithful to the original semantics.
 """
 
+import math
 import os
 from dataclasses import dataclass, field
 from threading import Lock
@@ -94,6 +95,12 @@ class AppState:
             self.global_attempts = []
             return True
         return False
+
+    def login_retry_after(self, ip: str, account: str, now: float) -> int:
+        """Whole seconds until ``login_locked`` stops refusing this attempt."""
+        until = max(self.global_lockout_until, self.login_lockout_until.get(ip, 0.0),
+                    self.account_lockout_until.get(account, 0.0))
+        return max(1, math.ceil(until - now))
 
     def _recent(self, times, now: float) -> list:
         return [t for t in times if now - t < self.attempt_window]

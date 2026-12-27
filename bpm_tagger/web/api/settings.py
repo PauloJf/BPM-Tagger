@@ -788,11 +788,12 @@ def api_settings_totp_setup():
     _check_csrf()
     if (denied := _already_on()):
         return denied
+    from ..auth import admin_username
     from ..totp import generate_secret, provisioning_uri
     secret = generate_secret()
     session["totp_pending"] = secret
     return jsonify(ok=True, secret=secret,
-                   otpauth_uri=provisioning_uri(secret, account="admin"))
+                   otpauth_uri=provisioning_uri(secret, account=admin_username() or "admin"))
 
 
 @settings_bp.route("/api/settings/totp/confirm", methods=["POST"])

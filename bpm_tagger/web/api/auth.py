@@ -39,7 +39,12 @@ def api_login():
     # Does this attempt name the admin account (optional UI_USERNAME)? When it
     # does, the username is just an identifier for the same admin credential —
     # resolution and lockout keying both treat it like the blank-username form.
-    admin_named = is_admin_username(username)
+    # With no UI_USERNAME the account is called "admin" everywhere else (Subsonic,
+    # the 2FA QR code, so also a password manager's saved login): take that too,
+    # unless a named account already goes by it.
+    admin_named = is_admin_username(username) or (
+        username.lower() == "admin" and not admin_username()
+        and st.db.get_player_by_username("admin") is None)
     # The account this attempt targets: a named player by username, or the shared
     # key for an admin/blank-username attempt (admin or the RUN_PASSWORD guest).
     # Keyed lowercase to match the case-insensitive username matching in
@@ -48,7 +53,8 @@ def api_login():
     now = time.time()
     with st.login_lock:
         if st.login_locked(ip, account_key, now):
-            return jsonify(ok=False, error="locked_out"), 429
+            retry = st.login_retry_after(ip, account_key, now)
+            return jsonify(ok=False, error="locked_out", retry_after=retry), 429, {"Retry-After": str(retry)}
         # Resolution order (Phase 5, + the optional admin username):
         #  * username matches UI_USERNAME → the admin credential (so a password
         #    manager has a user field to store; UI_USERNAME unset = never matches).
