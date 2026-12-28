@@ -139,7 +139,10 @@ describe("Login — what went wrong", () => {
   });
 
   it("shows the server's own waiting time and holds the button until then", async () => {
-    await fail(new ApiError(429, "locked_out", { retry_after: 272 }));
+    // A clock that moves between any two readings: the wait must come from one.
+    let clock = 1_000_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock++);
+    try { await fail(new ApiError(429, "locked_out", { retry_after: 272 })); } finally { now.mockRestore(); }
     expect(screen.getByRole("alert").textContent).toContain("4:32");
     expect((screen.getByRole("button", { name: /sign in/i }) as HTMLButtonElement).disabled).toBe(true);
   });
