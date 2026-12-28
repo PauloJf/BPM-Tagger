@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.26.1 — 2026-12-28
+
+**Half-tempo fix for deeprhythm**
 
 - Fixed: with deeprhythm on (`USE_DEEPRHYTHM=true`, `:full` image), a song it read at half or double tempo was saved that way, without a review flag, even when essentia and librosa agreed on the right one. When the two main detectors are an octave apart and both values fit your BPM range, librosa's reading now decides. Songs already analysed keep their tempo until they are analysed again.
 
