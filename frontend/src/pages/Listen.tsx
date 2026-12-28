@@ -416,6 +416,7 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
 
   // Phones: one screen, no page scroll, like Run.
   return (
+    <>
     <div className={"run-mobile-fill listen-fill" + (view === "queue" && current ? " run-queue-open" : "")}>
       {glowLayer}
       <h1 className="sr-only">Listen</h1>
@@ -440,7 +441,8 @@ export default function Listen({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } =
         )}
       </div>
       {transportBlock}
-      {lyricsDrawer}
     </div>
+    {lyricsDrawer}
+    </>
   );
 }

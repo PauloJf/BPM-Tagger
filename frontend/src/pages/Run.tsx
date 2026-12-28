@@ -535,7 +535,7 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
         <>
           {Math.round(nativeBpm)} BPM song{foldLabel(nativeBpm, folded) === "×2" ? " counted double" : foldLabel(nativeBpm, folded) === "×½" ? " counted half" : ""}
           {capped
-            ? `, stretched as far as it goes: ${shifted}`
+            ? `, only reaches ${shifted}`
             : Math.abs(rate - 1) < 0.005 ? ", already on pace" : `, played ${Math.abs((rate - 1) * 100).toFixed(rate < 0.95 || rate > 1.05 ? 0 : 1)}% ${rate > 1 ? "faster" : "slower"}`}
         </>
       ) : <>{Math.round(nativeBpm)} BPM song at its own speed</>}
@@ -834,20 +834,22 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
   }
 
   // Phones: one screen that never scrolls (run-mobile-fill). The transport pins to
-  // the bottom and the cover takes whatever height is left; run-queue-open turns
-  // the fill into a hard cap so a long queue scrolls inside its own card.
+  // the bottom and the rest adapts to the height that is really left (container
+  // queries in player.css). The lyrics drawer sits outside: the fill is a size
+  // container, which would otherwise become what its position: fixed hangs from.
   const view = mode === "queue" || (mode === "tap" && !playerMode) ? mode : "presets";
   return (
+    <>
     <div className={"run-mobile-fill" + (view === "queue" ? " run-queue-open" : "") + (current ? "" : " run-idle")}>
       {glowLayer}
       <h1 className="sr-only">Run</h1>
       <div className="run-mobile-body">
         {modeSwitch?.(true)}
         {view !== "queue" && current && (
-          <>
+          <div className="run-now">
             <div className="run-cover-slot" data-testid="cover-slot"><PlayerCover path={current.path} fillHeight /></div>
             {titleArtist}
-          </>
+          </div>
         )}
         {view === "queue" ? renderQueuePanel(false) : view === "tap" ? tapControl : (
           <>
@@ -872,7 +874,8 @@ export default function Run({ modeSwitch }: { modeSwitch?: ModeSwitchSlot } = {}
         />
       </div>
       {transport}
-      {lyricsDrawer}
     </div>
+    {lyricsDrawer}
+    </>
   );
 }

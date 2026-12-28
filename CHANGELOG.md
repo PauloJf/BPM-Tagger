@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the **Run** page was taller than the screen on many phones, so the play button sat behind the tab bar until you scrolled. It now fits whatever is left between the status bar and the tabs. On most phones the cover moves beside the title, and the smallest ones leave out the song counts, the moving dots or the tempo ruler. With the phone on its side, the player controls stay in view and only the part next to them scrolls.
+
 ## v2.26.1 — 2026-12-28
 
 **Half-tempo fix for deeprhythm**
