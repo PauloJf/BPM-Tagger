@@ -7,7 +7,7 @@ Everything BPM Tagger does, feature by feature. The [README](../README.md) has t
 The part the name promises: detect every track's tempo, write it to the tag, and flag the doubtful ones for a human.
 
 - **Three-detector BPM analysis** — [deeprhythm](https://github.com/bleugreen/deeprhythm) (CNN) and [essentia](https://essentia.upf.edu/) `RhythmExtractor2013` run as dual primary detectors; [librosa](https://librosa.org/) multi-segment analysis always runs as confidence scorer and tiebreaker
-- **Octave error correction** — when any two detectors return a 2× discrepancy, the value inside your configured BPM range wins automatically
+- **Octave error correction** — when any two detectors return a 2× discrepancy, the value inside your configured BPM range wins automatically; when both primary detectors' values are inside it, librosa's reading decides between them
 - **Plausibility normalization** — BPM is halved/doubled until it falls inside `[BPM_MIN, BPM_MAX]`
 - **Parallel processing** — configurable worker thread pool; each thread maintains its own model instance for safe concurrent analysis
 - **Tag writing** — writes the `BPM` tag to MP3 (ID3 `TBPM`), FLAC, OGG/Opus (Vorbis comment), M4A/AAC (MP4 `tmpo`), and any other format via mutagen

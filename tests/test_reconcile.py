@@ -32,6 +32,28 @@ def test_both_neural_octave_picks_in_range_value():
     assert review is False
 
 
+@pytest.mark.parametrize("dr, es, lb, want", [
+    (77.0, 155.0, 156.6, 155.0),   # deeprhythm at half tempo (seen in the v2.26.0 full image)
+    (155.0, 77.0, 156.6, 155.0),   # essentia at half tempo
+    (170.0, 85.0, 86.1, 85.0),     # deeprhythm at double tempo
+    (85.0, 170.0, 86.1, 85.0),     # essentia at double tempo
+])
+def test_both_neural_octave_librosa_breaks_the_tie(dr, es, lb, want):
+    # Both values are in range, so the range can't decide: two of three do.
+    assert _reconcile(dr, es, lb, cfg()) == (want, False)
+
+
+@pytest.mark.parametrize("lb", [0.0, 110.0])
+def test_both_neural_octave_without_a_librosa_verdict_keeps_deeprhythm(lb):
+    # No librosa reading, or one that backs neither value.
+    assert _reconcile(77.0, 155.0, lb, cfg()) == (77.0, False)
+
+
+def test_both_neural_octave_range_beats_librosa():
+    # Only 85 is inside the configured range, whatever librosa says.
+    assert _reconcile(170.0, 85.0, 171.0, cfg(bpm_max=140.0)) == (85.0, False)
+
+
 def test_both_neural_octave_correction_disabled_flags_review():
     # With octave correction off, 120 vs 60 are "far apart" → tiebreak + review.
     bpm, review = _reconcile(120.0, 60.0, 122.0, cfg(octave_correction=False))
