@@ -81,8 +81,9 @@ export default function Login() {
       if (status === 429) {
         const body = (err as ApiError).body as { retry_after?: number } | null;
         const secs = Number(body?.retry_after) > 0 ? Number(body!.retry_after) : 300;
-        setNow(Date.now());
-        setWaitUntil(Date.now() + secs * 1000);
+        const t = Date.now();
+        setNow(t);
+        setWaitUntil(t + secs * 1000);
       } else if (code === "totp_required") {
         // Password was right; move to the code step (keep the password in state).
         rememberCode(true);

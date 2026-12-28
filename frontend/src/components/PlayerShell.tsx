@@ -97,9 +97,7 @@ export function TransportButtons({ playing, onPrev, onToggle, onNext, sideSize, 
  *  drives the row height and its bottom always lines up with the transport.
  *  Otherwise (the mobile Queue tab) a short queue sizes to its content and a long
  *  one shrinks (flexShrink, bounded by minHeight:0) to the space the fixed-height
- *  mobile column has left; that shrink only bites because the Queue tab hard-caps
- *  the column height with the `run-queue-open` class, since under min-height alone
- *  there is no negative free space and the page would scroll instead. */
+ *  mobile column has left (`run-queue-open` makes it the one child that gives). */
 export function QueueCard({ column, bottomGap, header, between, listRef, listTestId, children }: {
   column: boolean;
   /** Space under the card in the mobile (non-column) layout. */

@@ -247,6 +247,17 @@ describe("Run — mobile layout is flex-driven (no viewport math)", () => {
     expect(style).not.toContain("dvh");
   });
 
+  it("keeps the lyrics drawer out of the fill, whose size container would trap position: fixed", () => {
+    localStorage.setItem(MODE_KEY, "presets");
+    h.current = { path: "/music/a.mp3", title: "A", bpm: 120 };
+    h.orderedQueue = [h.current];
+    const { container } = render(<Run />);
+    fireEvent.click(screen.getByRole("button", { name: "Show lyrics" }));
+    const drawer = [...container.querySelectorAll<HTMLElement>("div")].find((d) => d.style.position === "fixed");
+    expect(drawer).toBeTruthy();
+    expect(drawer!.closest(".run-mobile-fill")).toBeNull();
+  });
+
   it("renders the cover in the flexible slot when playing (presets mode)", () => {
     localStorage.setItem(MODE_KEY, "presets");
     h.current = { path: "/music/a.mp3", title: "A", bpm: 120 };
