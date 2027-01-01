@@ -68,7 +68,7 @@ CI runs the same checks, plus the core tests with only `requirements-core.txt` i
 - **Docs move with behaviour.** If users will notice the change, update `README.md`, and `DOCKERHUB_README.md` where it covers the same thing.
 - **Leave `VERSION` alone.** Changing it on `main` publishes a release, so the maintainer does that along with the changelog.
 
-[CLAUDE.md](CLAUDE.md) describes the architecture in more detail, and [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) covers the UI.
+[docs/referencia.md](docs/referencia.md) describes the architecture in more detail, and [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) covers the UI.
 
 ## Pull requests
 
